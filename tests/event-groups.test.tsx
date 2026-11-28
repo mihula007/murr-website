@@ -406,7 +406,9 @@ describe('event groups: reading (GRP-01, GRP-16)', () => {
       ).toHaveAttribute('aria-pressed', 'true'),
     )
     expect(
-      screen.getByRole('heading', { name: 'Фильтр состава групп' }),
+      screen.getByRole('heading', {
+        name: 'Фильтр для сформированных групп',
+      }),
     ).toBeVisible()
 
     const firstGroup = await screen.findByRole('list', {
