@@ -25,7 +25,7 @@ function EventsRoute(): ReactNode {
 
 function EventRoute(): ReactNode {
   const { id } = eventRoute.useParams()
-  const { classIds } = eventRoute.useSearch()
+  const { classIds, groupClassIds } = eventRoute.useSearch()
   const navigate = eventRoute.useNavigate()
   return (
     <RouteGate roles={roles}>
@@ -33,11 +33,24 @@ function EventRoute(): ReactNode {
         key={id}
         id={id}
         classIds={classIds ?? []}
+        groupClassIds={groupClassIds ?? []}
         onClassIdsChange={(next) =>
           void navigate({
             search: (previous) => ({
               ...previous,
               ...(next.length ? { classIds: next } : { classIds: undefined }),
+            }),
+            replace: true,
+            resetScroll: false,
+          })
+        }
+        onGroupClassIdsChange={(next) =>
+          void navigate({
+            search: (previous) => ({
+              ...previous,
+              ...(next.length
+                ? { groupClassIds: next }
+                : { groupClassIds: undefined }),
             }),
             replace: true,
             resetScroll: false,
@@ -84,6 +97,11 @@ export const eventRoute = createRoute({
   path: '/events/$id',
   validateSearch: z.object({
     classIds: z.array(z.number().int().positive()).max(17).catch([]).optional(),
+    groupClassIds: z
+      .array(z.number().int().positive())
+      .max(17)
+      .catch([])
+      .optional(),
   }),
   component: EventRoute,
 })

@@ -622,11 +622,11 @@ const NO_LEADER = 'none'
 function GroupCard({
   board,
   group,
-  classIds,
+  groupClassIds,
 }: {
   board: Board
   group: EventGroup
-  classIds: number[]
+  groupClassIds: number[]
 }) {
   const eventId = board.event.id
   const { setNodeRef: dropRef, isOver } = useDroppable({
@@ -644,7 +644,8 @@ function GroupCard({
   })
   const visibleMembers = members.filter(
     (member) =>
-      classIds.length === 0 || classIds.includes(member.person.classId),
+      groupClassIds.length === 0 ||
+      groupClassIds.includes(member.person.classId),
   )
   const leader = group.members.find((member) => member.isLeader)
 
@@ -993,12 +994,12 @@ export function EventGroupCount({ event }: { event: EventDetails }) {
 /** Общий фильтр классов для строк сформированных групп (GRP-26). */
 export function EventGroupClassFilters({
   event,
-  classIds,
-  onClassIdsChange,
+  groupClassIds,
+  onGroupClassIdsChange,
 }: {
   event: EventDetails
-  classIds: number[]
-  onClassIdsChange: (ids: number[]) => void
+  groupClassIds: number[]
+  onGroupClassIdsChange: (ids: number[]) => void
 }) {
   const { hasOfficerPermission } = useAccess()
   if (
@@ -1010,18 +1011,18 @@ export function EventGroupClassFilters({
 
   return (
     <GroupClassFilterButtons
-      classIds={classIds}
-      onClassIdsChange={onClassIdsChange}
+      groupClassIds={groupClassIds}
+      onGroupClassIdsChange={onGroupClassIdsChange}
     />
   )
 }
 
 function GroupClassFilterButtons({
-  classIds,
-  onClassIdsChange,
+  groupClassIds,
+  onGroupClassIdsChange,
 }: {
-  classIds: number[]
-  onClassIdsChange: (ids: number[]) => void
+  groupClassIds: number[]
+  onGroupClassIdsChange: (ids: number[]) => void
 }) {
   const classes = useClasses()
 
@@ -1031,7 +1032,7 @@ function GroupClassFilterButtons({
       className="m-0 flex list-none flex-wrap gap-0.5 p-0"
     >
       {(classes.data ?? []).map((item) => {
-        const active = classIds.includes(item.id)
+        const active = groupClassIds.includes(item.id)
         return (
           <li key={item.id}>
             <button
@@ -1040,10 +1041,10 @@ function GroupClassFilterButtons({
               aria-pressed={active}
               title={item.name}
               onClick={() =>
-                onClassIdsChange(
+                onGroupClassIdsChange(
                   active
-                    ? classIds.filter((id) => id !== item.id)
-                    : [...classIds, item.id].sort((a, b) => a - b),
+                    ? groupClassIds.filter((id) => id !== item.id)
+                    : [...groupClassIds, item.id].sort((a, b) => a - b),
                 )
               }
               className={cn(
@@ -1073,12 +1074,14 @@ export function EventGroupsSection({
   event,
   classIds,
   onClassIdsChange,
+  groupClassIds,
   groupToolbarTarget,
   eventToolbarTarget,
 }: {
   event: EventDetails
   classIds: number[]
   onClassIdsChange: (ids: number[]) => void
+  groupClassIds: number[]
   groupToolbarTarget?: HTMLDivElement | null
   eventToolbarTarget?: HTMLDivElement | null
 }) {
@@ -1178,7 +1181,9 @@ export function EventGroupsSection({
               <GroupCard
                 board={board}
                 group={group}
-                classIds={isMember || event.closedAt !== null ? [] : classIds}
+                groupClassIds={
+                  isMember || event.closedAt !== null ? [] : groupClassIds
+                }
               />
             </li>
           ))}

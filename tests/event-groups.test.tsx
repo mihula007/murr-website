@@ -414,7 +414,25 @@ describe('event groups: reading (GRP-01, GRP-16)', () => {
     expect(screen.getByRole('heading', { name: 'Пати 1 · 2' })).toBeVisible()
     expect(screen.getByRole('heading', { name: 'Пати 2 · 1' })).toBeVisible()
     expect(screen.getByText('Нет участников выбранных классов.')).toBeVisible()
-    expect(router.state.location.search).toMatchObject({ classIds: [8] })
+    expect(router.state.location.search).toMatchObject({ groupClassIds: [8] })
+    expect(router.state.location.search.classIds).toBeUndefined()
+    expect(
+      screen.getByRole('button', { name: 'Фильтр по классу Воин' }),
+    ).toHaveAttribute('aria-pressed', 'false')
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Фильтр по классу Маг' }),
+    )
+    await waitFor(() =>
+      expect(router.state.location.search).toMatchObject({
+        classIds: [7],
+        groupClassIds: [8],
+      }),
+    )
+    expect(
+      screen.getByRole('button', { name: 'Фильтр групп по классу Воин' }),
+    ).toHaveAttribute('aria-pressed', 'true')
+    expect(within(firstGroup).getByText('Борис')).toBeVisible()
   })
 
   it('shows groups to a member without any management', async () => {

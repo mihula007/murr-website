@@ -28,12 +28,14 @@ function GroupsAndDiscussion({
   event,
   classIds,
   onClassIdsChange,
+  groupClassIds,
   groupToolbarTarget,
   eventToolbarTarget,
 }: {
   event: EventDetails
   classIds: number[]
   onClassIdsChange: (ids: number[]) => void
+  groupClassIds: number[]
   groupToolbarTarget: HTMLDivElement | null
   eventToolbarTarget: HTMLDivElement | null
 }) {
@@ -42,6 +44,7 @@ function GroupsAndDiscussion({
       event={event}
       classIds={classIds}
       onClassIdsChange={onClassIdsChange}
+      groupClassIds={groupClassIds}
       groupToolbarTarget={groupToolbarTarget}
       eventToolbarTarget={eventToolbarTarget}
     />
@@ -57,15 +60,15 @@ function EventOverview({
   onDeleted,
   onGroupToolbarTarget,
   onEventToolbarTarget,
-  classIds,
-  onClassIdsChange,
+  groupClassIds,
+  onGroupClassIdsChange,
 }: {
   event: EventDetails
   onDeleted: () => void
   onGroupToolbarTarget: (target: HTMLDivElement | null) => void
   onEventToolbarTarget: (target: HTMLDivElement | null) => void
-  classIds: number[]
-  onClassIdsChange: (ids: number[]) => void
+  groupClassIds: number[]
+  onGroupClassIdsChange: (ids: number[]) => void
 }) {
   return (
     <div className="mb-2 grid items-start gap-x-4 gap-y-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.2fr)_minmax(300px,380px)] 2xl:grid-cols-[minmax(0,0.65fr)_minmax(0,1.2fr)_minmax(8rem,0.35fr)_minmax(300px,380px)]">
@@ -113,8 +116,8 @@ function EventOverview({
       <div className="order-4 min-w-0 lg:col-start-2 lg:row-start-2 2xl:order-3 2xl:col-start-auto 2xl:row-start-auto">
         <EventGroupClassFilters
           event={event}
-          classIds={classIds}
-          onClassIdsChange={onClassIdsChange}
+          groupClassIds={groupClassIds}
+          onGroupClassIdsChange={onGroupClassIdsChange}
         />
       </div>
     </div>
@@ -126,10 +129,14 @@ export function EventPage({
   id,
   classIds,
   onClassIdsChange,
+  groupClassIds,
+  onGroupClassIdsChange,
 }: {
   id: string
   classIds: number[]
   onClassIdsChange: (ids: number[]) => void
+  groupClassIds: number[]
+  onGroupClassIdsChange: (ids: number[]) => void
 }) {
   const navigate = useNavigate()
   const event = useEvent(id)
@@ -168,8 +175,8 @@ export function EventPage({
           event={data}
           onGroupToolbarTarget={setGroupToolbarTarget}
           onEventToolbarTarget={setEventToolbarTarget}
-          classIds={classIds}
-          onClassIdsChange={onClassIdsChange}
+          groupClassIds={groupClassIds}
+          onGroupClassIdsChange={onGroupClassIdsChange}
           onDeleted={() =>
             void navigate({ to: '/events', search: { tab: 'active' } })
           }
@@ -178,6 +185,7 @@ export function EventPage({
           event={data}
           classIds={classIds}
           onClassIdsChange={onClassIdsChange}
+          groupClassIds={groupClassIds}
           groupToolbarTarget={groupToolbarTarget}
           eventToolbarTarget={eventToolbarTarget}
         />
