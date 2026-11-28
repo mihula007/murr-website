@@ -405,6 +405,9 @@ describe('event groups: reading (GRP-01, GRP-16)', () => {
         screen.getByRole('button', { name: 'Фильтр групп по классу Воин' }),
       ).toHaveAttribute('aria-pressed', 'true'),
     )
+    expect(
+      screen.getByRole('heading', { name: 'Фильтр состава групп' }),
+    ).toBeVisible()
 
     const firstGroup = await screen.findByRole('list', {
       name: 'Состав «Пати 1»',

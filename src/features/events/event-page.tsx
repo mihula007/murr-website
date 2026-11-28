@@ -113,7 +113,7 @@ function EventOverview({
           messageCount={event.messageCount}
         />
       </div>
-      <div className="order-4 min-w-0 lg:col-start-2 lg:row-start-2 2xl:order-3 2xl:col-start-auto 2xl:row-start-auto">
+      <div className="order-4 min-w-0 lg:col-start-2 lg:row-start-2 2xl:order-3 2xl:col-start-auto 2xl:row-start-auto 2xl:self-end">
         <EventGroupClassFilters
           event={event}
           groupClassIds={groupClassIds}

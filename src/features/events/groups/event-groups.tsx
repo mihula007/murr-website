@@ -1010,10 +1010,13 @@ export function EventGroupClassFilters({
   }
 
   return (
-    <GroupClassFilterButtons
-      groupClassIds={groupClassIds}
-      onGroupClassIdsChange={onGroupClassIdsChange}
-    />
+    <Card className="grid content-start gap-1.5 p-2.5">
+      <h2 className={cn(sectionTitleClass, 'text-sm')}>Фильтр состава групп</h2>
+      <GroupClassFilterButtons
+        groupClassIds={groupClassIds}
+        onGroupClassIdsChange={onGroupClassIdsChange}
+      />
+    </Card>
   )
 }
 
