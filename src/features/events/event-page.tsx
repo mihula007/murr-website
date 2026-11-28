@@ -17,7 +17,11 @@ import {
   EventStart,
   eventAuthor,
 } from './event-card'
-import { EventGroupCount, EventGroupsSection } from './groups/event-groups'
+import {
+  EventGroupClassFilters,
+  EventGroupCount,
+  EventGroupsSection,
+} from './groups/event-groups'
 
 /** Участники и группы события (GRP). */
 function GroupsAndDiscussion({
@@ -53,14 +57,18 @@ function EventOverview({
   onDeleted,
   onGroupToolbarTarget,
   onEventToolbarTarget,
+  classIds,
+  onClassIdsChange,
 }: {
   event: EventDetails
   onDeleted: () => void
   onGroupToolbarTarget: (target: HTMLDivElement | null) => void
   onEventToolbarTarget: (target: HTMLDivElement | null) => void
+  classIds: number[]
+  onClassIdsChange: (ids: number[]) => void
 }) {
   return (
-    <div className="mb-2 grid items-start gap-x-4 gap-y-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.2fr)_minmax(300px,380px)]">
+    <div className="mb-2 grid items-start gap-x-4 gap-y-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.2fr)_minmax(300px,380px)] 2xl:grid-cols-[minmax(0,0.65fr)_minmax(0,1.2fr)_minmax(8rem,0.35fr)_minmax(300px,380px)]">
       <header className="order-1 grid min-w-0 gap-3 lg:flex lg:flex-col lg:self-stretch">
         <div className="flex items-start justify-between gap-3">
           <EventBadges event={event} />
@@ -83,7 +91,7 @@ function EventOverview({
           className="my-auto flex w-full max-w-[23rem] flex-wrap justify-start gap-1.5 lg:justify-end"
         />
       </header>
-      <div className="order-2 grid min-w-0 content-start gap-3 lg:order-3 lg:self-stretch lg:grid-rows-[auto_minmax(0,1fr)]">
+      <div className="order-2 grid min-w-0 content-start gap-3 lg:order-3 lg:self-stretch lg:grid-rows-[auto_minmax(0,1fr)] 2xl:order-4">
         <Card className="grid gap-2 p-3">
           <EventAnswers event={event} />
         </Card>
@@ -100,6 +108,13 @@ function EventOverview({
           thread={{ parent: 'event', parentId: event.id }}
           title={event.title}
           messageCount={event.messageCount}
+        />
+      </div>
+      <div className="order-4 min-w-0 lg:col-start-2 lg:row-start-2 2xl:order-3 2xl:col-start-auto 2xl:row-start-auto">
+        <EventGroupClassFilters
+          event={event}
+          classIds={classIds}
+          onClassIdsChange={onClassIdsChange}
         />
       </div>
     </div>
@@ -153,6 +168,8 @@ export function EventPage({
           event={data}
           onGroupToolbarTarget={setGroupToolbarTarget}
           onEventToolbarTarget={setEventToolbarTarget}
+          classIds={classIds}
+          onClassIdsChange={onClassIdsChange}
           onDeleted={() =>
             void navigate({ to: '/events', search: { tab: 'active' } })
           }

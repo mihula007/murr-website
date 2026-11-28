@@ -66,6 +66,7 @@ const EVENT_ID = '33333333-3333-4333-8333-333333333333'
 const GROUP_ID = '55555555-5555-4555-8555-555555555555'
 const ANNA = '66666666-6666-4666-8666-666666666661'
 const BORIS = '66666666-6666-4666-8666-666666666662'
+const CAROL = '66666666-6666-4666-8666-666666666663'
 const CLASS_CATALOG = {
   classes: [
     { id: 7, slug: 'mage', name: 'Маг' },
@@ -327,6 +328,56 @@ describe('event groups: reading (GRP-01, GRP-16)', () => {
     ).toBeVisible()
   })
 
+  it('filters visible group members but keeps groups and full counts', async () => {
+    respond({
+      'events/get': () =>
+        manager({
+          participants: [
+            person(ANNA, 'Анна', { classId: 7 }),
+            person(BORIS, 'Борис', { classId: 8, className: 'Воин' }),
+            person(CAROL, 'Каролина', { classId: 7 }),
+          ],
+          groups: [
+            group([
+              { userId: ANNA, isLeader: false },
+              { userId: BORIS, isLeader: false },
+            ]),
+            {
+              ...group([{ userId: CAROL, isLeader: false }]),
+              id: '55555555-5555-4555-8555-555555555556',
+              name: 'Пати 2',
+            },
+          ],
+        }),
+    })
+    const { router } = await renderApp({
+      role: 'officer',
+      path: `/events/${EVENT_ID}`,
+    })
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Фильтр групп по классу Воин',
+      }),
+    )
+
+    const firstGroup = await screen.findByRole('list', {
+      name: 'Состав «Пати 1»',
+    })
+    expect(within(firstGroup).getByText('Борис')).toBeVisible()
+    expect(within(firstGroup).queryByText('Анна')).toBeNull()
+    expect(
+      screen.getByRole('heading', { name: 'Пати 1 · 2' }),
+    ).toBeVisible()
+    expect(
+      screen.getByRole('heading', { name: 'Пати 2 · 1' }),
+    ).toBeVisible()
+    expect(
+      screen.getByText('Нет участников выбранных классов.'),
+    ).toBeVisible()
+    expect(router.state.location.search).toMatchObject({ classIds: [8] })
+  })
+
   it('shows groups to a member without any management', async () => {
     respond({
       'events/get': () =>
@@ -338,6 +389,9 @@ describe('event groups: reading (GRP-01, GRP-16)', () => {
     // Назначенный скрыт из свободного списка (GRP-01).
     expect(screen.queryByRole('list', { name: 'Придут' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Создать группу' })).toBeNull()
+    expect(
+      screen.queryByRole('button', { name: 'Фильтр групп по классу Маг' }),
+    ).toBeNull()
     expect(screen.queryByRole('button', { name: /Перетащить/ })).toBeNull()
     expect(
       screen.queryByRole('button', { name: 'Завершить событие' }),

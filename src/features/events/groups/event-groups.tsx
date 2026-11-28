@@ -613,7 +613,15 @@ function PoolPanel({
 const NO_LEADER = 'none'
 
 /** Группа: состав по порядку, лидер, переименование, ники, удаление (GRP-03–10). */
-function GroupCard({ board, group }: { board: Board; group: EventGroup }) {
+function GroupCard({
+  board,
+  group,
+  classIds,
+}: {
+  board: Board
+  group: EventGroup
+  classIds: number[]
+}) {
   const eventId = board.event.id
   const { setNodeRef: dropRef, isOver } = useDroppable({
     id: `group:${group.id}`,
@@ -628,6 +636,10 @@ function GroupCard({ board, group }: { board: Board; group: EventGroup }) {
     const person = board.people.get(member.userId)
     return person ? [{ ...member, person }] : []
   })
+  const visibleMembers = members.filter(
+    (member) =>
+      classIds.length === 0 || classIds.includes(member.person.classId),
+  )
   const leader = group.members.find((member) => member.isLeader)
 
   async function copyNicks() {
@@ -731,18 +743,24 @@ function GroupCard({ board, group }: { board: Board; group: EventGroup }) {
             ? 'Перетащите участников сюда или выберите группу в меню «⋮».'
             : 'В группе никого нет.'}
         </p>
+      ) : visibleMembers.length === 0 ? (
+        <p className="m-0 rounded-md border border-dashed border-border p-2 text-center text-xs text-muted-foreground">
+          Нет участников выбранных классов.
+        </p>
       ) : (
         <ol
           aria-label={`Состав «${group.name}»`}
           className="m-0 grid list-none gap-1 p-0"
         >
-          {members.map((member, index) => (
+          {visibleMembers.map((member) => (
             <PersonRow
               key={member.userId}
               board={board}
               person={member.person}
               group={group}
-              index={index}
+              index={group.members.findIndex(
+                (groupMember) => groupMember.userId === member.userId,
+              )}
               isLeader={member.isLeader}
             />
           ))}
@@ -966,6 +984,65 @@ export function EventGroupCount({ event }: { event: EventDetails }) {
   )
 }
 
+/** Общий фильтр классов для строк сформированных групп (GRP-26). */
+export function EventGroupClassFilters({
+  event,
+  classIds,
+  onClassIdsChange,
+}: {
+  event: EventDetails
+  classIds: number[]
+  onClassIdsChange: (ids: number[]) => void
+}) {
+  const { hasOfficerPermission } = useAccess()
+  const classes = useClasses()
+
+  if (
+    event.closedAt !== null ||
+    !hasOfficerPermission('events.view_full_roster')
+  ) {
+    return null
+  }
+
+  return (
+    <ul
+      aria-label="Фильтр состава групп"
+      className="m-0 flex list-none flex-wrap gap-0.5 p-0"
+    >
+      {(classes.data ?? []).map((item) => {
+        const active = classIds.includes(item.id)
+        return (
+          <li key={item.id}>
+            <button
+              type="button"
+              aria-label={`Фильтр групп по классу ${item.name}`}
+              aria-pressed={active}
+              title={item.name}
+              onClick={() =>
+                onClassIdsChange(
+                  active
+                    ? classIds.filter((id) => id !== item.id)
+                    : [...classIds, item.id].sort((a, b) => a - b),
+                )
+              }
+              className={cn(
+                'rounded-full border border-border p-0.5 hover:border-primary',
+                active && 'border-highlight bg-highlight',
+              )}
+            >
+              <ClassIcon
+                classId={item.id}
+                className={item.name}
+                wrapperClassName="size-6"
+              />
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 /**
  * Участники и группы события (EVT-06, GRP): офицер и администратор
  * распределяют людей до закрытия; остальные и закрытое событие — только
@@ -1077,7 +1154,13 @@ export function EventGroupsSection({
         >
           {event.groups.map((group) => (
             <li key={group.id} className="min-w-0">
-              <GroupCard board={board} group={group} />
+              <GroupCard
+                board={board}
+                group={group}
+                classIds={
+                  isMember || event.closedAt !== null ? [] : classIds
+                }
+              />
             </li>
           ))}
         </ul>
