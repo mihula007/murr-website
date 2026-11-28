@@ -445,6 +445,8 @@ type ScrollableVirtualListProps<T> = {
   viewportRows: number
   /** Максимальная высота прокручиваемой области; по умолчанию — строки × оценка. */
   viewportHeight?: string
+  /** Заполнять высоту родительской flex-области вместо ограничения по строкам. */
+  fillAvailableHeight?: boolean
   /** Автоматически загружать продолжение при прокрутке к концу списка. */
   autoLoadMore?: boolean
   /** Скрыть обычную кнопку продолжения, сохранив кнопку повтора при ошибке. */
@@ -471,6 +473,7 @@ export function ScrollableVirtualList<T>({
   paging,
   viewportRows,
   viewportHeight,
+  fillAvailableHeight = false,
   autoLoadMore = true,
   showLoadMore = true,
   measureRows = true,
@@ -517,7 +520,11 @@ export function ScrollableVirtualList<T>({
   }, [autoLoadMore, reachedEnd, hasMore, loadingMore, loadError, onLoadMore])
 
   return (
-    <div>
+    <div
+      className={
+        fillAvailableHeight ? 'flex h-full min-h-0 flex-col' : undefined
+      }
+    >
       <section
         ref={setScrollElement}
         aria-label={`Прокручиваемый список: ${label}`}
@@ -530,7 +537,8 @@ export function ScrollableVirtualList<T>({
           } as CSSProperties
         }
         className={cn(
-          'max-h-(--virtual-height) [overflow-anchor:none] overflow-y-auto overscroll-contain rounded-lg',
+          fillAvailableHeight ? 'min-h-0 flex-1' : 'max-h-(--virtual-height)',
+          '[overflow-anchor:none] overflow-y-auto overscroll-contain rounded-lg',
           stableScrollbarGutter && '[scrollbar-gutter:stable]',
         )}
       >

@@ -201,6 +201,46 @@ beforeEach(() => {
 })
 
 describe('event groups: reading (GRP-01, GRP-16)', () => {
+  it('uses the available panel height on desktop and keeps the mobile cap', async () => {
+    const original = Object.getOwnPropertyDescriptor(window, 'matchMedia')
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({
+        matches: query.includes('64rem'),
+        media: query,
+        onchange: null,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        dispatchEvent: () => false,
+      }),
+    })
+    respond({ 'events/get': () => manager() })
+    const desktop = await renderApp({
+      role: 'officer',
+      path: `/events/${EVENT_ID}`,
+    })
+    const desktopList = await screen.findByRole('region', {
+      name: 'Прокручиваемый список: Придут',
+    })
+    expect(desktopList).toHaveClass('flex-1')
+    expect(desktopList).not.toHaveClass('max-h-(--virtual-height)')
+    desktop.unmount()
+    if (original) {
+      Object.defineProperty(window, 'matchMedia', original)
+    } else {
+      Reflect.deleteProperty(window, 'matchMedia')
+    }
+
+    await renderApp({ role: 'officer', path: `/events/${EVENT_ID}` })
+    const mobileList = await screen.findByRole('region', {
+      name: 'Прокручиваемый список: Придут',
+    })
+    expect(mobileList).toHaveClass('max-h-(--virtual-height)')
+    expect(mobileList).not.toHaveClass('flex-1')
+  })
+
   it('keeps wrapped group rows close together', async () => {
     respond({
       'events/get': () =>
@@ -360,21 +400,20 @@ describe('event groups: reading (GRP-01, GRP-16)', () => {
         name: 'Фильтр групп по классу Воин',
       }),
     )
+    await waitFor(() =>
+      expect(
+        screen.getByRole('button', { name: 'Фильтр групп по классу Воин' }),
+      ).toHaveAttribute('aria-pressed', 'true'),
+    )
 
     const firstGroup = await screen.findByRole('list', {
       name: 'Состав «Пати 1»',
     })
     expect(within(firstGroup).getByText('Борис')).toBeVisible()
     expect(within(firstGroup).queryByText('Анна')).toBeNull()
-    expect(
-      screen.getByRole('heading', { name: 'Пати 1 · 2' }),
-    ).toBeVisible()
-    expect(
-      screen.getByRole('heading', { name: 'Пати 2 · 1' }),
-    ).toBeVisible()
-    expect(
-      screen.getByText('Нет участников выбранных классов.'),
-    ).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Пати 1 · 2' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: 'Пати 2 · 1' })).toBeVisible()
+    expect(screen.getByText('Нет участников выбранных классов.')).toBeVisible()
     expect(router.state.location.search).toMatchObject({ classIds: [8] })
   })
 

@@ -53,7 +53,11 @@ import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { toast } from '@/components/ui/toaster'
 import { useSession } from '@/features/auth/session'
 import { ClassIcon } from '@/features/catalog/class-icon'
-import { ScrollableVirtualList, pagingOf } from '@/components/virtual-list'
+import {
+  ScrollableVirtualList,
+  pagingOf,
+  useMediaQuery,
+} from '@/components/virtual-list'
 import { useClasses } from '@/features/catalog/use-classes'
 import { formatCharacterStat } from '@/features/roster/character-stats'
 import { errorMessage, fieldMessage, type AppError } from '@/lib/errors'
@@ -404,6 +408,7 @@ function PoolPanel({
     enabled: !closed && canViewAll,
   })
   const classes = useClasses()
+  const fillAvailableHeight = useMediaQuery('(min-width: 64rem)')
   const assigned = new Set(
     board.event.groups.flatMap((group) => group.members.map((m) => m.userId)),
   )
@@ -526,7 +531,7 @@ function PoolPanel({
           })}
         </ul>
       ) : null}
-      <div className="min-h-0 lg:flex-1 lg:overflow-y-auto">
+      <div className="min-h-0 lg:flex-1">
         {!closed && poolQuery.isPending ? (
           <p className="m-0 text-muted-foreground">Загружаем участников…</p>
         ) : shown.length === 0 ? (
@@ -594,6 +599,7 @@ function PoolPanel({
                 label={current.label}
                 estimateSize={52}
                 viewportRows={8}
+                fillAvailableHeight={fillAvailableHeight}
                 paging={pagingOf(poolQuery)}
                 gridClassName="grid-cols-1"
               />
@@ -995,14 +1001,29 @@ export function EventGroupClassFilters({
   onClassIdsChange: (ids: number[]) => void
 }) {
   const { hasOfficerPermission } = useAccess()
-  const classes = useClasses()
-
   if (
     event.closedAt !== null ||
     !hasOfficerPermission('events.view_full_roster')
   ) {
     return null
   }
+
+  return (
+    <GroupClassFilterButtons
+      classIds={classIds}
+      onClassIdsChange={onClassIdsChange}
+    />
+  )
+}
+
+function GroupClassFilterButtons({
+  classIds,
+  onClassIdsChange,
+}: {
+  classIds: number[]
+  onClassIdsChange: (ids: number[]) => void
+}) {
+  const classes = useClasses()
 
   return (
     <ul
@@ -1157,9 +1178,7 @@ export function EventGroupsSection({
               <GroupCard
                 board={board}
                 group={group}
-                classIds={
-                  isMember || event.closedAt !== null ? [] : classIds
-                }
+                classIds={isMember || event.closedAt !== null ? [] : classIds}
               />
             </li>
           ))}
