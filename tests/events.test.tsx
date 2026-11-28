@@ -397,6 +397,57 @@ describe('event page (EVT-06)', () => {
     expect(screen.queryByRole('tab', { name: /Не отметились/ })).toBeNull()
   })
 
+  it('lets a member copy nicknames from their assigned group', async () => {
+    const writeText = vi
+      .fn<(text: string) => Promise<void>>()
+      .mockResolvedValue()
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    })
+    respond({
+      'events/get': () =>
+        details({
+          participants: [
+            {
+              id: 'p1',
+              gameNickname: 'Анна',
+              classId: 8,
+              className: 'Воин',
+              avatarUrl: null,
+              answer: 'yes',
+              status: null,
+            },
+            {
+              id: 'p2',
+              gameNickname: 'Борис',
+              classId: 7,
+              className: 'Маг',
+              avatarUrl: null,
+              answer: 'no',
+              status: null,
+            },
+          ],
+          groups: [
+            {
+              id: 'g1',
+              name: 'Пати Альфа',
+              members: [
+                { userId: 'p1', isLeader: false },
+                { userId: 'p2', isLeader: false },
+              ],
+            },
+          ],
+        }),
+    })
+    await renderApp({ role: 'member', path: `/events/${EVENT_ID}` })
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Скопировать ники' }),
+    )
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('Анна, Борис'))
+  })
+
   it('shows the unassigned message for a member without a group', async () => {
     respond({
       'events/get': () => details({ participants: [], groups: [] }),

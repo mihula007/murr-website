@@ -96,6 +96,7 @@ type Board = {
   people: Map<string, EventParticipant>
   currentUserId: string | undefined
   editable: boolean
+  canCopyGroupNames: boolean
   move: (userId: string, target: Target) => void
 }
 
@@ -689,31 +690,34 @@ function GroupCard({
           </Button>
         ) : null}
       </div>
-      {board.editable ? (
+      {board.editable ||
+      (board.canCopyGroupNames && group.members.length > 0) ? (
         <div className="grid gap-1.5">
-          <Select
-            aria-label={`Лидер группы «${group.name}»`}
-            className="h-7 min-h-7 rounded-md px-2 py-1 text-xs [&_svg]:size-3"
-            value={leader?.userId ?? NO_LEADER}
-            onValueChange={(value) =>
-              void setLeader
-                .mutateAsync({
-                  eventId,
-                  input: {
-                    groupId: group.id,
-                    userId: value === NO_LEADER ? null : value,
-                  },
-                })
-                .catch(reportError)
-            }
-            options={[
-              { value: NO_LEADER, label: 'Без лидера' },
-              ...members.map((member) => ({
-                value: member.userId,
-                label: member.person.gameNickname,
-              })),
-            ]}
-          />
+          {board.editable ? (
+            <Select
+              aria-label={`Лидер группы «${group.name}»`}
+              className="h-7 min-h-7 rounded-md px-2 py-1 text-xs [&_svg]:size-3"
+              value={leader?.userId ?? NO_LEADER}
+              onValueChange={(value) =>
+                void setLeader
+                  .mutateAsync({
+                    eventId,
+                    input: {
+                      groupId: group.id,
+                      userId: value === NO_LEADER ? null : value,
+                    },
+                  })
+                  .catch(reportError)
+              }
+              options={[
+                { value: NO_LEADER, label: 'Без лидера' },
+                ...members.map((member) => ({
+                  value: member.userId,
+                  label: member.person.gameNickname,
+                })),
+              ]}
+            />
+          ) : null}
           <div className="flex flex-nowrap items-center gap-1">
             <Button
               type="button"
@@ -724,7 +728,7 @@ function GroupCard({
             >
               <Copy size={12} aria-hidden="true" /> Скопировать ники
             </Button>
-            {members.length > 0 ? (
+            {board.editable && members.length > 0 ? (
               <PrepareBroadcastLink
                 source="group"
                 id={group.id}
@@ -732,15 +736,17 @@ function GroupCard({
                 className="h-6 flex-none gap-0.5 whitespace-nowrap rounded-md px-1 py-1 text-[9px] leading-none"
               />
             ) : null}
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              className="h-6 flex-none gap-0.5 whitespace-nowrap rounded-md px-1 py-1 text-[9px] leading-none text-destructive"
-              onClick={() => setDeleting(true)}
-            >
-              <Trash2 size={12} aria-hidden="true" /> Удалить
-            </Button>
+            {board.editable ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className="h-6 flex-none gap-0.5 whitespace-nowrap rounded-md px-1 py-1 text-[9px] leading-none text-destructive"
+                onClick={() => setDeleting(true)}
+              >
+                <Trash2 size={12} aria-hidden="true" /> Удалить
+              </Button>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -1090,7 +1096,7 @@ export function EventGroupsSection({
   groupToolbarTarget?: HTMLDivElement | null
   eventToolbarTarget?: HTMLDivElement | null
 }) {
-  const { hasOfficerPermission } = useAccess()
+  const { hasOfficerPermission, role } = useAccess()
   const canViewAll = hasOfficerPermission('events.view_full_roster')
   const isMember = !canViewAll
   const currentUserId = useSession().session?.user.id
@@ -1122,6 +1128,7 @@ export function EventGroupsSection({
     people,
     currentUserId,
     editable: event.canManageGroups,
+    canCopyGroupNames: role === 'member',
     move: (userId, target) =>
       void moveMember
         .mutateAsync({
