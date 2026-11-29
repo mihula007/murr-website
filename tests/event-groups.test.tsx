@@ -366,6 +366,7 @@ describe('event groups: reading (GRP-01, GRP-16)', () => {
     expect(
       await screen.findByRole('menuitem', { name: 'Характеристики' }),
     ).toBeVisible()
+    expect(screen.queryByRole('tooltip')).toBeNull()
   })
 
   it('filters visible group members but keeps groups and full counts', async () => {

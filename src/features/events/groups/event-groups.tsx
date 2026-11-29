@@ -225,7 +225,13 @@ function PersonRow({
         ) : null}
       </span>
       {board.editable || (group && board.event.closedAt === null) ? (
-        <DropdownMenu>
+        <DropdownMenu
+          onOpenChange={(open) => {
+            if (open) {
+              setStatsHoverOpen(false)
+            }
+          }}
+        >
           <DropdownMenuTrigger asChild>
             <Button
               type="button"
