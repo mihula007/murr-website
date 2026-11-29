@@ -22,12 +22,14 @@ describe('оболочка приложения', () => {
     expect(screen.getByRole('main')).toHaveClass('max-w-none')
   })
 
-  it('показывает участнику заглушку раздела «Юани»', async () => {
+  it('показывает участнику калькулятор юаней', async () => {
     await renderApp({ role: 'member', path: '/forge/yuan' })
     expect(
-      await screen.findByRole('heading', { name: 'Раздел в разработке' }),
+      await screen.findByRole('heading', { name: 'Юани' }),
     ).toBeInTheDocument()
-    expect(screen.queryByLabelText('Курс голды')).not.toBeInTheDocument()
+    expect(
+      await screen.findByRole('textbox', { name: 'Курс голды' }),
+    ).toBeInTheDocument()
   })
 
   it('показывает калькулятор кузни на широкой оболочке', async () => {

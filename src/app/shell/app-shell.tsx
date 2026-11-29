@@ -1,5 +1,6 @@
-import type { PropsWithChildren } from 'react'
+import { useEffect, type PropsWithChildren } from 'react'
 import { useRouterState } from '@tanstack/react-router'
+import yuanMoonPalace from '@/assets/yuan-moon-palace.png'
 import { cn } from '@/lib/utils'
 import { Header } from './header'
 
@@ -18,8 +19,29 @@ export function AppShell({ children }: PropsWithChildren) {
   const wideBroadcastPage = pathname === '/broadcast'
   const wideForgePage = pathname.startsWith('/forge/')
   const wideKhPage = pathname === '/kh'
+  const fullScreenYuanPage = pathname === '/forge/yuan'
+  useEffect(() => {
+    const root = document.documentElement
+    if (fullScreenYuanPage) {
+      root.dataset.yuanFullscreen = 'true'
+      root.style.setProperty('--image-yuan-screen', `url("${yuanMoonPalace}")`)
+    } else {
+      delete root.dataset.yuanFullscreen
+      root.style.removeProperty('--image-yuan-screen')
+    }
+    return () => {
+      delete root.dataset.yuanFullscreen
+      root.style.removeProperty('--image-yuan-screen')
+    }
+  }, [fullScreenYuanPage])
   return (
-    <div className="relative isolate flex min-h-svh flex-col">
+    <div
+      className={cn(
+        'relative isolate flex min-h-svh flex-col',
+        fullScreenYuanPage &&
+          'h-dvh min-h-0 w-screen max-w-[100vw] overflow-hidden',
+      )}
+    >
       {/* Фон под шапкой: высота картинки — 55vw (110% ширины, пропорции 2:1),
           низ плавно уходит в цвет страницы, без резкой границы. На рабочих
           страницах — приглушённая полоса: иллюстрация не спорит с текстом.
@@ -55,6 +77,7 @@ export function AppShell({ children }: PropsWithChildren) {
         tabIndex={-1}
         className={cn(
           'mx-auto w-full min-w-0 flex-1 px-[22px] py-14 outline-none max-sm:px-[14px] max-sm:py-9',
+          fullScreenYuanPage && 'min-h-0 !p-0',
           wideEventPage || wideBroadcastPage || wideForgePage || wideKhPage
             ? 'max-w-none px-[clamp(14px,3vw,56px)]'
             : 'max-w-[1240px]',
@@ -62,7 +85,12 @@ export function AppShell({ children }: PropsWithChildren) {
       >
         {children}
       </main>
-      <footer className="border-t border-border py-[25px] text-xs text-muted-foreground">
+      <footer
+        className={cn(
+          'border-t border-border py-[25px] text-xs text-muted-foreground',
+          fullScreenYuanPage && 'hidden',
+        )}
+      >
         <div className="mx-auto flex w-full max-w-[1240px] flex-wrap justify-between gap-x-6 gap-y-1 px-[22px] max-sm:px-[14px]">
           <span>Murr клан</span>
           <span>Место, где собирается гильдия.</span>

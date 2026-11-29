@@ -284,6 +284,17 @@
   html {
     scrollbar-gutter: stable;
   }
+  html[data-yuan-fullscreen] {
+    background-image: var(--image-yuan-screen);
+    background-position: center 76px;
+    background-repeat: no-repeat;
+    background-size: 100vw calc(100dvh - 76px);
+    overflow-y: hidden;
+    scrollbar-gutter: stable;
+  }
+  html[data-yuan-fullscreen] body {
+    background-color: transparent;
+  }
   /* Radix Select hides the document scrollbar and adds its width as a body
      margin. The stable gutter above already reserves that space, so cancel
      this duplicate compensation while a select menu is open. */

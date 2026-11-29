@@ -16,6 +16,7 @@ const MEMBER_SECTIONS = [
   'rating',
 ]
 const FORGE_SECTIONS = [
+  'yuan',
   'gods',
   'rings',
   'robe',
@@ -23,7 +24,6 @@ const FORGE_SECTIONS = [
   'night-weapon',
   'chienkun',
   'titles',
-  'yuan',
 ]
 const OFFICER_SECTIONS = [...MEMBER_SECTIONS, ...FORGE_SECTIONS]
 
@@ -149,6 +149,7 @@ describe('категория Калькулятор', () => {
         .find((x) => x.id === 'forge')
         ?.sections.map((x) => x.label),
     ).toEqual([
+      'Юани',
       'Боги',
       'Кольца',
       'Плащ',
@@ -156,7 +157,6 @@ describe('категория Калькулятор', () => {
       'Пуха',
       'Мирозданки',
       'Жребия',
-      'Юани',
     ])
     for (const role of ['member', 'officer', 'master', 'admin'] as const) {
       expect(visibleNavigation(role).some((x) => x.id === 'forge')).toBe(true)

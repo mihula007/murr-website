@@ -1,6 +1,9 @@
 /** Разбирает десятичный курс голды; неверный или неположительный ввод — null. */
 export function parseYuanRate(value: string): number | null {
-  const normalized = value.trim().replace(',', '.')
+  const normalized = value
+    .trim()
+    .replace(/[ \u00a0\u202f]/g, '')
+    .replace(',', '.')
   if (!/^\d+(?:\.\d+)?$/.test(normalized)) {
     return null
   }

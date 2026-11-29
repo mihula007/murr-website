@@ -38,6 +38,13 @@ export const NAV_CATEGORIES: readonly { id: NavCategoryId; label: string }[] = [
 // Единая таблица видимости меню и доступа к маршрутам (ACL, HOM-02).
 export const NAV_SECTIONS = [
   {
+    id: 'yuan',
+    path: '/forge/yuan',
+    label: 'Юани',
+    category: 'forge',
+    roles: INTERNAL_ROLES,
+  },
+  {
     id: 'gods',
     path: '/forge/gods',
     label: 'Боги',
@@ -83,13 +90,6 @@ export const NAV_SECTIONS = [
     id: 'titles',
     path: '/forge/titles',
     label: 'Жребия',
-    category: 'forge',
-    roles: INTERNAL_ROLES,
-  },
-  {
-    id: 'yuan',
-    path: '/forge/yuan',
-    label: 'Юани',
     category: 'forge',
     roles: INTERNAL_ROLES,
   },

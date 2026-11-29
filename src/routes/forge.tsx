@@ -32,11 +32,11 @@ function ForgeRouteContent({
   if (!section) {
     return <ErrorState title="Раздел не найден" />
   }
-  if (role !== 'admin') {
-    return <SectionPlaceholder section={section} />
-  }
   if (calculator === 'yuan') {
     return <YuanCalculatorPage userId={userId} />
+  }
+  if (role !== 'admin') {
+    return <SectionPlaceholder section={section} />
   }
   return (
     <ForgeCalculatorPage
