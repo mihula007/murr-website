@@ -4,13 +4,13 @@ import { eventRepository } from '../events/repository.ts'
 import { voteRepository } from '../votes/repository.ts'
 import { lockActiveVote } from '../votes/locking.ts'
 import { serializeMessageUpdate } from '../messenger/message-queue.ts'
+import type { BroadcastSiteSource } from '../messenger/broadcast-buttons.ts'
 import {
   announcementPlain,
   type AnnouncementText,
 } from '../messenger/announcement.ts'
 import type { VkKeyboard } from './gateway.ts'
-import { vkEventMessage } from './render.ts'
-import { vkVoteMessage } from './render.ts'
+import { vkEventMessage, vkSiteMessage, vkVoteMessage } from './render.ts'
 import { vkRepository, type VkActiveVoteMessage } from './repository.ts'
 
 /** Пул одновременных отправок и темп ≤ 15 сообщений в секунду (лимит 20). */
@@ -41,6 +41,7 @@ export async function deliverVkAnnouncement(
   /** Активное голосование и его серверные варианты. */
   voteId: string | null = null,
   voteOptions?: readonly { id: string; label: string }[],
+  siteSource: BroadcastSiteSource = null,
 ): Promise<DeliveryResult> {
   if (voteId && (!voteOptions || voteOptions.length === 0)) {
     throw new Error('Для рассылки голосования нужны его варианты')
@@ -90,14 +91,17 @@ export async function deliverVkAnnouncement(
             announcement,
             voteOptions,
             existingChoices?.get(recipient.userId) ?? null,
+            false,
+            vk.siteUrl,
+            voteId,
           )
         : null
     const initialChoice = existingChoices?.get(recipient.userId) ?? null
     const message = voteMessage
       ? voteMessage
       : eventId === null
-        ? { text: announcementPlain(announcement), keyboard: undefined }
-        : vkEventMessage(announcement, eventId, null)
+        ? vkSiteMessage(announcementPlain(announcement), vk.siteUrl, siteSource)
+        : vkEventMessage(announcement, eventId, null, false, vk.siteUrl)
     let result = await vk.gateway.send(
       recipient.chatId,
       message.text,
@@ -221,6 +225,8 @@ export async function syncVkEventMessage(
     message,
     eventId,
     answers.get(eventId) ?? null,
+    false,
+    vk.siteUrl,
   )
   await editVkMessage(deps, vk, userId, message, text, keyboard)
 }
@@ -279,6 +285,9 @@ async function syncLatestVkVoteMessage(
       message,
       options.map((option) => ({ id: option.id, label: option.label })),
       selected,
+      false,
+      vk.siteUrl,
+      voteId,
     )
     await editVkMessage(
       deps,

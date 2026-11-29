@@ -3,6 +3,7 @@ import type { AppDeps } from '../../supabase/functions/_shared/app.ts'
 import { GUEST } from '../../supabase/functions/_shared/auth/actor.ts'
 import {
   broadcastRecipients,
+  sendGroupBroadcast,
   sendAnnouncement,
 } from '../../supabase/functions/_shared/broadcasts/service.ts'
 import type { AccessRole } from '../../supabase/functions/_shared/contracts/account.ts'
@@ -11,6 +12,10 @@ import {
   createEvent,
   respondToEvent,
 } from '../../supabase/functions/_shared/events/service.ts'
+import {
+  createGroup,
+  moveMember,
+} from '../../supabase/functions/_shared/groups/service.ts'
 import {
   answerData,
   changeData,
@@ -203,15 +208,20 @@ async function answerOf(eventId: string, userId: string) {
 const button = (label: string, data: string) => ({
   action: { type: 'callback', label, payload: JSON.stringify({ d: data }) },
 })
+const siteButton = (url: string) => ({
+  action: { type: 'open_link', label: 'Перейти на сайт', link: url },
+})
 const threeButtons = (eventId: string) => [
   [
     button('Приду', answerData(eventId, 'yes')),
     button('50/50', answerData(eventId, 'maybe')),
     button('Не приду', answerData(eventId, 'no')),
   ],
+  [siteButton(`https://murr.test/#/events/${eventId}`)],
 ]
 const changeButton = (eventId: string) => [
   [button('Изменить решение', changeData(eventId))],
+  [siteButton(`https://murr.test/#/events/${eventId}`)],
 ]
 
 describe('vk: access (VK-01)', () => {
@@ -334,7 +344,7 @@ describe('vk: announcements (VK-05, VK-06, VK-09)', () => {
         method: 'send',
         peerId: member.vkUserId,
         text: 'Сбор\n\nСегодня <в 20:00>',
-        keyboard: null,
+        keyboard: [[siteButton('https://murr.test/')]],
       },
     ])
     const audit = await db
@@ -365,6 +375,35 @@ describe('vk: announcements (VK-05, VK-06, VK-09)', () => {
     expect(fake.calls.some((call) => call.peerId === excluded.vkUserId)).toBe(
       false,
     )
+  })
+
+  it('adds only the event link to VK group broadcasts', async () => {
+    const member = await linked('member')
+    const { actor, event } = await officerWithEvent()
+    const { groups } = await createGroup(deps, actor, {
+      eventId: event.id,
+      name: 'Пати',
+    })
+    const group = groups[0]!
+    await moveMember(deps, actor, {
+      eventId: event.id,
+      userId: member.user.id,
+      groupId: group.id,
+    })
+
+    await sendGroupBroadcast(deps, actor, {
+      eventId: event.id,
+      groupIds: [group.id],
+      channels: ['vk'],
+    })
+
+    const message = fake.calls.find((call) => call.method === 'send')!
+    expect(message.keyboard).toEqual([
+      [siteButton(`https://murr.test/#/events/${event.id}`)],
+    ])
+    expect(
+      message.keyboard?.flat().some((item) => item.action.type !== 'open_link'),
+    ).toBe(false)
   })
 
   it('refuses an unconfigured VK and marks denied messages', async () => {
@@ -581,7 +620,10 @@ describe('vk: vote buttons (VK-12, VOT-17)', () => {
       ),
     ).toMatchObject({
       text: expect.stringContaining('Ваш голос: За'),
-      keyboard: [[button('Изменить решение', voteChangeData())]],
+      keyboard: [
+        [button('Изменить решение', voteChangeData())],
+        [siteButton(`https://murr.test/#/votes/${vote.id}`)],
+      ],
     })
     const open = fake.calls.find(
       (call) => call.method === 'send' && call.peerId === officer.vkUserId,
@@ -590,7 +632,11 @@ describe('vk: vote buttons (VK-12, VOT-17)', () => {
     expect(open.keyboard?.flat().map((item) => item.action.label)).toEqual([
       'За',
       expect.stringMatching(/^2\. Большин/),
+      'Перейти на сайт',
     ])
+    expect(open.keyboard?.flat().some((item) => 'copy_text' in item)).toBe(
+      false,
+    )
   })
 
   it('saves and changes the ballot from a callback and preserves the image', async () => {
@@ -613,12 +659,15 @@ describe('vk: vote buttons (VK-12, VOT-17)', () => {
     expect(fake.calls.at(-2)).toMatchObject({
       method: 'edit',
       text: expect.stringContaining('Ваш голос: За'),
-      keyboard: [[button('Изменить решение', voteChangeData())]],
+      keyboard: [
+        [button('Изменить решение', voteChangeData())],
+        [siteButton(`https://murr.test/#/votes/${vote.id}`)],
+      ],
       attachment: expect.stringMatching(/^photo-/),
     })
 
     await press(member.vkUserId, cmid, payload(voteChangeData()))
-    expect(fake.calls.at(-2)?.keyboard?.flat()).toHaveLength(2)
+    expect(fake.calls.at(-2)?.keyboard?.flat()).toHaveLength(3)
     await press(
       member.vkUserId,
       cmid,

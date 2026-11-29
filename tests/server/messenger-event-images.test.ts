@@ -477,7 +477,7 @@ describe('source-specific broadcast images', () => {
     expect(message?.text).toContain('\n\nВарианты:\n1. Башня\n2. Пещера')
     expect(
       message?.keyboard?.inline_keyboard.flat().map((button) => button.text),
-    ).toEqual(['Башня', 'Пещера'])
+    ).toEqual(['Башня', 'Пещера', 'Перейти на сайт'])
   })
 })
 

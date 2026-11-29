@@ -23,7 +23,12 @@ describe('vkVoteMessage', () => {
     expect(
       message.keyboard
         .flat()
-        .map((button) => JSON.parse(button.action.payload)),
+        .map((button) =>
+          button.action.type === 'callback'
+            ? JSON.parse(button.action.payload)
+            : null,
+        )
+        .filter((payload) => payload !== null),
     ).toEqual([{ d: voteAnswerData('one') }, { d: voteAnswerData('two') }])
   })
 

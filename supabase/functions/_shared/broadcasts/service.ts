@@ -511,6 +511,7 @@ const CHANNELS: Record<
           (sourceImage ? broadcastImageUrl(vk.siteUrl, sourceImage) : null),
         voteId,
         voteOptions,
+        _siteSource,
       )
     },
   },

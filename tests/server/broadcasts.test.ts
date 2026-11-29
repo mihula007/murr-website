@@ -1038,7 +1038,15 @@ describe('broadcasts: prefill from context (BRC-02–04)', () => {
     const message = fake.calls.find((call) => call.method === 'sendHtml')!
     expect(message.text).toContain('Ваш голос: Башня')
     expect(message.keyboard).toEqual({
-      inline_keyboard: [[{ text: 'Изменить решение', callback_data: 'vc' }]],
+      inline_keyboard: [
+        [{ text: 'Изменить решение', callback_data: 'vc' }],
+        [
+          {
+            text: 'Перейти на сайт',
+            url: `https://murr.test/#/votes/${vote.id}`,
+          },
+        ],
+      ],
     })
     expect(await auditActions()).toMatchObject([
       expect.objectContaining({
@@ -1056,7 +1064,11 @@ describe('broadcasts: prefill from context (BRC-02–04)', () => {
     })
     expect(fake.calls.at(-1)).toMatchObject({
       method: 'sendHtml',
-      keyboard: null,
+      keyboard: {
+        inline_keyboard: [
+          [{ text: 'Перейти на сайт', url: 'https://murr.test/' }],
+        ],
+      },
     })
     expect(await auditActions()).toHaveLength(2)
   })

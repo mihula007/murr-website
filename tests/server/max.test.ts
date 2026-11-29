@@ -887,11 +887,19 @@ describe('max: vote buttons (MAX-15, VOT-17)', () => {
     expect(voted.text).toContain('Ваш голос: За')
     expect(voted.keyboard).toEqual([
       [{ type: 'callback', text: 'Изменить решение', payload: 'vc' }],
+      [
+        {
+          type: 'link',
+          text: 'Перейти на сайт',
+          url: `https://murr.test/#/votes/${vote.id}`,
+        },
+      ],
     ])
     expect(open.text).toContain('2. Большинство участников выберет этот путь')
     expect(open.keyboard?.flat().map((button) => button.text)).toEqual([
       'За',
       expect.stringMatching(/^2\. Большин/),
+      'Перейти на сайт',
     ])
     expect(open.keyboard?.every((row) => row.length === 1)).toBe(true)
     expect(
@@ -929,7 +937,7 @@ describe('max: vote buttons (MAX-15, VOT-17)', () => {
     })
 
     await press(member.maxUserId, mid, voteChangeData())
-    expect(fake.calls.at(-2)?.keyboard?.flat()).toHaveLength(2)
+    expect(fake.calls.at(-2)?.keyboard?.flat()).toHaveLength(3)
     await press(member.maxUserId, mid, voteAnswerData(vote.options[1]!.id))
     expect(
       await db

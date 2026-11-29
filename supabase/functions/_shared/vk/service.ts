@@ -353,7 +353,13 @@ async function pressButton(
   }
   activeMedia = active.media
   // Снять кнопки во ВКонтакте можно только правкой с текстом: текст анонса.
-  const plain = vkEventMessage(active, action.eventId, null).text
+  const plain = vkEventMessage(
+    active,
+    action.eventId,
+    null,
+    false,
+    vk.siteUrl,
+  ).text
   let viewer: ProfiledActor
   try {
     viewer = requireRole(await loadActor(deps.db, link.userId), INTERNAL_ROLES)
@@ -377,6 +383,8 @@ async function pressButton(
       active,
       action.eventId,
       action.answer,
+      false,
+      vk.siteUrl,
     )
     await editVkMessage(deps, vk, link.userId, active, body, keyboard)
     await runInBackground(deps, () =>
@@ -400,6 +408,7 @@ async function pressButton(
     action.eventId,
     answers.get(action.eventId) ?? null,
     true,
+    vk.siteUrl,
   )
   await editVkMessage(deps, vk, link.userId, active, body, keyboard)
   return { notice: VK_CALLBACK_TEXTS.chooseAgain, refused: false }
@@ -495,6 +504,8 @@ async function pressVoteButton(
     options.map((option) => ({ id: option.id, label: option.label })),
     choices.get(active.voteId) ?? null,
     true,
+    vk.siteUrl,
+    active.voteId,
   )
   await editVkMessage(
     deps,

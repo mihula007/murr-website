@@ -10,6 +10,10 @@ import {
 } from '../messenger/announcement.ts'
 import { answerData, changeData } from '../messenger/callback-data.ts'
 import {
+  broadcastSiteUrl,
+  type BroadcastSiteSource,
+} from '../messenger/broadcast-buttons.ts'
+import {
   renderVoteMessage,
   type VoteMessageOption,
 } from '../messenger/vote-message.ts'
@@ -24,6 +28,7 @@ export function vkEventMessage(
   eventId: string,
   answer: EventAnswer | null,
   choosing = false,
+  siteUrl: string | null = null,
 ): { text: string; keyboard: VkKeyboard } {
   const keyboard =
     answer && !choosing
@@ -33,7 +38,10 @@ export function vkEventMessage(
             button(EVENT_ANSWER_LABELS[item], answerData(eventId, item)),
           ),
         ]
-  return { text: eventPlain(announcement, answer), keyboard }
+  return {
+    text: eventPlain(announcement, answer),
+    keyboard: withSiteLink(keyboard, siteUrl, { kind: 'event', id: eventId }),
+  }
 }
 
 /** Простой текст и inline-кнопки голосования без оформления (VK-12). */
@@ -42,6 +50,8 @@ export function vkVoteMessage(
   options: readonly VoteMessageOption[],
   selectedOptionId: string | null,
   choosing = false,
+  siteUrl: string | null = null,
+  voteId?: string,
 ) {
   const message = renderVoteMessage(
     announcement,
@@ -57,8 +67,41 @@ export function vkVoteMessage(
   }
   return {
     text: message.text,
-    keyboard,
+    keyboard: withSiteLink(
+      keyboard,
+      siteUrl,
+      voteId ? { kind: 'vote', id: voteId } : null,
+    ),
   }
+}
+
+export function vkSiteMessage(
+  text: string,
+  siteUrl: string | null,
+  source: BroadcastSiteSource,
+) {
+  return { text, keyboard: withSiteLink([], siteUrl, source) }
+}
+
+function withSiteLink(
+  keyboard: VkKeyboard,
+  siteUrl: string | null,
+  source: BroadcastSiteSource,
+): VkKeyboard {
+  return siteUrl
+    ? [
+        ...keyboard,
+        [
+          {
+            action: {
+              type: 'open_link',
+              label: 'Перейти на сайт',
+              link: broadcastSiteUrl(siteUrl, source),
+            },
+          },
+        ],
+      ]
+    : keyboard
 }
 
 /** `payload` кнопки — JSON-объект с данными `{ d }`, не длиннее 255. */

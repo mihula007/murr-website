@@ -3,9 +3,9 @@
  * старт функции). Запросы — `POST` формы, ключ сообщества в теле, а не в
  * адресе; ни тело, ни текст сетевой ошибки не логируются — только метод и код.
  */
-export type VkButton = {
-  action: { type: 'callback'; label: string; payload: string }
-}
+export type VkButton =
+  | { action: { type: 'callback'; label: string; payload: string } }
+  | { action: { type: 'open_link'; label: string; link: string } }
 
 /** Ряды callback-кнопок inline-клавиатуры (VK-07). */
 export type VkKeyboard = VkButton[][]

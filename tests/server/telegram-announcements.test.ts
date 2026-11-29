@@ -756,13 +756,13 @@ describe('vote announcements (TGM-30, VOT-17)', () => {
     )
     expect(
       openMessage.keyboard?.inline_keyboard.flat().map((button) => button.text),
-    ).toEqual(['За', expect.stringMatching(/^2\. Большин/)])
+    ).toEqual(['За', expect.stringMatching(/^2\. Большин/), 'Перейти на сайт'])
     expect(votedMessage.text).toContain('Ваш голос: За')
     expect(
       votedMessage.keyboard?.inline_keyboard
         .flat()
         .map((button) => button.text),
-    ).toEqual(['Изменить решение'])
+    ).toEqual(['Изменить решение', 'Перейти на сайт'])
   })
 
   it('saves and changes a ballot from the latest Telegram message', async () => {
@@ -796,7 +796,7 @@ describe('vote announcements (TGM-30, VOT-17)', () => {
 
     await press(member.chatId, messageId!, voteChangeData())
     expect(fake.calls.at(-2)?.text).toContain('Ваш голос: За')
-    expect(fake.calls.at(-2)?.keyboard?.inline_keyboard.flat()).toHaveLength(2)
+    expect(fake.calls.at(-2)?.keyboard?.inline_keyboard.flat()).toHaveLength(3)
     await press(member.chatId, messageId!, voteAnswerData(vote.options[1]!.id))
 
     const ballot = await db
