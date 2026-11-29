@@ -160,7 +160,9 @@ function PersonRow({
       onMouseEnter={
         group && board.event.closedAt === null
           ? () => {
-              if (!statsHintSuppressed) setStatsHoverOpen(true)
+              if (!statsHintSuppressed) {
+                setStatsHoverOpen(true)
+              }
             }
           : undefined
       }
@@ -168,7 +170,9 @@ function PersonRow({
         group && board.event.closedAt === null
           ? () => {
               setStatsHoverOpen(false)
-              if (!menuOpen) setStatsHintSuppressed(false)
+              if (!menuOpen) {
+                setStatsHintSuppressed(false)
+              }
             }
           : undefined
       }
