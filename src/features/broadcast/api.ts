@@ -7,6 +7,9 @@ import {
 } from '@tanstack/react-query'
 import type {
   BroadcastDraftsResponse,
+  GroupBroadcastPreviewResponse,
+  GroupBroadcastSendRequest,
+  GroupBroadcastSendResponse,
   BroadcastRecipientsResponse,
   BroadcastSource,
   BroadcastSubscriptionsResponse,
@@ -30,6 +33,30 @@ export const broadcastKeys = {
   recipients: ['broadcasts', 'recipients'] as const,
   prefill: (source: BroadcastSource, id: string) =>
     ['broadcasts', 'prefill', source, id] as const,
+  groupsPreview: (eventId: string) =>
+    ['broadcasts', 'groups-preview', eventId] as const,
+}
+
+/** Группы и числа для единого подтверждения (BRC-21). */
+export function useGroupBroadcastPreview(eventId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: broadcastKeys.groupsPreview(eventId),
+    queryFn: () =>
+      callApi<GroupBroadcastPreviewResponse>('broadcasts/groups-preview', {
+        eventId,
+      }),
+    enabled,
+    retry: false,
+    staleTime: 0,
+  })
+}
+
+/** Отправка отдельного стандартного анонса каждой группе. */
+export function useSendGroupBroadcast() {
+  return useMutation({
+    mutationFn: (input: GroupBroadcastSendRequest) =>
+      callApi<GroupBroadcastSendResponse>('broadcasts/groups-send', input),
+  })
 }
 
 /** Состав и статусы привязок для вкладки рассылок (BRC-15). */

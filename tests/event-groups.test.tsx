@@ -201,6 +201,119 @@ beforeEach(() => {
 })
 
 describe('event groups: reading (GRP-01, GRP-16)', () => {
+  it('offers one separate-to-each-group broadcast with confirmation and cancellation', async () => {
+    const first = group([{ userId: ANNA, isLeader: false }])
+    const second = {
+      ...group([{ userId: BORIS, isLeader: false }]),
+      id: '55555555-5555-4555-8555-555555555556',
+      name: 'Пати 2',
+    }
+    respond({
+      'events/get': () => details({ groups: [first, second] }),
+      'broadcasts/groups-preview': () => ({
+        eventId: EVENT_ID,
+        groups: [first, second].map((item) => ({
+          id: item.id,
+          name: item.name,
+          recipients: {
+            telegram: { configured: true, count: 1 },
+            vk: { configured: true, count: 0 },
+            max: { configured: true, count: 1 },
+          },
+        })),
+      }),
+    })
+    await renderApp({
+      role: 'officer',
+      officerPermissions: ['broadcasts.send', 'events.view_full_roster'],
+      path: `/events/${EVENT_ID}`,
+    })
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Разослать всем группам' }),
+    )
+    expect(await screen.findByText('Пати 1')).toBeInTheDocument()
+    expect(screen.getByText('Пати 2')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.getByRole('dialog').textContent).toContain('Telegram: 1'),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Отмена' }))
+    await waitFor(() =>
+      expect(callApi).not.toHaveBeenCalledWith(
+        'broadcasts/groups-send',
+        expect.anything(),
+      ),
+    )
+  })
+
+  it('sends once after confirmation and shows every group result', async () => {
+    const first = group([{ userId: ANNA, isLeader: false }])
+    const second = {
+      ...group([{ userId: BORIS, isLeader: false }]),
+      id: '55555555-5555-4555-8555-555555555556',
+      name: 'Пати 2',
+    }
+    respond({
+      'events/get': () => details({ groups: [first, second] }),
+      'broadcasts/groups-preview': () => ({
+        eventId: EVENT_ID,
+        groups: [first, second].map((item) => ({
+          id: item.id,
+          name: item.name,
+          recipients: {
+            telegram: { configured: true, count: 1 },
+            vk: { configured: true, count: 0 },
+            max: { configured: true, count: 0 },
+          },
+        })),
+      }),
+      'broadcasts/groups-send': () => ({
+        groups: [first, second].map((item) => ({
+          id: item.id,
+          name: item.name,
+          status: 'sent',
+          channels: { telegram: { recipients: 1, sent: 1, failed: 0 } },
+        })),
+      }),
+    })
+    await renderApp({
+      role: 'officer',
+      officerPermissions: ['broadcasts.send', 'events.view_full_roster'],
+      path: `/events/${EVENT_ID}`,
+    })
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Разослать всем группам' }),
+    )
+    const dialog = await screen.findByRole('dialog')
+    await waitFor(() => expect(dialog.textContent).toContain('Telegram: 1'))
+    expect(screen.getByRole('checkbox', { name: /Telegram/ })).toBeChecked()
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Подтвердить и отправить' }),
+    )
+    expect(await screen.findByText('Результат рассылки')).toBeInTheDocument()
+    expect(dialog.textContent).toContain('Пати 1')
+    expect(dialog.textContent).toContain('Пати 2')
+    expect(callApi).toHaveBeenCalledWith('broadcasts/groups-send', {
+      eventId: EVENT_ID,
+      groupIds: [GROUP_ID, second.id],
+      channels: ['telegram', 'vk', 'max'],
+    })
+  })
+
+  it('does not show the common broadcast without both officer permissions', async () => {
+    respond({
+      'events/get': () =>
+        details({ groups: [group([{ userId: ANNA, isLeader: false }])] }),
+    })
+    await renderApp({
+      role: 'officer',
+      officerPermissions: ['broadcasts.send'],
+      path: `/events/${EVENT_ID}`,
+    })
+    expect(
+      screen.queryByRole('button', { name: 'Разослать всем группам' }),
+    ).not.toBeInTheDocument()
+  })
+
   it('uses the available panel height on desktop and keeps the mobile cap', async () => {
     const original = Object.getOwnPropertyDescriptor(window, 'matchMedia')
     Object.defineProperty(window, 'matchMedia', {

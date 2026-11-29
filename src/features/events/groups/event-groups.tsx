@@ -35,6 +35,8 @@ import { Button } from '@/components/ui/button'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
@@ -72,6 +74,16 @@ import {
 } from '../groups-api'
 import { useGroupPoolPages } from '../api'
 import { PrepareBroadcastLink } from '@/features/broadcast/prepare-broadcast-link'
+import {
+  BROADCAST_CHANNEL_LABELS,
+  SENDABLE_CHANNELS,
+  type GroupBroadcastSendResponse,
+  type SendableChannel,
+} from '@contracts/broadcasts'
+import {
+  useGroupBroadcastPreview,
+  useSendGroupBroadcast,
+} from '@/features/broadcast/api'
 import { GroupNameDialog } from './group-name-dialog'
 import { GroupTemplatesDialog } from './group-templates-dialog'
 
@@ -927,6 +939,243 @@ function GroupToolbar({ board }: { board: Board }) {
   )
 }
 
+const GROUP_BROADCAST_STATUS = {
+  sent: 'Отправлено',
+  partial: 'Частично отправлено',
+  skipped: 'Пропущено',
+  failed: 'Не отправлено',
+} as const
+
+function GroupBroadcastToolbar({ event }: { event: EventDetails }) {
+  const { hasOfficerPermission } = useAccess()
+  const canSend =
+    hasOfficerPermission('broadcasts.send') &&
+    hasOfficerPermission('events.view_full_roster') &&
+    event.closedAt === null
+  const [open, setOpen] = useState(false)
+  const [channels, setChannels] = useState<SendableChannel[]>([
+    ...SENDABLE_CHANNELS,
+  ])
+  const [result, setResult] = useState<GroupBroadcastSendResponse | null>(null)
+  const preview = useGroupBroadcastPreview(event.id, open && canSend && !result)
+  const send = useSendGroupBroadcast()
+
+  if (!canSend || event.groups.length === 0) {
+    return null
+  }
+
+  const recipients = preview.data?.groups ?? []
+  const configured = SENDABLE_CHANNELS.every(
+    (channel) =>
+      !channels.includes(channel) ||
+      recipients.every((group) => group.recipients[channel].configured),
+  )
+  const hasRecipients = recipients.some((group) =>
+    channels.some((channel) => group.recipients[channel].count > 0),
+  )
+
+  function closeDialog(nextOpen: boolean) {
+    if (!nextOpen && send.isPending) {
+      return
+    }
+    setOpen(nextOpen)
+    if (!nextOpen) {
+      setResult(null)
+      setChannels([...SENDABLE_CHANNELS])
+    }
+  }
+
+  async function submit() {
+    if (!preview.data || !configured || !hasRecipients) {
+      return
+    }
+    try {
+      const response = await send.mutateAsync({
+        eventId: event.id,
+        groupIds: preview.data.groups.map((group) => group.id),
+        channels,
+      })
+      setResult(response)
+    } catch (error) {
+      toast(errorMessage((error as AppError).code))
+      void preview.refetch()
+    }
+  }
+
+  return (
+    <>
+      <Button
+        size="sm"
+        type="button"
+        variant="secondary"
+        onClick={() => setOpen(true)}
+      >
+        Разослать всем группам
+      </Button>
+      <Dialog open={open} onOpenChange={closeDialog}>
+        <DialogContent className="w-[min(calc(100vw-28px),620px)]">
+          <DialogHeader>
+            <DialogTitle>
+              {result ? 'Результат рассылки' : 'Рассылка во все группы'}
+            </DialogTitle>
+            <DialogDescription>
+              {result
+                ? 'Каждая группа получила отдельный анонс со своим составом.'
+                : 'Выберите каналы. Каждая группа получит отдельное сообщение только со своим составом.'}
+            </DialogDescription>
+          </DialogHeader>
+          {result ? (
+            <ul className="m-0 grid max-h-[55svh] list-none gap-2 overflow-y-auto p-0">
+              {result.groups.map((group) => (
+                <li
+                  key={group.id}
+                  className="min-w-0 rounded-lg border border-border p-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <strong>{group.name}</strong>
+                    <span className="text-sm text-muted-foreground">
+                      {GROUP_BROADCAST_STATUS[group.status]}
+                    </span>
+                  </div>
+                  <div className="mt-2 grid gap-1 text-sm sm:grid-cols-3">
+                    {channels.map((channel) => {
+                      const delivery = group.channels[channel]
+                      return (
+                        <span key={channel}>
+                          {BROADCAST_CHANNEL_LABELS[channel]}:{' '}
+                          {delivery?.sent ?? 0} из {delivery?.recipients ?? 0}
+                        </span>
+                      )
+                    })}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <>
+              <fieldset
+                className="grid gap-2 border-0 p-0"
+                disabled={send.isPending}
+              >
+                <legend className="mb-1 font-semibold">Каналы отправки</legend>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {SENDABLE_CHANNELS.map((channel) => {
+                    const channelConfigured = recipients.every(
+                      (group) => group.recipients[channel].configured,
+                    )
+                    return (
+                      <label
+                        key={channel}
+                        className="flex min-w-0 items-start gap-2 rounded-lg border border-border p-2 text-sm"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={channels.includes(channel)}
+                          onChange={(change) =>
+                            setChannels((current) =>
+                              change.target.checked
+                                ? [...current, channel]
+                                : current.filter((item) => item !== channel),
+                            )
+                          }
+                        />
+                        <span>
+                          {BROADCAST_CHANNEL_LABELS[channel]}
+                          {!preview.isPending && !channelConfigured ? (
+                            <span className="block text-xs text-muted-foreground">
+                              Не подключён — снимите отметку
+                            </span>
+                          ) : null}
+                        </span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </fieldset>
+              {preview.isPending ? (
+                <output>Считаем получателей…</output>
+              ) : preview.isError ? (
+                <div role="alert" className="grid gap-2">
+                  <p className="m-0">
+                    Не удалось загрузить список групп и получателей.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => void preview.refetch()}
+                  >
+                    Повторить
+                  </Button>
+                </div>
+              ) : (
+                <ul className="m-0 grid max-h-[40svh] list-none gap-2 overflow-y-auto p-0">
+                  {recipients.map((group) => (
+                    <li
+                      key={group.id}
+                      className="min-w-0 rounded-lg border border-border p-3"
+                    >
+                      <strong>{group.name}</strong>
+                      <div className="mt-2 grid gap-1 text-sm text-muted-foreground sm:grid-cols-3">
+                        {channels.map((channel) => (
+                          <span key={channel}>
+                            {BROADCAST_CHANNEL_LABELS[channel]}:{' '}
+                            {group.recipients[channel].count}
+                          </span>
+                        ))}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          )}
+          <DialogFooter>
+            {result ? (
+              <Button type="button" onClick={() => closeDialog(false)}>
+                Готово
+              </Button>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => closeDialog(false)}
+                  disabled={send.isPending}
+                >
+                  Отмена
+                </Button>
+                <Button
+                  type="button"
+                  onClick={() => void submit()}
+                  disabled={
+                    preview.isPending ||
+                    preview.isError ||
+                    send.isPending ||
+                    !configured ||
+                    !hasRecipients ||
+                    channels.length === 0
+                  }
+                >
+                  {send.isPending ? 'Отправляем…' : 'Подтвердить и отправить'}
+                </Button>
+              </>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+}
+
+function GroupActions({ board }: { board: Board }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {board.editable ? <GroupToolbar board={board} /> : null}
+      <GroupBroadcastToolbar event={board.event} />
+    </div>
+  )
+}
+
 /** Название цели переноса для объявлений экранного диктора. */
 function targetName(event: EventDetails, id: string | number | undefined) {
   const [kind, groupId] = String(id ?? '').split(':')
@@ -1190,9 +1439,7 @@ export function EventGroupsSection({
       )}
     >
       {isMember ? <h2 className={sectionTitleClass}>Ваша группа</h2> : null}
-      {groupToolbarTarget === undefined && board.editable ? (
-        <GroupToolbar board={board} />
-      ) : null}
+      {groupToolbarTarget === undefined ? <GroupActions board={board} /> : null}
       {eventToolbarTarget === undefined && event.canClose ? (
         <EventToolbar board={board} />
       ) : null}
@@ -1260,8 +1507,8 @@ export function EventGroupsSection({
       <DragOverlay>
         {dragging ? <DragPreview person={board.people.get(dragging)} /> : null}
       </DragOverlay>
-      {groupToolbarTarget && board.editable
-        ? createPortal(<GroupToolbar board={board} />, groupToolbarTarget)
+      {groupToolbarTarget
+        ? createPortal(<GroupActions board={board} />, groupToolbarTarget)
         : null}
       {eventToolbarTarget && event.canClose
         ? createPortal(
