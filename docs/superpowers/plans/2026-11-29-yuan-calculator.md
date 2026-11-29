@@ -41,7 +41,7 @@
 
 ---
 
-### Задача 1: расчёт и проверка курса
+### Task 1: расчёт и проверка курса
 
 **Файлы:** создать `shared/forge/calculations/yuan.ts`; изменить `shared/forge/calculations/index.ts` и `tests/forge/calculations.test.ts`.
 
@@ -53,7 +53,7 @@
 - [ ] Запустить `npx vitest run tests/forge/calculations.test.ts`; ожидать успешного завершения.
 - [ ] Проверить `npm run security:check`, сохранить изменения коммитом `feat(forge): add yuan calculator math`.
 
-### Задача 2: адаптивная страница и локальное сохранение
+### Task 2: адаптивная страница и локальное сохранение
 
 **Файлы:** создать `src/features/forge/yuan-calculator-page.tsx` и `tests/forge/yuan-page.test.tsx`.
 
@@ -67,7 +67,7 @@
 - [ ] Запустить `npx vitest run tests/forge/yuan-page.test.tsx`; ожидать успешного завершения.
 - [ ] Проверить `npm run security:check`, сохранить изменения коммитом `feat(forge): add yuan calculator page`.
 
-### Задача 3: маршрут, меню и проверка доступа
+### Task 3: маршрут, меню и проверка доступа
 
 **Файлы:** изменить `src/app/navigation.ts`, `src/routes/forge.tsx`, `tests/navigation.test.ts`, `tests/shell.test.tsx` и `e2e/forge.spec.ts`.
 
