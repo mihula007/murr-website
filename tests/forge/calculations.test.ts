@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  calculateYuanPrice,
+  parseYuanRate,
   calculateGods,
   calculateRings,
   calculateRobe,
@@ -12,6 +14,20 @@ import {
 } from '../../shared/forge/calculations/index'
 
 describe('forge calculators', () => {
+  it('parses a positive yuan gold rate with a comma or a point', () => {
+    expect(parseYuanRate('12,5')).toBe(12.5)
+    expect(parseYuanRate('12.5')).toBe(12.5)
+    expect(parseYuanRate('')).toBeNull()
+    expect(parseYuanRate('gold')).toBeNull()
+    expect(parseYuanRate('0')).toBeNull()
+    expect(parseYuanRate('-1')).toBeNull()
+  })
+
+  it('calculates the yuan price with each purchase bonus and auction fee', () => {
+    expect(calculateYuanPrice(1, 30)).toBeCloseTo(10_832_025.117739, 5)
+    expect(calculateYuanPrice(2, 40)).toBeCloseTo(5_029_154.51895, 5)
+  })
+
   it('requires exactly the level-two experience threshold', () => {
     expect(
       calculateGods(godInput({ level: 1, targetLevel: 2 })).levelSilverCost,
