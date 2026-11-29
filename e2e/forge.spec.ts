@@ -44,6 +44,26 @@ test('первый грейд кольца показывает эталонны
   await expect(page.getByText(/Полярные кольца: 1/)).toBeVisible()
 })
 
+test('Юани сразу пересчитываются и помещаются на узкий экран', async ({
+  page,
+}) => {
+  const member = await createMember('admin')
+  await skipSplash(page)
+  await signInUi(page, member.email)
+  await expectSignedIn(page)
+  await page.goto('./#/forge/yuan')
+  await expect(page.getByRole('heading', { name: 'Юани' })).toBeVisible()
+  await page.getByLabel('Курс голды').fill('1')
+  await expect(page.getByText(/10\s+832\s+025,12 руб\./)).toBeVisible()
+  await page.getByRole('radio', { name: '+40%' }).check()
+  await expect(page.getByText(/10\s+058\s+309,04 руб\./)).toBeVisible()
+
+  for (const width of [375, 1280]) {
+    await page.setViewportSize({ width, height: 900 })
+    expect(await hasHorizontalScroll(page)).toBe(false)
+  }
+})
+
 test('участник видит заглушку Кузни, а не калькулятор', async ({ page }) => {
   const member = await createMember('member')
   await skipSplash(page)

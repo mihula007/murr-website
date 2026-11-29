@@ -87,6 +87,13 @@ export const NAV_SECTIONS = [
     roles: INTERNAL_ROLES,
   },
   {
+    id: 'yuan',
+    path: '/forge/yuan',
+    label: 'Юани',
+    category: 'forge',
+    roles: INTERNAL_ROLES,
+  },
+  {
     id: 'events',
     path: '/events',
     label: 'События',

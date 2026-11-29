@@ -11,6 +11,25 @@ function categoryButtons() {
 }
 
 describe('оболочка приложения', () => {
+  it('показывает калькулятор юаней администратору на широкой оболочке', async () => {
+    await renderApp({ role: 'admin', path: '/forge/yuan' })
+    expect(
+      await screen.findByRole('heading', { name: 'Юани' }),
+    ).toBeInTheDocument()
+    expect(
+      await screen.findByRole('textbox', { name: 'Курс голды' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('main')).toHaveClass('max-w-none')
+  })
+
+  it('показывает участнику заглушку раздела «Юани»', async () => {
+    await renderApp({ role: 'member', path: '/forge/yuan' })
+    expect(
+      await screen.findByRole('heading', { name: 'Раздел в разработке' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByLabelText('Курс голды')).not.toBeInTheDocument()
+  })
+
   it('показывает калькулятор кузни на широкой оболочке', async () => {
     await renderApp({ role: 'admin', path: '/forge/gods' })
     expect(

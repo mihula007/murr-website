@@ -26,7 +26,9 @@ describe('страница калькулятора юаней', () => {
     fireEvent.blur(rate)
 
     expect(screen.getByText('Проверьте значение')).toBeInTheDocument()
-    expect(screen.queryByText(/руб\. за 1 млн игровых юаней/)).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/руб\. за 1 млн игровых юаней/),
+    ).not.toBeInTheDocument()
   })
 
   it('восстанавливает значения тому же аккаунту, но не другому', () => {

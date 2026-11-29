@@ -23,6 +23,7 @@ const FORGE_SECTIONS = [
   'night-weapon',
   'chienkun',
   'titles',
+  'yuan',
 ]
 const OFFICER_SECTIONS = [...MEMBER_SECTIONS, ...FORGE_SECTIONS]
 
@@ -142,7 +143,7 @@ describe('конфигурация разделов', () => {
 })
 
 describe('категория Калькулятор', () => {
-  it('показывает семь разделов членам клана и старше', () => {
+  it('показывает восемь разделов членам клана и старше', () => {
     expect(
       visibleNavigation('member')
         .find((x) => x.id === 'forge')
@@ -155,6 +156,7 @@ describe('категория Калькулятор', () => {
       'Пуха',
       'Мирозданки',
       'Жребия',
+      'Юани',
     ])
     for (const role of ['member', 'officer', 'master', 'admin'] as const) {
       expect(visibleNavigation(role).some((x) => x.id === 'forge')).toBe(true)
@@ -168,5 +170,7 @@ describe('категория Калькулятор', () => {
     expect(canAccessPath('applicant', '/forge/gods')).toBe(false)
     expect(canAccessPath('reader', '/forge/gods')).toBe(false)
     expect(canAccessPath('member', '/forge/gods')).toBe(true)
+    expect(canAccessPath('guest', '/forge/yuan')).toBe(false)
+    expect(canAccessPath('member', '/forge/yuan')).toBe(true)
   })
 })

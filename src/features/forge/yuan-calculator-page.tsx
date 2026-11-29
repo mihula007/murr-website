@@ -26,7 +26,9 @@ type YuanValues = z.infer<typeof yuanValuesSchema>
 
 function readValues(storageKey: string): YuanValues {
   try {
-    const value: unknown = JSON.parse(readStored(storageKey, ['local']) ?? 'null')
+    const value: unknown = JSON.parse(
+      readStored(storageKey, ['local']) ?? 'null',
+    )
     const parsed = yuanValuesSchema.safeParse(value)
     return parsed.success ? parsed.data : { goldRate: '', bonus: 30 }
   } catch {
@@ -68,7 +70,8 @@ export function YuanCalculatorPage({ userId }: { userId: string }) {
             <form.Field name="goldRate">
               {(field) => {
                 const error = fieldError(field.state.meta, false)
-                const hint = 'Введите курс больше нуля; можно использовать запятую или точку.'
+                const hint =
+                  'Введите курс больше нуля; можно использовать запятую или точку.'
                 return (
                   <FormField
                     id="yuan-gold-rate"
@@ -82,7 +85,9 @@ export function YuanCalculatorPage({ userId }: { userId: string }) {
                       inputMode="decimal"
                       autoComplete="off"
                       value={field.state.value}
-                      onChange={(event) => field.handleChange(event.target.value)}
+                      onChange={(event) =>
+                        field.handleChange(event.target.value)
+                      }
                       onBlur={field.handleBlur}
                     />
                   </FormField>

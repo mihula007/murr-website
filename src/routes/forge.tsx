@@ -6,6 +6,8 @@ import { ErrorState } from '@/components/states/error-state'
 import { RouteGate } from '@/components/route-gate'
 import { SectionPlaceholder } from '@/features/sections/section-placeholder'
 import { ForgeCalculatorPage } from '@/features/forge/forge-calculator-page'
+import { YuanCalculatorPage } from '@/features/forge/yuan-calculator-page'
+import { useSession } from '@/features/auth/session'
 import { NAV_SECTIONS } from '@/app/navigation'
 import { rootRoute } from './root'
 
@@ -23,6 +25,7 @@ function ForgeRouteContent({
   onSlotChange: (value: string) => void
 }): ReactNode {
   const { role } = useAccess()
+  const userId = useSession().session?.user.id ?? 'unknown'
   const section = NAV_SECTIONS.find(
     (candidate) => candidate.path === `/forge/${calculator}`,
   )
@@ -31,6 +34,9 @@ function ForgeRouteContent({
   }
   if (role !== 'admin') {
     return <SectionPlaceholder section={section} />
+  }
+  if (calculator === 'yuan') {
+    return <YuanCalculatorPage userId={userId} />
   }
   return (
     <ForgeCalculatorPage
