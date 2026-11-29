@@ -39,6 +39,8 @@ import {
   saveBroadcastTemplate,
   saveDraft,
   sendAnnouncement,
+  previewGroupBroadcast,
+  sendGroupBroadcast,
   broadcastRecipients,
 } from './broadcasts/service.ts'
 import {
@@ -447,6 +449,10 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
     'broadcasts/recipients': ({ actor, body }) =>
       broadcastRecipients(deps, actor, body),
     'broadcasts/send': ({ actor, body }) => sendAnnouncement(deps, actor, body),
+    'broadcasts/groups-preview': ({ actor, body }) =>
+      previewGroupBroadcast(deps, actor, body),
+    'broadcasts/groups-send': ({ actor, body }) =>
+      sendGroupBroadcast(deps, actor, body),
     'telegram/status': ({ actor }) => telegramStatus(deps, actor),
     'telegram/link-start': ({ actor }) => startTelegramLink(deps, actor),
     'telegram/unlink': ({ actor }) => unlinkTelegram(deps, actor),

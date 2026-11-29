@@ -13,6 +13,8 @@ import type { AccessRole } from '../contracts/account.ts'
 import {
   BROADCAST_LIMITS,
   broadcastIdSchema,
+  groupBroadcastPreviewSchema,
+  groupBroadcastSendSchema,
   broadcastSubscriptionsSchema,
   prefillSchema,
   saveBroadcastTemplateSchema,
@@ -31,6 +33,8 @@ import {
   type ChannelRecipients,
   type SendableChannel,
   type SendAnnouncementResponse,
+  type GroupBroadcastPreviewResponse,
+  type GroupBroadcastSendResponse,
 } from '../contracts/broadcasts.ts'
 import { EVENT_TYPE_LABELS, type EventType } from '../contracts/events.ts'
 import { parseTimestamp, utcToMoscow } from '../contracts/moscow-time.ts'
@@ -41,6 +45,7 @@ import { decodeCursor, splitPage } from '../http/cursor.ts'
 import { ApiError } from '../http/errors.ts'
 import { parseBody } from '../http/validation.ts'
 import { nicknameCursor, nicknameKey } from '../roster/cursor.ts'
+import { INTERNAL_ROLES } from '../membership.ts'
 import {
   broadcastImageUrl,
   eventImageUrl,
@@ -802,4 +807,190 @@ export async function sendAnnouncement(
     }),
   )
   return { ...totals, channels }
+}
+
+const GROUP_BROADCAST_PARTICIPANT_LIMIT = 200
+
+async function groupBroadcastContext(
+  deps: AppDeps,
+  actor: Actor,
+  eventId: string,
+) {
+  const user = await requireOfficerPermission(deps, actor, 'broadcasts.send')
+  await requireOfficerPermission(deps, actor, 'events.view_full_roster')
+  const event = await eventRepository.find(deps.db, eventId)
+  if (!event) {
+    throw new ApiError('not_found')
+  }
+  if (event.closed_at) {
+    throw new ApiError('state_conflict')
+  }
+
+  const [groups, participants] = await Promise.all([
+    groupRepository.groups(deps.db, eventId),
+    eventRepository.participants(
+      deps.db,
+      eventId,
+      INTERNAL_ROLES,
+      GROUP_BROADCAST_PARTICIPANT_LIMIT + 1,
+    ),
+  ])
+  if (
+    groups.length > 50 ||
+    participants.length > GROUP_BROADCAST_PARTICIPANT_LIMIT
+  ) {
+    throw new ApiError('validation_failed', { eventId: 'too_many' })
+  }
+  return { event, groups, user }
+}
+
+/** Ограниченный preview без ников и закрытых данных профилей (BRC-21). */
+export async function previewGroupBroadcast(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+): Promise<GroupBroadcastPreviewResponse> {
+  const input = parseBody(groupBroadcastPreviewSchema, body)
+  const { groups } = await groupBroadcastContext(deps, actor, input.eventId)
+  return {
+    eventId: input.eventId,
+    groups: await Promise.all(
+      groups.map(async (group) => ({
+        id: group.id,
+        name: group.name,
+        recipients: Object.fromEntries(
+          await Promise.all(
+            SENDABLE_CHANNELS.map(async (channel) => [
+              channel,
+              {
+                configured: CHANNELS[channel].configured(deps),
+                count: await CHANNELS[channel].count(deps, group.id, null),
+              },
+            ]),
+          ),
+        ) as GroupBroadcastPreviewResponse['groups'][number]['recipients'],
+      })),
+    ),
+  }
+}
+
+/** Одним подтверждением отправляет по одному анонсу каждой группе (BRC-21). */
+export async function sendGroupBroadcast(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+): Promise<GroupBroadcastSendResponse> {
+  const input = parseBody(groupBroadcastSendSchema, body)
+  const { event, groups, user } = await groupBroadcastContext(
+    deps,
+    actor,
+    input.eventId,
+  )
+  if (
+    groups.length !== input.groupIds.length ||
+    groups.some((group, index) => group.id !== input.groupIds[index])
+  ) {
+    throw new ApiError('validation_failed', { groupIds: 'stale' })
+  }
+  for (const channel of input.channels) {
+    CHANNELS[channel].require(deps)
+  }
+
+  const results: GroupBroadcastSendResponse['groups'] = []
+  for (const group of groups) {
+    const counts = Object.fromEntries(
+      await Promise.all(
+        input.channels.map(async (channel) => [
+          channel,
+          await CHANNELS[channel].count(deps, group.id, null),
+        ]),
+      ),
+    ) as Record<SendableChannel, number>
+    const recipients = Object.values(counts).reduce(
+      (sum, count) => sum + count,
+      0,
+    )
+    if (recipients === 0) {
+      results.push({
+        id: group.id,
+        name: group.name,
+        status: 'skipped',
+        reason: 'no_recipients',
+        channels: Object.fromEntries(
+          input.channels.map((channel) => [
+            channel,
+            { recipients: 0, sent: 0, failed: 0 },
+          ]),
+        ),
+      })
+      continue
+    }
+    try {
+      const prefill = await prefillBroadcast(deps, actor, {
+        source: 'group',
+        id: group.id,
+      })
+      const delivery = await sendAnnouncement(deps, actor, {
+        subject: prefill.subject,
+        body: prefill.body,
+        groupId: group.id,
+        channels: input.channels,
+      })
+      const failed = delivery.failed > 0
+      results.push({
+        id: group.id,
+        name: group.name,
+        status: failed ? (delivery.sent > 0 ? 'partial' : 'failed') : 'sent',
+        channels: delivery.channels ?? {},
+      })
+    } catch {
+      const failedByChannel = Object.fromEntries(
+        input.channels.flatMap((channel) => [
+          [`${channel}_sent`, 0],
+          [`${channel}_failed`, counts[channel]!],
+        ]),
+      )
+      try {
+        await withTransaction(deps.db, (tx) =>
+          writeAudit(tx, {
+            category: 'broadcast',
+            action: 'broadcast_sent',
+            summary: `Отправка анонса группы в ${joinNames(input.channels.map((channel) => CHANNELS[channel].name))}`,
+            actor: auditPerson(user),
+            target: { kind: 'event', id: event.id },
+            details: {
+              title: `${event.title} — ${group.name}`,
+              event_id: event.id,
+              source_kind: 'group',
+              group_id: group.id,
+              channels: input.channels,
+              recipients: recipients,
+              excluded_recipients: 0,
+              sent: 0,
+              failed: recipients,
+              ...failedByChannel,
+            },
+          }),
+        )
+      } catch (auditError) {
+        console.error(
+          'Не удалось записать сбой рассылки группы в журнал',
+          auditError,
+        )
+      }
+      results.push({
+        id: group.id,
+        name: group.name,
+        status: 'failed',
+        reason: 'delivery_failed',
+        channels: Object.fromEntries(
+          input.channels.map((channel) => [
+            channel,
+            { recipients: counts[channel]!, sent: 0, failed: counts[channel]! },
+          ]),
+        ),
+      })
+    }
+  }
+  return { groups: results }
 }

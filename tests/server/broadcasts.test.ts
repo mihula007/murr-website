@@ -5,6 +5,8 @@ import {
   deleteBroadcastTemplate,
   deleteDraft,
   broadcastRecipients,
+  previewGroupBroadcast,
+  sendGroupBroadcast,
   listBroadcastSubscriptions,
   listBroadcastTemplates,
   listDrafts,
@@ -146,6 +148,198 @@ describe('officer permissions', () => {
     await expect(listBroadcastTemplates(deps, officer)).resolves.toMatchObject({
       items: [],
     })
+  })
+
+  it('requires both broadcast and full roster access for group broadcasts', async () => {
+    for (const permissions of [
+      ['broadcasts.send'],
+      ['events.view_full_roster'],
+    ] as const) {
+      const user = await createProfiledUser(db, 'officer', {
+        officerPermissions: [...permissions],
+      })
+      const actor = await actorOf(db, user.id)
+      await rejects(
+        previewGroupBroadcast(deps, actor, {
+          eventId: '33333333-3333-4333-8333-333333333333',
+        }),
+        'forbidden',
+      )
+    }
+  })
+})
+
+describe('broadcasts/groups (BRC-21)', () => {
+  it('previews only group names and counts, and delivers separate rosters', async () => {
+    const officerUser = await createProfiledUser(db, 'officer')
+    const officer = await actorOf(db, officerUser.id)
+    const first = await createProfiledUser(db, 'member')
+    const second = await createProfiledUser(db, 'member')
+    const unlinked = await createProfiledUser(db, 'member')
+    const event = await createEvent(deps, officer, eventFields)
+    const { groups } = await createGroup(deps, officer, {
+      eventId: event.id,
+      name: 'Пати 1',
+    })
+    const group1 = groups[0]!
+    const { groups: secondGroups } = await createGroup(deps, officer, {
+      eventId: event.id,
+      name: 'Пати 2',
+    })
+    const group2 = secondGroups.at(-1)!
+    const thirdGroups = await createGroup(deps, officer, {
+      eventId: event.id,
+      name: 'Пати 3',
+    })
+    const group3 = thirdGroups.groups.at(-1)!
+    await moveMember(deps, officer, {
+      eventId: event.id,
+      userId: first.id,
+      groupId: group1.id,
+    })
+    await moveMember(deps, officer, {
+      eventId: event.id,
+      userId: second.id,
+      groupId: group2.id,
+    })
+    await moveMember(deps, officer, {
+      eventId: event.id,
+      userId: unlinked.id,
+      groupId: group3.id,
+    })
+    for (const member of [first, second]) {
+      await db
+        .insertInto('app.telegram_links')
+        .values({
+          user_id: member.id,
+          telegram_user_id: Number.parseInt(member.id.slice(-4), 16),
+          chat_id: Number.parseInt(member.id.slice(-4), 16),
+          display_name: member.nickname,
+        })
+        .execute()
+    }
+    const fake = fakeTelegram()
+    const sendDeps = { ...deps, telegram: fake.telegram }
+    const preview = await previewGroupBroadcast(sendDeps, officer, {
+      eventId: event.id,
+    })
+    expect(preview.groups).toMatchObject([
+      { id: group1.id, name: 'Пати 1', recipients: { telegram: { count: 1 } } },
+      { id: group2.id, name: 'Пати 2', recipients: { telegram: { count: 1 } } },
+      { id: group3.id, name: 'Пати 3', recipients: { telegram: { count: 0 } } },
+    ])
+    expect(JSON.stringify(preview)).not.toContain(first.nickname)
+    expect(JSON.stringify(preview)).not.toContain(second.nickname)
+
+    const result = await sendGroupBroadcast(sendDeps, officer, {
+      eventId: event.id,
+      groupIds: [group1.id, group2.id, group3.id],
+      channels: ['telegram'],
+    })
+
+    expect(result.groups).toHaveLength(3)
+    expect(result.groups.map((item) => item.status)).toEqual([
+      'sent',
+      'sent',
+      'skipped',
+    ])
+    const texts = fake.calls
+      .filter((call) => call.method === 'sendHtml')
+      .map((call) => call.text)
+    expect(texts).toHaveLength(2)
+    expect(texts[0]).toContain(first.nickname)
+    expect(texts[0]).not.toContain(second.nickname)
+    expect(texts[1]).toContain(second.nickname)
+    expect(texts[1]).not.toContain(first.nickname)
+    expect(await auditActions()).toHaveLength(2)
+  })
+
+  it('rejects a client-supplied subset of the current event groups', async () => {
+    const officer = await roleActor('officer')
+    const event = await createEvent(deps, officer.actor, eventFields)
+    const { groups } = await createGroup(deps, officer.actor, {
+      eventId: event.id,
+      name: 'Пати 1',
+    })
+    await createGroup(deps, officer.actor, {
+      eventId: event.id,
+      name: 'Пати 2',
+    })
+    await rejects(
+      sendGroupBroadcast(deps, officer.actor, {
+        eventId: event.id,
+        groupIds: [groups[0]!.id],
+        channels: ['telegram'],
+      }),
+      'validation_failed',
+    )
+  })
+
+  it('continues with later groups when delivery for one group throws', async () => {
+    const officer = await roleActor('officer')
+    const first = await createProfiledUser(db, 'member')
+    const second = await createProfiledUser(db, 'member')
+    const event = await createEvent(deps, officer.actor, eventFields)
+    const { groups } = await createGroup(deps, officer.actor, {
+      eventId: event.id,
+      name: 'Пати 1',
+    })
+    const group1 = groups[0]!
+    const next = await createGroup(deps, officer.actor, {
+      eventId: event.id,
+      name: 'Пати 2',
+    })
+    const group2 = next.groups.at(-1)!
+    await moveMember(deps, officer.actor, {
+      eventId: event.id,
+      userId: first.id,
+      groupId: group1.id,
+    })
+    await moveMember(deps, officer.actor, {
+      eventId: event.id,
+      userId: second.id,
+      groupId: group2.id,
+    })
+    for (const member of [first, second]) {
+      const id = Number.parseInt(member.id.slice(-4), 16)
+      await db
+        .insertInto('app.telegram_links')
+        .values({
+          user_id: member.id,
+          telegram_user_id: id,
+          chat_id: id,
+          display_name: member.nickname,
+        })
+        .execute()
+    }
+    const fake = fakeTelegram()
+    const sendHtml = fake.telegram.gateway.sendHtml.bind(fake.telegram.gateway)
+    let attempted = 0
+    fake.telegram.gateway.sendHtml = async (...args) => {
+      attempted += 1
+      if (attempted === 1) {
+        throw new Error('transport failure')
+      }
+      return sendHtml(...args)
+    }
+
+    const result = await sendGroupBroadcast(
+      { ...deps, telegram: fake.telegram },
+      officer.actor,
+      {
+        eventId: event.id,
+        groupIds: [group1.id, group2.id],
+        channels: ['telegram'],
+      },
+    )
+
+    expect(result.groups.map((group) => group.status)).toEqual([
+      'failed',
+      'sent',
+    ])
+    expect(attempted).toBe(2)
+    expect(fake.calls.some((call) => call.method === 'sendHtml')).toBe(true)
+    expect(await auditActions()).toHaveLength(2)
   })
 })
 

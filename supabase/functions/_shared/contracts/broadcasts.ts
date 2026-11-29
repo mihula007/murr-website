@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import type { AccessRole } from './account.ts'
 import { MEMBER_LIST_LIMIT, pageRequestShape, type Page } from './paging.ts'
+import { GROUP_LIMITS } from './groups.ts'
 
 /**
  * Рассылки (BRC): черновики, шаблоны и отправка анонса в Telegram и MAX
@@ -169,6 +170,52 @@ export type ChannelDelivery = {
 export type SendAnnouncementResponse = ChannelDelivery & {
   channels?: Partial<Record<SendableChannel, ChannelDelivery>>
 }
+
+export const groupBroadcastPreviewSchema = z.object({
+  eventId: z.guid('not_found'),
+})
+export type GroupBroadcastPreviewRequest = z.input<
+  typeof groupBroadcastPreviewSchema
+>
+
+export const groupBroadcastSendSchema = z
+  .object({
+    eventId: z.guid('not_found'),
+    groupIds: z
+      .array(z.guid('not_found'))
+      .min(1, 'required')
+      .max(GROUP_LIMITS.groups, 'too_many'),
+    channels: channelsSchema,
+  })
+  .superRefine((value, context) => {
+    if (new Set(value.groupIds).size !== value.groupIds.length) {
+      context.addIssue({
+        code: 'custom',
+        path: ['groupIds'],
+        message: 'invalid',
+      })
+    }
+  })
+export type GroupBroadcastSendRequest = z.input<typeof groupBroadcastSendSchema>
+
+export type GroupBroadcastPreviewResponse = {
+  eventId: string
+  groups: Array<{
+    id: string
+    name: string
+    recipients: Record<SendableChannel, ChannelRecipients>
+  }>
+}
+
+export type GroupBroadcastResult = {
+  id: string
+  name: string
+  status: 'sent' | 'partial' | 'skipped' | 'failed'
+  reason?: 'no_recipients' | 'delivery_failed'
+  channels: Partial<Record<SendableChannel, ChannelDelivery>>
+}
+
+export type GroupBroadcastSendResponse = { groups: GroupBroadcastResult[] }
 
 export type ChannelRecipients = {
   /** false — бот канала не настроен на сервере. */
