@@ -133,6 +133,8 @@ function PersonRow({
 }: PersonRowProps) {
   const [statsOpen, setStatsOpen] = useState(false)
   const [statsHoverOpen, setStatsHoverOpen] = useState(false)
+  const [statsHintSuppressed, setStatsHintSuppressed] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
   const {
     setNodeRef: dragRef,
     listeners,
@@ -157,12 +159,17 @@ function PersonRow({
       ref={dropRef}
       onMouseEnter={
         group && board.event.closedAt === null
-          ? () => setStatsHoverOpen(true)
+          ? () => {
+              if (!statsHintSuppressed) setStatsHoverOpen(true)
+            }
           : undefined
       }
       onMouseLeave={
         group && board.event.closedAt === null
-          ? () => setStatsHoverOpen(false)
+          ? () => {
+              setStatsHoverOpen(false)
+              if (!menuOpen) setStatsHintSuppressed(false)
+            }
           : undefined
       }
       className={cn(
@@ -227,8 +234,10 @@ function PersonRow({
       {board.editable || (group && board.event.closedAt === null) ? (
         <DropdownMenu
           onOpenChange={(open) => {
+            setMenuOpen(open)
             if (open) {
               setStatsHoverOpen(false)
+              setStatsHintSuppressed(true)
             }
           }}
         >
@@ -329,7 +338,10 @@ function PersonRow({
   )
 
   return group && board.event.closedAt === null ? (
-    <Popover open={statsHoverOpen} onOpenChange={setStatsHoverOpen}>
+    <Popover
+      open={statsHoverOpen && !menuOpen && !statsHintSuppressed}
+      onOpenChange={setStatsHoverOpen}
+    >
       <PopoverAnchor asChild>{row}</PopoverAnchor>
       <PopoverContent
         role="tooltip"
@@ -608,6 +620,7 @@ function PoolPanel({
                 viewportRows={8}
                 fillAvailableHeight={fillAvailableHeight}
                 paging={pagingOf(poolQuery)}
+                endPadding={52}
                 gridClassName="grid-cols-1"
               />
             )}
