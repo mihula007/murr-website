@@ -107,7 +107,12 @@ test('E2E-12: рассылка голосования и ответы из тр�
   expect(telegramButtons.map((button) => button.text)).toEqual([
     'За',
     expect.stringMatching(/^2\. Большин/),
+    'Перейти на сайт',
   ])
+  const telegramSiteButton = telegramButtons.find(
+    (button) => button.text === 'Перейти на сайт',
+  ) as { url?: string } | undefined
+  expect(telegramSiteButton?.url).toContain(`/#/votes/${voteId}`)
   await sendUpdate(
     pressUpdate(
       telegramChatId,
@@ -133,6 +138,11 @@ test('E2E-12: рассылка голосования и ответы из тр�
       (call.body.text ?? '').includes(title),
   )
   const maxButtons = maxMessage.body.attachments![0]!.payload.buttons.flat()
+  expect(maxButtons.map((button) => button.text)).toContain('Перейти на сайт')
+  const maxSiteButton = maxButtons.find(
+    (button) => button.text === 'Перейти на сайт',
+  ) as { url?: string } | undefined
+  expect(maxSiteButton?.url).toContain(`/#/votes/${voteId}`)
   await sendMaxUpdate(
     maxPress(maxUserId, maxMessage.messageId!, maxButtons[1]!.payload),
   )
@@ -151,12 +161,25 @@ test('E2E-12: рассылка голосования и ответы из тр�
       (call.params.message ?? '').includes(title),
   )
   const vkKeyboard = JSON.parse(vkMessage.params.keyboard!) as {
-    buttons: { action: { label: string; payload: string } }[][]
+    buttons: {
+      action: { type: string; label: string; payload?: string; link?: string }
+    }[][]
   }
   const vkButtons = vkKeyboard.buttons.flat()
+  expect(vkButtons.map((button) => button.action.label)).toContain(
+    'Перейти на сайт',
+  )
+  expect(
+    vkButtons.find((button) => button.action.type === 'open_link')?.action.link,
+  ).toContain(`/#/votes/${voteId}`)
   await sendVkEvent(
     'message_event',
-    vkPress(vkUserId, vkMessage.messageId!, vkButtons[0]!.action.payload),
+    vkPress(
+      vkUserId,
+      vkMessage.messageId!,
+      vkButtons.find((button) => button.action.type === 'callback')!.action
+        .payload!,
+    ),
   )
   await waitForVkCall(
     vkUserId,
