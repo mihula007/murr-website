@@ -600,6 +600,7 @@ if (sampleOfficer) {
       'applications.decide_direct',
       'broadcasts.send',
       'events.manage',
+      'events.view_full_roster',
       'groups.manage',
     ].map((permission_code) => ({
       officer_id: sampleOfficer.id,
