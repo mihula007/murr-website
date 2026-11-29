@@ -3,7 +3,10 @@
  * Токен передаётся заголовком `Authorization`; ни заголовки, ни текст
  * сетевой ошибки не логируются — только метод и код MAX.
  */
-export type MaxButton = { type: 'callback'; text: string; payload: string }
+export type MaxButton =
+  | { type: 'callback'; text: string; payload: string }
+  | { type: 'link'; text: string; url: string }
+  | { type: 'clipboard'; text: string; payload: string }
 
 /** Ряды кнопок `inline_keyboard` (MAX-07). */
 export type MaxKeyboard = MaxButton[][]

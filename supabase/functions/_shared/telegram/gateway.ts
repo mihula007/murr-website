@@ -3,8 +3,13 @@
  * Токен входит в адрес запроса, поэтому ни адрес, ни текст сетевой ошибки
  * (Deno включает в него URL) не логируются: только метод и код Telegram.
  */
+export type InlineKeyboardButton =
+  | { text: string; callback_data: string }
+  | { text: string; url: string }
+  | { text: string; copy_text: { text: string } }
+
 export type InlineKeyboard = {
-  inline_keyboard: { text: string; callback_data: string }[][]
+  inline_keyboard: InlineKeyboardButton[][]
 }
 
 /** `photoId` — `file_id` отправленной картинки для повторных отправок. */

@@ -29,3 +29,7 @@ export function groupNicknames(names: readonly string[]): string {
     .filter(Boolean)
     .join(', ')
 }
+
+export function copyTextFits(text: string, limit: number): boolean {
+  return Array.from(text).length <= limit
+}

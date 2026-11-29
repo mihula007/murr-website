@@ -15,6 +15,10 @@ import {
   respondToEvent,
 } from '../../supabase/functions/_shared/events/service.ts'
 import {
+  createGroup,
+  moveMember,
+} from '../../supabase/functions/_shared/groups/service.ts'
+import {
   answerData,
   changeData,
   voteAnswerData,
@@ -147,11 +151,13 @@ const threeButtons = (eventId: string) => ({
       { text: '50/50', callback_data: answerData(eventId, 'maybe') },
       { text: 'Не приду', callback_data: answerData(eventId, 'no') },
     ],
+    [{ text: 'Перейти на сайт', url: `https://murr.test/#/events/${eventId}` }],
   ],
 })
 const changeButton = (eventId: string) => ({
   inline_keyboard: [
     [{ text: 'Изменить решение', callback_data: changeData(eventId) }],
+    [{ text: 'Перейти на сайт', url: `https://murr.test/#/events/${eventId}` }],
   ],
 })
 
@@ -211,7 +217,11 @@ describe('announcements: access and recipients (TGM-11, TGM-14, Q-81, Q-83)', ()
       expect(sentTo(person.chatId)).toEqual([
         expect.objectContaining({
           text: '<b>Сбор</b>\n\nСегодня в 20:00',
-          keyboard: null,
+          keyboard: {
+            inline_keyboard: [
+              [{ text: 'Перейти на сайт', url: 'https://murr.test/' }],
+            ],
+          },
         }),
       ])
     }
@@ -310,6 +320,97 @@ describe('announcements: access and recipients (TGM-11, TGM-14, Q-81, Q-83)', ()
       'state_conflict',
       'excluded_no_recipients',
     )
+  })
+})
+
+describe('group broadcast copy button (BRC-23)', () => {
+  async function makeGroup(memberIds: string[]) {
+    const { actor, event } = await officerWithEvent()
+    const { groups } = await createGroup(deps, actor, {
+      eventId: event.id,
+      name: 'Пати',
+    })
+    const groupId = groups[0]!.id
+    for (const userId of memberIds) {
+      await moveMember(deps, actor, { eventId: event.id, userId, groupId })
+    }
+    return { actor, event, groupId }
+  }
+
+  it('copies only the selected group nicknames and links to its event', async () => {
+    const first = await linked('member')
+    const second = await linked('member')
+    const { actor, event, groupId } = await makeGroup([
+      first.user.id,
+      second.user.id,
+    ])
+
+    await sendAnnouncement(deps, actor, {
+      body: 'Сбор группы',
+      groupId,
+      channels: ['telegram'],
+    })
+
+    expect(sentTo(first.chatId)[0]?.keyboard).toEqual({
+      inline_keyboard: [
+        [
+          {
+            text: 'Скопировать никнеймы',
+            copy_text: {
+              text: `${first.user.nickname}, ${second.user.nickname}`,
+            },
+          },
+        ],
+        [
+          {
+            text: 'Перейти на сайт',
+            url: `https://murr.test/#/events/${event.id}`,
+          },
+        ],
+      ],
+    })
+  })
+
+  it('sends the complete list separately when it exceeds Telegram copy limit', async () => {
+    const members = await Promise.all(
+      Array.from({ length: 24 }, async (_, index) => {
+        const member = await linked('member')
+        const nickname = `NickNam${String(index + 1).padStart(2, '0')}`
+        await db
+          .updateTable('app.profiles')
+          .set({ game_nickname: nickname })
+          .where('id', '=', member.user.id)
+          .execute()
+        member.user.nickname = nickname
+        return member
+      }),
+    )
+    const { actor, event, groupId } = await makeGroup(
+      members.map((member) => member.user.id),
+    )
+    const names = members.map((member) => member.user.nickname).join(', ')
+
+    await sendAnnouncement(deps, actor, {
+      body: 'Сбор группы',
+      groupId,
+      channels: ['telegram'],
+    })
+
+    expect(sentTo(members[0]!.chatId)[0]?.keyboard).toEqual({
+      inline_keyboard: [
+        [
+          {
+            text: 'Перейти на сайт',
+            url: `https://murr.test/#/events/${event.id}`,
+          },
+        ],
+      ],
+    })
+    expect(fake.calls).toContainEqual({
+      method: 'sendText',
+      chatId: members[0]!.chatId,
+      text: names,
+    })
   })
 })
 
@@ -681,7 +782,15 @@ describe('vote announcements (TGM-30, VOT-17)', () => {
       method: 'editHtml',
       text: expect.stringContaining('Ваш голос: За'),
       keyboard: {
-        inline_keyboard: [[{ text: 'Изменить решение', callback_data: 'vc' }]],
+        inline_keyboard: [
+          [{ text: 'Изменить решение', callback_data: 'vc' }],
+          [
+            {
+              text: 'Перейти на сайт',
+              url: `https://murr.test/#/votes/${vote.id}`,
+            },
+          ],
+        ],
       },
     })
 
@@ -1130,7 +1239,15 @@ describe('vote announcements (TGM-30, VOT-17)', () => {
       method: 'editHtml',
       text: expect.stringContaining('Ваш голос: Против'),
       keyboard: {
-        inline_keyboard: [[{ text: 'Изменить решение', callback_data: 'vc' }]],
+        inline_keyboard: [
+          [{ text: 'Изменить решение', callback_data: 'vc' }],
+          [
+            {
+              text: 'Перейти на сайт',
+              url: `https://murr.test/#/votes/${vote.id}`,
+            },
+          ],
+        ],
       },
     })
   })

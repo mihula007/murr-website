@@ -15,6 +15,10 @@ import {
   renderVoteMessage,
   type VoteMessageOption,
 } from '../messenger/vote-message.ts'
+import {
+  broadcastSiteUrl,
+  type BroadcastSiteSource,
+} from '../messenger/broadcast-buttons.ts'
 import type { InlineKeyboard } from './gateway.ts'
 
 export {
@@ -34,10 +38,15 @@ export function eventMessage(
   eventId: string,
   answer: EventAnswer | null,
   choosing = false,
+  siteUrl: string | null = null,
 ): { html: string; keyboard: InlineKeyboard } {
+  const source: BroadcastSiteSource = { kind: 'event', id: eventId }
   const keyboard =
     answer && !choosing ? changeKeyboard(eventId) : answerKeyboard(eventId)
-  return { html: eventHtml(announcement, answer), keyboard }
+  return {
+    html: eventHtml(announcement, answer),
+    keyboard: withSiteLink(keyboard, siteUrl, source),
+  }
 }
 
 /** Прежнее или закрытое сообщение — только текст анонса, без кнопок (Q-78). */
@@ -70,6 +79,8 @@ export function voteMessage(
   options: readonly VoteMessageOption[],
   selectedOptionId: string | null,
   choosing = false,
+  siteUrl: string | null = null,
+  voteId: string | null = null,
 ) {
   const message = renderVoteMessage(
     announcement,
@@ -88,6 +99,26 @@ export function voteMessage(
   }
   return {
     html: `${announcementHtml(announcement)}${message.text.slice(announcementPlain(announcement).length)}`,
-    keyboard: { inline_keyboard: rows },
+    keyboard: withSiteLink(
+      { inline_keyboard: rows },
+      siteUrl,
+      voteId ? { kind: 'vote', id: voteId } : null,
+    ),
   }
+}
+
+function withSiteLink(
+  keyboard: InlineKeyboard,
+  siteUrl: string | null,
+  source: BroadcastSiteSource,
+): InlineKeyboard {
+  const url = siteUrl ? broadcastSiteUrl(siteUrl, source) : null
+  return url
+    ? {
+        inline_keyboard: [
+          ...keyboard.inline_keyboard,
+          [{ text: 'Перейти на сайт', url }],
+        ],
+      }
+    : keyboard
 }

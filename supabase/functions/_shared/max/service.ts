@@ -356,6 +356,8 @@ async function pressButton(
       active,
       action.eventId,
       action.answer,
+      false,
+      max.siteUrl,
     )
     await editMaxMessage(deps, max, link.userId, active, html, keyboard)
     // Сообщение этого события в Telegram — фоново (MAX-08).
@@ -378,6 +380,7 @@ async function pressButton(
     action.eventId,
     answers.get(action.eventId) ?? null,
     true,
+    max.siteUrl,
   )
   await editMaxMessage(deps, max, link.userId, active, html, keyboard)
   return { notice: MAX_CALLBACK_TEXTS.chooseAgain, refused: false }
@@ -456,6 +459,8 @@ async function pressVoteButton(
     options.map((option) => ({ id: option.id, label: option.label })),
     choices.get(active.voteId) ?? null,
     true,
+    max.siteUrl,
+    active.voteId,
   )
   await editMaxMessage(
     deps,

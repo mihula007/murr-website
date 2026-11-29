@@ -15,6 +15,10 @@ import {
   renderVoteMessage,
   type VoteMessageOption,
 } from '../messenger/vote-message.ts'
+import {
+  broadcastSiteUrl,
+  type BroadcastSiteSource,
+} from '../messenger/broadcast-buttons.ts'
 import type { MaxButton, MaxKeyboard } from './gateway.ts'
 
 /**
@@ -26,6 +30,7 @@ export function maxEventMessage(
   eventId: string,
   answer: EventAnswer | null,
   choosing = false,
+  siteUrl: string | null = null,
 ): { html: string; keyboard: MaxKeyboard } {
   const keyboard =
     answer && !choosing
@@ -35,7 +40,10 @@ export function maxEventMessage(
             button(EVENT_ANSWER_LABELS[item], answerData(eventId, item)),
           ),
         ]
-  return { html: eventHtml(announcement, answer), keyboard }
+  return {
+    html: eventHtml(announcement, answer),
+    keyboard: withSiteLink(keyboard, siteUrl, { kind: 'event', id: eventId }),
+  }
 }
 
 /** Сообщение голосования: отдельная строка сохраняет подписи до 20 знаков. */
@@ -44,6 +52,8 @@ export function maxVoteMessage(
   options: readonly VoteMessageOption[],
   selectedOptionId: string | null,
   choosing = false,
+  siteUrl: string | null = null,
+  voteId: string | null = null,
 ) {
   const message = renderVoteMessage(
     announcement,
@@ -58,7 +68,11 @@ export function maxVoteMessage(
   const keyboard: MaxKeyboard = buttons.map((item) => [item])
   return {
     html: `${announcementHtml(announcement)}${message.text.slice(announcementPlain(announcement).length)}`,
-    keyboard,
+    keyboard: withSiteLink(
+      keyboard,
+      siteUrl,
+      voteId ? { kind: 'vote', id: voteId } : null,
+    ),
   }
 }
 
@@ -67,3 +81,14 @@ const button = (text: string, payload: string): MaxButton => ({
   text,
   payload,
 })
+
+function withSiteLink(
+  keyboard: MaxKeyboard,
+  siteUrl: string | null,
+  source: BroadcastSiteSource,
+): MaxKeyboard {
+  const url = siteUrl ? broadcastSiteUrl(siteUrl, source) : null
+  return url
+    ? [...keyboard, [{ type: 'link', text: 'Перейти на сайт', url }]]
+    : keyboard
+}

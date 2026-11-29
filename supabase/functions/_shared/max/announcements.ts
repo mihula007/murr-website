@@ -5,6 +5,11 @@ import { voteRepository } from '../votes/repository.ts'
 import { lockActiveVote } from '../votes/locking.ts'
 import { serializeMessageUpdate } from '../messenger/message-queue.ts'
 import {
+  broadcastSiteUrl,
+  copyTextFits,
+  type BroadcastSiteSource,
+} from '../messenger/broadcast-buttons.ts'
+import {
   announcementHtml,
   type AnnouncementText,
 } from '../messenger/announcement.ts'
@@ -20,6 +25,29 @@ export type DeliveryResult = {
   recipients: number
   sent: number
   failed: number
+}
+
+function groupOrSiteKeyboard(
+  siteUrl: string | null,
+  source: BroadcastSiteSource,
+  groupId: string | null,
+  nicknameText: string | null,
+): MaxKeyboard | undefined {
+  const rows: MaxKeyboard = []
+  if (groupId && nicknameText && copyTextFits(nicknameText, 1024)) {
+    rows.push([
+      {
+        type: 'clipboard',
+        text: 'Скопировать никнеймы',
+        payload: nicknameText,
+      },
+    ])
+  }
+  const url = siteUrl ? broadcastSiteUrl(siteUrl, source) : null
+  if (url) {
+    rows.push([{ type: 'link', text: 'Перейти на сайт', url }])
+  }
+  return rows.length > 0 ? rows : undefined
 }
 
 /**
@@ -40,6 +68,12 @@ export async function deliverMaxAnnouncement(
   /** Активное голосование: серверные варианты добавляются в кнопки. */
   voteId: string | null = null,
   voteOptions?: readonly { id: string; label: string }[],
+  siteSource: BroadcastSiteSource = voteId
+    ? { kind: 'vote', id: voteId }
+    : eventId
+      ? { kind: 'event', id: eventId }
+      : null,
+  groupNicknameText: string | null = null,
 ): Promise<DeliveryResult> {
   if (voteId && (!voteOptions || voteOptions.length === 0)) {
     throw new Error('Для рассылки голосования нужны его варианты')
@@ -89,14 +123,25 @@ export async function deliverMaxAnnouncement(
             announcement,
             voteOptions,
             existingChoices?.get(recipient.userId) ?? null,
+            false,
+            max.siteUrl,
+            voteId,
           )
         : null
     const initialChoice = existingChoices?.get(recipient.userId) ?? null
     const message = voteMessageForUser
       ? voteMessageForUser
       : eventId === null
-        ? { html: announcementHtml(announcement), keyboard: undefined }
-        : maxEventMessage(announcement, eventId, null)
+        ? {
+            html: announcementHtml(announcement),
+            keyboard: groupOrSiteKeyboard(
+              max.siteUrl,
+              siteSource,
+              groupId,
+              groupNicknameText,
+            ),
+          }
+        : maxEventMessage(announcement, eventId, null, false, max.siteUrl)
     let result = await max.gateway.sendHtml(
       recipient.maxUserId,
       message.html,
@@ -124,6 +169,13 @@ export async function deliverMaxAnnouncement(
     if (result.status === 'failed') {
       failed++
       return
+    }
+    if (
+      groupId &&
+      groupNicknameText &&
+      !copyTextFits(groupNicknameText, 1024)
+    ) {
+      await max.gateway.sendText(recipient.maxUserId, groupNicknameText)
     }
     if (voteId && announcementId) {
       try {
@@ -213,6 +265,8 @@ export async function syncMaxEventMessage(
     message,
     eventId,
     answers.get(eventId) ?? null,
+    false,
+    max.siteUrl,
   )
   await editMaxMessage(deps, max, userId, message, html, keyboard)
 }
@@ -267,6 +321,9 @@ async function syncLatestVoteMessage(
       message,
       options.map((option) => ({ id: option.id, label: option.label })),
       selected,
+      false,
+      max.siteUrl,
+      voteId,
     )
     await editMaxMessage(
       deps,

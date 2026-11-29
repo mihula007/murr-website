@@ -324,6 +324,8 @@ async function pressButton(
       active,
       action.eventId,
       action.answer,
+      false,
+      telegram.siteUrl,
     )
     await editMessage(deps, telegram, link.userId, active, html, keyboard)
     // Сообщение этого события в MAX — фоново (MAX-08).
@@ -343,6 +345,7 @@ async function pressButton(
     action.eventId,
     answers.get(action.eventId) ?? null,
     true,
+    telegram.siteUrl,
   )
   await editMessage(deps, telegram, link.userId, active, html, keyboard)
   return undefined
@@ -418,6 +421,8 @@ async function pressVoteButton(
     options.map((option) => ({ id: option.id, label: option.label })),
     choices.get(active.voteId) ?? null,
     true,
+    telegram.siteUrl,
+    active.voteId,
   )
   await editMessage(
     deps,

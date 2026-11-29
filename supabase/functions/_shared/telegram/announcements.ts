@@ -6,6 +6,11 @@ import { lockActiveVote } from '../votes/locking.ts'
 import { announcementPlain } from '../messenger/announcement.ts'
 import { renderVoteMessage } from '../messenger/vote-message.ts'
 import { serializeMessageUpdate } from '../messenger/message-queue.ts'
+import {
+  broadcastSiteUrl,
+  copyTextFits,
+  type BroadcastSiteSource,
+} from '../messenger/broadcast-buttons.ts'
 import type { InlineKeyboard } from './gateway.ts'
 import {
   announcementHtml,
@@ -28,6 +33,25 @@ export type DeliveryResult = {
   failed: number
 }
 
+function groupOrSiteKeyboard(
+  siteUrl: string | null,
+  source: BroadcastSiteSource,
+  groupId: string | null,
+  nicknameText: string | null,
+): InlineKeyboard | undefined {
+  const rows: InlineKeyboard['inline_keyboard'] = []
+  if (groupId && nicknameText && copyTextFits(nicknameText, 256)) {
+    rows.push([
+      { text: 'Скопировать никнеймы', copy_text: { text: nicknameText } },
+    ])
+  }
+  const url = siteUrl ? broadcastSiteUrl(siteUrl, source) : null
+  if (url) {
+    rows.push([{ text: 'Перейти на сайт', url }])
+  }
+  return rows.length > 0 ? { inline_keyboard: rows } : undefined
+}
+
 /**
  * Рассылка анонса всем получателям (TGM-14–TGM-22). Сетевые вызовы — вне
  * транзакций; на каждого успешного получателя анонса события — короткая
@@ -46,6 +70,12 @@ export async function deliverAnnouncement(
   /** Активное голосование: серверные варианты добавляются в кнопки. */
   voteId: string | null = null,
   voteOptions?: readonly { id: string; label: string }[],
+  siteSource: BroadcastSiteSource = voteId
+    ? { kind: 'vote', id: voteId }
+    : eventId
+      ? { kind: 'event', id: eventId }
+      : null,
+  groupNicknameText: string | null = null,
 ): Promise<DeliveryResult> {
   if (voteId && (!voteOptions || voteOptions.length === 0)) {
     throw new Error('Для рассылки голосования нужны его варианты')
@@ -93,14 +123,25 @@ export async function deliverAnnouncement(
             announcement,
             voteOptions,
             existingChoices?.get(recipient.userId) ?? null,
+            false,
+            telegram.siteUrl,
+            voteId,
           )
         : null
     const initialChoice = existingChoices?.get(recipient.userId) ?? null
     const message = voteMessageForUser
       ? voteMessageForUser
       : eventId === null
-        ? { html: announcementHtml(announcement), keyboard: undefined }
-        : eventMessage(announcement, eventId, null)
+        ? {
+            html: announcementHtml(announcement),
+            keyboard: groupOrSiteKeyboard(
+              telegram.siteUrl,
+              siteSource,
+              groupId,
+              groupNicknameText,
+            ),
+          }
+        : eventMessage(announcement, eventId, null, false, telegram.siteUrl)
     const sentPhoto = photo
     const longPhotoAnnouncement =
       sentPhoto !== null &&
@@ -154,6 +195,9 @@ export async function deliverAnnouncement(
     if (result.status === 'failed') {
       failed++
       return
+    }
+    if (groupId && groupNicknameText && !copyTextFits(groupNicknameText, 256)) {
+      await telegram.gateway.sendText(recipient.chatId, groupNicknameText)
     }
     if (voteId && announcementId) {
       try {
@@ -261,6 +305,8 @@ export async function syncEventMessage(
     message,
     eventId,
     answers.get(eventId) ?? null,
+    false,
+    telegram.siteUrl,
   )
   await editMessage(deps, telegram, userId, message, html, keyboard)
 }
@@ -315,6 +361,9 @@ async function syncLatestVoteMessage(
       message,
       options.map((option) => ({ id: option.id, label: option.label })),
       selected,
+      false,
+      telegram.siteUrl,
+      voteId,
     )
     await editMessage(
       deps,

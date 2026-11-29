@@ -51,6 +51,10 @@ import {
   eventImageUrl,
   type BroadcastImageSource,
 } from '../messenger/event-image.ts'
+import {
+  groupNicknames as formatGroupNicknames,
+  type BroadcastSiteSource,
+} from '../messenger/broadcast-buttons.ts'
 import { deliverAnnouncement } from '../telegram/announcements.ts'
 import { telegramRepository } from '../telegram/repository.ts'
 import { requireTelegram } from '../telegram/service.ts'
@@ -428,6 +432,8 @@ const CHANNELS: Record<
       sourceImage: BroadcastImageSource | null,
       voteId: string | null,
       voteOptions: readonly { id: string; label: string }[] | undefined,
+      siteSource: BroadcastSiteSource,
+      groupNicknameText: string | null,
     ) => Promise<ChannelDelivery>
   }
 > = {
@@ -452,6 +458,8 @@ const CHANNELS: Record<
       sourceImage,
       voteId,
       voteOptions,
+      siteSource,
+      groupNicknameText,
     ) => {
       const telegram = requireTelegram(deps)
       return deliverAnnouncement(
@@ -467,6 +475,8 @@ const CHANNELS: Record<
             : null),
         voteId,
         voteOptions,
+        siteSource,
+        groupNicknameText,
       )
     },
   },
@@ -486,6 +496,8 @@ const CHANNELS: Record<
       sourceImage,
       voteId,
       voteOptions,
+      _siteSource,
+      _groupNicknameText,
     ) => {
       const vk = requireVk(deps)
       return deliverVkAnnouncement(
@@ -518,6 +530,8 @@ const CHANNELS: Record<
       sourceImage,
       voteId,
       voteOptions,
+      siteSource,
+      groupNicknameText,
     ) => {
       const max = requireMax(deps)
       return deliverMaxAnnouncement(
@@ -531,6 +545,8 @@ const CHANNELS: Record<
           (sourceImage ? broadcastImageUrl(max.siteUrl, sourceImage) : null),
         voteId,
         voteOptions,
+        siteSource,
+        groupNicknameText,
       )
     },
   },
@@ -716,6 +732,20 @@ export async function sendAnnouncement(
   }
   const groupId = group?.id ?? null
   const eventId = event?.id ?? null
+  const siteSource: BroadcastSiteSource = vote
+    ? { kind: 'vote', id: vote.id }
+    : group
+      ? { kind: 'group', eventId: group.event_id, groupId: group.id }
+      : event
+        ? { kind: 'event', id: event.id }
+        : null
+  const groupNicknameText = group
+    ? formatGroupNicknames(
+        (await broadcastRepository.groupMembers(deps.db, group.id)).map(
+          (member) => member.game_nickname,
+        ),
+      )
+    : null
   const sourceImage: BroadcastImageSource | null = group
     ? 'group'
     : vote
@@ -758,6 +788,8 @@ export async function sendAnnouncement(
             sourceImage,
             vote?.id ?? null,
             voteOptions,
+            siteSource,
+            groupNicknameText,
           )
         : EMPTY_DELIVERY,
     ),

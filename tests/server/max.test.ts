@@ -212,6 +212,13 @@ const threeButtons = (eventId: string) => [
     { type: 'callback', text: '50/50', payload: answerData(eventId, 'maybe') },
     { type: 'callback', text: 'Не приду', payload: answerData(eventId, 'no') },
   ],
+  [
+    {
+      type: 'link',
+      text: 'Перейти на сайт',
+      url: `https://murr.test/#/events/${eventId}`,
+    },
+  ],
 ]
 const changeButton = (eventId: string) => [
   [
@@ -219,6 +226,13 @@ const changeButton = (eventId: string) => [
       type: 'callback',
       text: 'Изменить решение',
       payload: changeData(eventId),
+    },
+  ],
+  [
+    {
+      type: 'link',
+      text: 'Перейти на сайт',
+      url: `https://murr.test/#/events/${eventId}`,
     },
   ],
 ]
@@ -408,7 +422,15 @@ describe('max: announcements (MAX-05, MAX-06, MAX-09, MAX-10, MAX-12)', () => {
     expect(sentTo(both.maxUserId)).toEqual([
       expect.objectContaining({
         text: '<b>Сбор</b>\n\nСегодня &lt;в 20:00&gt;',
-        keyboard: null,
+        keyboard: [
+          [
+            {
+              type: 'link',
+              text: 'Перейти на сайт',
+              url: 'https://murr.test/',
+            },
+          ],
+        ],
       }),
     ])
     expect(sentTo(onlyMax.maxUserId)).toHaveLength(1)
@@ -723,7 +745,7 @@ describe('group announcements (TGM-12, TGM-14, Q-104)', () => {
     return { actor, event, groupId }
   }
 
-  it('reaches only linked members of the group, without buttons', async () => {
+  it('reaches only linked members with group copy and website buttons', async () => {
     const inGroup = await linked('member', true)
     const outside = await linked('member', true)
     const { actor, event, groupId } = await groupWith([inGroup])
@@ -744,7 +766,22 @@ describe('group announcements (TGM-12, TGM-14, Q-104)', () => {
     expect(sentTo(inGroup.maxUserId)).toEqual([
       expect.objectContaining({
         text: '<b>Пати</b>\n\nСбор группы',
-        keyboard: null,
+        keyboard: [
+          [
+            {
+              type: 'clipboard',
+              text: 'Скопировать никнеймы',
+              payload: inGroup.user.nickname,
+            },
+          ],
+          [
+            {
+              type: 'link',
+              text: 'Перейти на сайт',
+              url: `https://murr.test/#/events/${event.id}`,
+            },
+          ],
+        ],
       }),
     ])
     expect(sentTo(outside.maxUserId)).toEqual([])
@@ -880,6 +917,13 @@ describe('max: vote buttons (MAX-15, VOT-17)', () => {
       text: expect.stringContaining('Ваш голос: За'),
       keyboard: [
         [{ type: 'callback', text: 'Изменить решение', payload: 'vc' }],
+        [
+          {
+            type: 'link',
+            text: 'Перейти на сайт',
+            url: expect.stringContaining('/#/votes/'),
+          },
+        ],
       ],
       image: 'token-vote.jpg',
     })
@@ -975,6 +1019,13 @@ describe('max: vote buttons (MAX-15, VOT-17)', () => {
       text: expect.stringContaining('Ваш голос: Против'),
       keyboard: [
         [{ type: 'callback', text: 'Изменить решение', payload: 'vc' }],
+        [
+          {
+            type: 'link',
+            text: 'Перейти на сайт',
+            url: expect.stringContaining('/#/votes/'),
+          },
+        ],
       ],
     })
   })

@@ -246,11 +246,48 @@ describe('broadcasts/groups (BRC-21)', () => {
     const texts = fake.calls
       .filter((call) => call.method === 'sendHtml')
       .map((call) => call.text)
+    const keyboards = fake.calls
+      .filter((call) => call.method === 'sendHtml')
+      .map((call) => call.keyboard)
     expect(texts).toHaveLength(2)
     expect(texts[0]).toContain(first.nickname)
     expect(texts[0]).not.toContain(second.nickname)
     expect(texts[1]).toContain(second.nickname)
     expect(texts[1]).not.toContain(first.nickname)
+    expect(keyboards).toEqual([
+      {
+        inline_keyboard: [
+          [
+            {
+              text: 'Скопировать никнеймы',
+              copy_text: { text: first.nickname },
+            },
+          ],
+          [
+            {
+              text: 'Перейти на сайт',
+              url: `https://murr.test/#/events/${event.id}`,
+            },
+          ],
+        ],
+      },
+      {
+        inline_keyboard: [
+          [
+            {
+              text: 'Скопировать никнеймы',
+              copy_text: { text: second.nickname },
+            },
+          ],
+          [
+            {
+              text: 'Перейти на сайт',
+              url: `https://murr.test/#/events/${event.id}`,
+            },
+          ],
+        ],
+      },
+    ])
     expect(await auditActions()).toHaveLength(2)
   })
 
