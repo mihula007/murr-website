@@ -9,6 +9,7 @@ import {
   signInUi,
   sql,
 } from './supabase'
+import { callsFor } from './telegram'
 
 test.skip(
   ({ baseURL }) => Boolean(baseURL?.includes('/repository/')),
@@ -240,6 +241,106 @@ test('E2E-07: подготовка рассылки из события, гол�
       })
     ).status,
   ).toBe(403)
+})
+
+test('BRC-21: общая кнопка отправляет каждой группе только её состав', async ({
+  page,
+}) => {
+  const [officer, first, second] = await Promise.all([
+    createMember('officer'),
+    createMember('member'),
+    createMember('member'),
+  ])
+  const token = await accessToken(officer.email)
+  const title = `E2E группы ${Date.now()}`
+  const created = await callApi('events/create', token, {
+    title,
+    type: 'pve',
+    date: moscowDate(3),
+    time: '20:00',
+    description: 'Отдельные сообщения группам',
+  })
+  expect(created.status).toBe(200)
+  const eventId = created.body.id as string
+  const firstGroup = await callApi('groups/create', token, {
+    eventId,
+    name: 'Пати 1',
+  })
+  const group1Id = (firstGroup.body.groups as { id: string }[])[0]!.id
+  const secondGroup = await callApi('groups/create', token, {
+    eventId,
+    name: 'Пати 2',
+  })
+  const groups = secondGroup.body.groups as { id: string; name: string }[]
+  const group2Id = groups.at(-1)!.id
+  for (const [member, groupId] of [
+    [first, group1Id],
+    [second, group2Id],
+  ] as const) {
+    expect(
+      (
+        await callApi('groups/move', token, {
+          eventId,
+          userId: member.id,
+          groupId,
+        })
+      ).status,
+    ).toBe(200)
+  }
+  const firstChat = randomInt(1_000_000, 9_000_000)
+  const secondChat = randomInt(10_000_000, 19_000_000)
+  await sql(async (db) => {
+    await db`
+      insert into app.telegram_links
+        (user_id, telegram_user_id, chat_id, display_name)
+      values
+        (${first.id}, ${firstChat}, ${firstChat}, ${first.nickname}),
+        (${second.id}, ${secondChat}, ${secondChat}, ${second.nickname})`
+  })
+  const priorFirstCalls = (await callsFor(firstChat)).length
+  const priorSecondCalls = (await callsFor(secondChat)).length
+
+  await signInUi(page, officer.email)
+  await expectSignedIn(page)
+  await page.goto(`./#/events/${eventId}`)
+  await page.getByRole('button', { name: 'Разослать всем группам' }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByText('Пати 1')).toBeVisible()
+  await expect(dialog.getByText('Пати 2')).toBeVisible()
+  await dialog.getByRole('checkbox', { name: /ВКонтакте/ }).uncheck()
+  await dialog.getByRole('checkbox', { name: /MAX/ }).uncheck()
+  const sentResponse = page.waitForResponse((response) =>
+    response.url().includes('/broadcasts/groups-send'),
+  )
+  await dialog.getByRole('button', { name: 'Подтвердить и отправить' }).click()
+  expect((await sentResponse).ok()).toBe(true)
+  await expect(dialog.getByText('Результат рассылки')).toBeVisible()
+  await expect(dialog.getByText('Отправлено').first()).toBeVisible()
+
+  const messageText = async (chatId: number, start: number) => {
+    const calls = await callsFor(chatId)
+    const call = calls
+      .slice(start)
+      .find((item) => ['sendMessage', 'sendPhoto'].includes(item.method))
+    return call?.params.caption ?? call?.params.text ?? ''
+  }
+  await expect
+    .poll(() => messageText(firstChat, priorFirstCalls))
+    .toContain(first.nickname)
+  await expect
+    .poll(() => messageText(secondChat, priorSecondCalls))
+    .toContain(second.nickname)
+  const firstText = await messageText(firstChat, priorFirstCalls)
+  const secondMessage = await messageText(secondChat, priorSecondCalls)
+  expect(firstText).not.toContain(second.nickname)
+  expect(secondMessage).not.toContain(first.nickname)
+
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.getByRole('button', { name: 'Готово' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Разослать всем группам' }),
+  ).toBeVisible()
+  expect(await hasHorizontalScroll(page)).toBe(false)
 })
 
 test('BRC-15: subscription list loads the next cursor page without duplicates', async ({
