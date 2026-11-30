@@ -31,6 +31,9 @@ function Actions() {
       >
         Встать
       </button>
+      <button type="button" onClick={() => join.mutate({ queueKey: 'pet' })}>
+        Встать в исключённую очередь
+      </button>
       <button
         type="button"
         onClick={() => leave.mutate({ queueKey: 'summons', entryId: '1' })}
@@ -115,6 +118,7 @@ describe('КХ queue actions', () => {
     })
     client.setQueryData(settingsKey, {
       maxActiveQueues: 1,
+      limitedQueueKeys: [...KH_QUEUE_IDS],
       activeQueueCount: 0,
     })
     let resolveRequest: ((value: unknown) => void) | undefined
@@ -134,6 +138,7 @@ describe('КХ queue actions', () => {
 
     expect(client.getQueryData(settingsKey)).toEqual({
       maxActiveQueues: 1,
+      limitedQueueKeys: [...KH_QUEUE_IDS],
       activeQueueCount: 1,
     })
     Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 })
@@ -155,6 +160,7 @@ describe('КХ queue actions', () => {
     })
     client.setQueryData(settingsKey, {
       maxActiveQueues: 1,
+      limitedQueueKeys: [...KH_QUEUE_IDS],
       activeQueueCount: 1,
     })
     mocks.callApi.mockResolvedValue({ ok: true })
@@ -164,6 +170,31 @@ describe('КХ queue actions', () => {
 
     expect(client.getQueryData(settingsKey)).toEqual({
       maxActiveQueues: 1,
+      limitedQueueKeys: [...KH_QUEUE_IDS],
+      activeQueueCount: 0,
+    })
+    client.clear()
+  })
+
+  it('does not count an excluded queue in the immediate active-cell count', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    client.setQueryData(settingsKey, {
+      maxActiveQueues: 1,
+      limitedQueueKeys: ['summons'],
+      activeQueueCount: 0,
+    })
+    mocks.callApi.mockResolvedValue({ entryId: '2' })
+    renderActions(client)
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Встать в исключённую очередь' }),
+    )
+
+    expect(client.getQueryData(settingsKey)).toEqual({
+      maxActiveQueues: 1,
+      limitedQueueKeys: ['summons'],
       activeQueueCount: 0,
     })
     client.clear()
@@ -187,6 +218,7 @@ describe('КХ queue actions', () => {
     })
     client.setQueryData(settingsKey, {
       maxActiveQueues: 1,
+      limitedQueueKeys: [...KH_QUEUE_IDS],
       activeQueueCount: 0,
     })
     mocks.callApi.mockRejectedValue(new AppError('state_conflict'))
@@ -201,6 +233,7 @@ describe('КХ queue actions', () => {
     )
     expect(client.getQueryData(settingsKey)).toEqual({
       maxActiveQueues: 1,
+      limitedQueueKeys: [...KH_QUEUE_IDS],
       activeQueueCount: 0,
     })
     expect(client.getQueryState(['kh', 'settings'])?.isInvalidated).toBe(true)

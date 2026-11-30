@@ -96,7 +96,9 @@ export async function createProfiledUser(
     const permissions =
       options.officerPermissions ??
       OFFICER_PERMISSION_CODES.filter(
-        (code) => code !== 'events.correct_closed_groups',
+        (code) =>
+          code !== 'events.correct_closed_groups' &&
+          code !== 'kh.configure_limit',
       )
     if (permissions.length > 0) {
       await db

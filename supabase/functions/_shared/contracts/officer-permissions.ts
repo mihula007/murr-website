@@ -23,6 +23,7 @@ export const OFFICER_PERMISSION_CODES = [
   'activity.view_export',
   'activity.correct_rating',
   'activity.correct_summary',
+  'kh.configure_limit',
   'publications.manage_own',
 ] as const
 
@@ -55,6 +56,7 @@ export const OFFICER_PERMISSION_LABELS: Record<OfficerPermissionCode, string> =
       'Просматривать учёт активности, сводки и выгружать Excel',
     'activity.correct_rating': 'Корректировать рейтинг посещения',
     'activity.correct_summary': 'Корректировать сводку учёта активности',
+    'kh.configure_limit': 'Настраивать лимит очередей КХ',
     'publications.manage_own': 'Управлять своими публикациями',
   }
 

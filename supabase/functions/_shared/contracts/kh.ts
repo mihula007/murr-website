@@ -83,10 +83,20 @@ export const khQueueEntryActionSchema = khQueueActionSchema.extend({
 
 export const khQueueLimitSchema = z.object({
   maxActiveQueues: z.number().int().min(1).max(14),
+  limitedQueueKeys: z
+    .array(khQueueKeySchema)
+    .min(1)
+    .max(14)
+    .refine(
+      (queueKeys) => new Set(queueKeys).size === queueKeys.length,
+      'duplicate',
+    )
+    .optional(),
 })
 
 export const khQueueSettingsResponseSchema = z.object({
   maxActiveQueues: z.number().int().min(1).max(14),
+  limitedQueueKeys: z.array(khQueueKeySchema).min(1).max(14),
   activeQueueCount: z.number().int().min(0).max(14),
 })
 

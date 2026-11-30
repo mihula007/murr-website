@@ -21,12 +21,12 @@ import { ApiError } from '../http/errors.ts'
 import { decodeCursor, splitPage } from '../http/cursor.ts'
 import { parseBody } from '../http/validation.ts'
 import { khQueueRepository } from './repository.ts'
+import { requireOfficerPermission } from '../officer-permissions/service.ts'
 import { z } from 'zod'
 
 const cursorSchema = z.tuple([khQueueEntryIdSchema])
 const READ_ROLES = ['member', 'officer', 'master', 'admin'] as const
 const JOIN_ROLES = ['member', 'officer', 'admin'] as const
-const MANAGE_ROLES = ['master', 'admin'] as const
 const historyCursor = z.tuple([z.string().min(1).max(64), khQueueEntryIdSchema])
 
 export async function listKhQueues(
@@ -73,8 +73,12 @@ export async function getKhQueueSettings(deps: AppDeps, actor: Actor) {
   const activeQueueCount =
     user.profile.access_role === 'master'
       ? 0
-      : await khQueueRepository.countEntries(deps.db, user.userId)
-  return { maxActiveQueues: settings.maxActiveQueues, activeQueueCount }
+      : await khQueueRepository.countEntries(
+          deps.db,
+          user.userId,
+          settings.limitedQueueKeys,
+        )
+  return { ...settings, activeQueueCount }
 }
 
 export async function setKhQueueLimit(
@@ -82,12 +86,25 @@ export async function setKhQueueLimit(
   actor: Actor,
   body: unknown,
 ) {
-  requireRole(actor, MANAGE_ROLES)
-  const { maxActiveQueues } = parseBody(khQueueLimitSchema, body)
+  const user = await requireOfficerPermission(deps, actor, 'kh.configure_limit')
+  const input = parseBody(khQueueLimitSchema, body)
   return withTransaction(deps.db, async (tx) => {
-    await khQueueRepository.lockSettings(tx, 'update')
-    await khQueueRepository.setLimit(tx, maxActiveQueues)
-    return { maxActiveQueues }
+    const current = await khQueueRepository.lockSettings(tx, 'update')
+    const limitedQueueKeys = input.limitedQueueKeys ?? current.limitedQueueKeys
+    const maxActiveQueues = Math.min(
+      input.maxActiveQueues,
+      limitedQueueKeys.length,
+    )
+    await khQueueRepository.setLimit(tx, maxActiveQueues, limitedQueueKeys)
+    const activeQueueCount =
+      user.profile.access_role === 'master'
+        ? 0
+        : await khQueueRepository.countEntries(
+            tx,
+            user.userId,
+            limitedQueueKeys,
+          )
+    return { maxActiveQueues, limitedQueueKeys, activeQueueCount }
   })
 }
 
@@ -95,13 +112,14 @@ export async function joinKhQueue(deps: AppDeps, actor: Actor, body: unknown) {
   const member = requireRole(actor, JOIN_ROLES)
   const { queueKey } = parseBody(khQueueActionSchema, body)
   return withTransaction(deps.db, async (tx) => {
-    const cap = await khQueueRepository.lockSettings(tx, 'share')
+    const settings = await khQueueRepository.lockSettings(tx, 'share')
     const row = await khQueueRepository.join(
       tx,
       queueKey,
       member.userId,
       member.profile.game_nickname,
-      cap,
+      settings.maxActiveQueues,
+      settings.limitedQueueKeys,
     )
     if (!row) {
       throw new ApiError('state_conflict')
@@ -114,14 +132,14 @@ export async function leaveKhQueue(deps: AppDeps, actor: Actor, body: unknown) {
   const member = requireRole(actor, JOIN_ROLES)
   const { queueKey, entryId } = parseBody(khQueueEntryActionSchema, body)
   return withTransaction(deps.db, async (tx) => {
-    const cap = await khQueueRepository.lockSettings(tx, 'share')
+    const settings = await khQueueRepository.lockSettings(tx, 'share')
     await khQueueRepository.lockUser(tx, member.userId)
     const row = await khQueueRepository.leave(
       tx,
       queueKey,
       entryId,
       member.userId,
-      cap,
+      settings,
     )
     if (!row) {
       throw new ApiError('not_found')
@@ -161,7 +179,7 @@ export async function removeKhQueueEntry(
   requireRole(actor, ['master', 'admin'])
   const { queueKey, entryId } = parseBody(khQueueEntryActionSchema, body)
   return withTransaction(deps.db, async (tx) => {
-    const cap = await khQueueRepository.lockSettings(tx, 'share')
+    const settings = await khQueueRepository.lockSettings(tx, 'share')
     const first = await khQueueRepository.entryById(tx, queueKey, entryId)
     if (!first) {
       throw new ApiError('not_found')
@@ -173,7 +191,7 @@ export async function removeKhQueueEntry(
     if (!entry) {
       throw new ApiError('not_found')
     }
-    const row = await khQueueRepository.remove(tx, entry, cap)
+    const row = await khQueueRepository.remove(tx, entry, settings)
     if (!row) {
       throw new ApiError('not_found')
     }
@@ -189,7 +207,7 @@ export async function issueKhReward(
   const issuer = requireRole(actor, ['master', 'admin'])
   const { queueKey, entryId } = parseBody(khQueueEntryActionSchema, body)
   return withTransaction(deps.db, async (tx) => {
-    const cap = await khQueueRepository.lockSettings(tx, 'share')
+    const settings = await khQueueRepository.lockSettings(tx, 'share')
     const first = await khQueueRepository.entryById(tx, queueKey, entryId)
     if (!first) {
       throw new ApiError('not_found')
@@ -202,7 +220,7 @@ export async function issueKhReward(
       throw new ApiError('not_found')
     }
     await khQueueRepository.recordIssue(tx, entry, issuer.userId)
-    const row = await khQueueRepository.issue(tx, entry, cap)
+    const row = await khQueueRepository.issue(tx, entry, settings)
     if (!row) {
       throw new ApiError('not_found')
     }

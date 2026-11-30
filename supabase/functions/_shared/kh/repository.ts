@@ -1,6 +1,7 @@
 import { sql } from 'kysely'
 import type { Executor } from '../db/client.ts'
 import type { KhQueueId } from '../contracts/kh.ts'
+import { KH_QUEUE_IDS } from '../contracts/kh.ts'
 
 const ENTRIES = 'app.kh_queue_entries' as const
 const SETTINGS = 'app.kh_queue_settings' as const
@@ -15,16 +16,23 @@ type QueueEntryRow = {
 }
 
 type HistoryKey = { issuedAt: string; id: string }
+type KhQueueSettings = {
+  maxActiveQueues: number
+  limitedQueueKeys: KhQueueId[]
+}
 
 async function lockSettings(db: Executor, mode: 'share' | 'update') {
   const query = db
     .selectFrom(SETTINGS)
-    .select('max_active_queues')
+    .select(['max_active_queues', 'limited_queue_keys'])
     .where('id', '=', true)
   const row = await (
     mode === 'share' ? query.forShare() : query.forUpdate()
   ).executeTakeFirstOrThrow()
-  return Number(row.max_active_queues)
+  return {
+    maxActiveQueues: Number(row.max_active_queues),
+    limitedQueueKeys: row.limited_queue_keys as KhQueueId[],
+  }
 }
 
 async function lockUser(db: Executor, userId: string) {
@@ -36,20 +44,29 @@ async function lockUser(db: Executor, userId: string) {
     .executeTakeFirstOrThrow()
 }
 
-async function countEntries(db: Executor, userId: string) {
+async function countEntries(
+  db: Executor,
+  userId: string,
+  limitedQueueKeys: readonly KhQueueId[] = KH_QUEUE_IDS,
+) {
+  if (limitedQueueKeys.length === 0) {
+    return 0
+  }
   const result = await db
     .selectFrom(ENTRIES)
     .select((eb) => eb.fn.countAll<string>().as('count'))
     .where('user_id', '=', userId)
+    .where('queue_key', 'in', [...limitedQueueKeys])
     .executeTakeFirstOrThrow()
   return Number(result.count)
 }
 
-async function refillWaitlist(db: Executor, userId: string, cap: number) {
-  let active = await countEntries(db, userId)
-  if (active >= cap) {
-    return
-  }
+async function refillWaitlist(
+  db: Executor,
+  userId: string,
+  settings: KhQueueSettings,
+) {
+  let active = await countEntries(db, userId, settings.limitedQueueKeys)
   const waiting = await db
     .selectFrom(WAITLIST)
     .select(['id', 'queue_key', 'game_nickname'])
@@ -58,8 +75,11 @@ async function refillWaitlist(db: Executor, userId: string, cap: number) {
     .orderBy('id', 'asc')
     .execute()
   for (const entry of waiting) {
-    if (active >= cap) {
-      break
+    if (
+      settings.limitedQueueKeys.includes(entry.queue_key as KhQueueId) &&
+      active >= settings.maxActiveQueues
+    ) {
+      continue
     }
     await db
       .insertInto(ENTRIES)
@@ -71,7 +91,9 @@ async function refillWaitlist(db: Executor, userId: string, cap: number) {
       })
       .execute()
     await db.deleteFrom(WAITLIST).where('id', '=', entry.id).execute()
-    active += 1
+    if (settings.limitedQueueKeys.includes(entry.queue_key as KhQueueId)) {
+      active += 1
+    }
   }
 }
 
@@ -81,10 +103,13 @@ export const khQueueRepository = {
   async settings(db: Executor) {
     const row = await db
       .selectFrom(SETTINGS)
-      .select('max_active_queues')
+      .select(['max_active_queues', 'limited_queue_keys'])
       .where('id', '=', true)
       .executeTakeFirstOrThrow()
-    return { maxActiveQueues: Number(row.max_active_queues) }
+    return {
+      maxActiveQueues: Number(row.max_active_queues),
+      limitedQueueKeys: row.limited_queue_keys as KhQueueId[],
+    }
   },
 
   lockUser,
@@ -212,9 +237,13 @@ export const khQueueRepository = {
     userId: string,
     gameNickname: string,
     cap: number,
+    limitedQueueKeys: readonly KhQueueId[],
   ) {
     await lockUser(db, userId)
-    if ((await countEntries(db, userId)) >= cap) {
+    if (
+      limitedQueueKeys.includes(queueKey) &&
+      (await countEntries(db, userId, limitedQueueKeys)) >= cap
+    ) {
       return null
     }
     const row = await db
@@ -229,11 +258,16 @@ export const khQueueRepository = {
     return row
   },
 
-  async setLimit(db: Executor, maxActiveQueues: number) {
+  async setLimit(
+    db: Executor,
+    maxActiveQueues: number,
+    limitedQueueKeys: readonly KhQueueId[],
+  ) {
     await db
       .updateTable(SETTINGS)
       .set({
         max_active_queues: maxActiveQueues,
+        limited_queue_keys: [...limitedQueueKeys],
         updated_at: new Date().toISOString(),
       })
       .where('id', '=', true)
@@ -246,7 +280,10 @@ export const khQueueRepository = {
       .execute()
     for (const waiter of waiters) {
       await lockUser(db, waiter.user_id)
-      await refillWaitlist(db, waiter.user_id, maxActiveQueues)
+      await refillWaitlist(db, waiter.user_id, {
+        maxActiveQueues,
+        limitedQueueKeys: [...limitedQueueKeys],
+      })
     }
   },
 
@@ -272,7 +309,7 @@ export const khQueueRepository = {
     queueKey: KhQueueId,
     entryId: string,
     userId: string,
-    cap: number,
+    settings: KhQueueSettings,
   ) {
     const removed = await db
       .deleteFrom(ENTRIES)
@@ -282,12 +319,12 @@ export const khQueueRepository = {
       .returning('id')
       .executeTakeFirst()
     if (removed) {
-      await refillWaitlist(db, userId, cap)
+      await refillWaitlist(db, userId, settings)
     }
     return removed
   },
 
-  async remove(db: Executor, entry: QueueEntryRow, cap: number) {
+  async remove(db: Executor, entry: QueueEntryRow, settings: KhQueueSettings) {
     const removed = await db
       .deleteFrom(ENTRIES)
       .where('queue_key', '=', entry.queue_key)
@@ -295,12 +332,12 @@ export const khQueueRepository = {
       .returning('id')
       .executeTakeFirst()
     if (removed && entry.user_id) {
-      await refillWaitlist(db, entry.user_id, cap)
+      await refillWaitlist(db, entry.user_id, settings)
     }
     return removed
   },
 
-  async issue(db: Executor, entry: QueueEntryRow, cap: number) {
+  async issue(db: Executor, entry: QueueEntryRow, settings: KhQueueSettings) {
     const removed = await db
       .deleteFrom(ENTRIES)
       .where('queue_key', '=', entry.queue_key)
@@ -326,7 +363,7 @@ export const khQueueRepository = {
         })
         .execute()
     }
-    await refillWaitlist(db, entry.user_id, cap)
+    await refillWaitlist(db, entry.user_id, settings)
     return removed
   },
 

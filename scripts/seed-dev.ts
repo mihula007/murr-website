@@ -435,8 +435,13 @@ const demoMember = byRole('member')[0]
 const demoOfficer = byRole('officer')[0]
 const demoAdmin = byRole('admin')[0]
 const demoMaster = byRole('master')[0]
-await sql`insert into app.kh_queue_settings (id, max_active_queues)
-  values (true, 14)`
+await sql`insert into app.kh_queue_settings
+  (id, max_active_queues, limited_queue_keys)
+  values (true, 14, array[
+    'summons', 'kh_hands', 'scale_buyout', 'highest_buyout', 'highest',
+    'meteorites', 'uf_passes', 'essence', 'scale', 'dobi_stones', 's_cards',
+    'kh_passes', 'disc', 'pet'
+  ]::text[])`
 
 const importedQueueNicknames = {
   summons: ['~KiCa~', 'Бафка!', '~EKstazi~', 'отБога', 'МойЁжик', 'АсакураЙо'],

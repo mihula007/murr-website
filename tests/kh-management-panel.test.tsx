@@ -16,4 +16,19 @@ describe('KhManagementPanel', () => {
       screen.getByRole('combobox', { name: 'Лимит очередей на участника' }),
     ).toHaveTextContent('2')
   })
+
+  it('offers no limit value above the number of enabled queues', () => {
+    render(
+      <KhManagementPanel
+        value={2}
+        maxAllowed={3}
+        onSave={vi.fn<(value: number) => void>()}
+      />,
+    )
+    expect(
+      screen
+        .getByRole('region', { name: 'Настройка лимита очередей' })
+        .querySelectorAll('option'),
+    ).toHaveLength(3)
+  })
 })

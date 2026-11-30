@@ -82,7 +82,10 @@ describe('Мастерка', () => {
   it('starts with every switch off and the save button disabled', async () => {
     await renderPage()
 
-    expect(screen.getAllByRole('switch')).toHaveLength(23)
+    expect(screen.getAllByRole('switch')).toHaveLength(24)
+    expect(
+      screen.getByRole('switch', { name: 'Настраивать лимит очередей КХ' }),
+    ).not.toBeChecked()
     expect(
       screen.getByRole('switch', { name: 'Корректировать рейтинг посещения' }),
     ).not.toBeChecked()
@@ -136,6 +139,26 @@ describe('Мастерка', () => {
       expect(apiMock.save.mutateAsync).toHaveBeenCalledWith({
         officerId: 'officer-1',
         permissions: [],
+      }),
+    )
+  })
+
+  it('saves the KХ queue configuration permission for the selected officer', async () => {
+    const { user } = await renderPage()
+    await user.click(
+      screen.getByRole('switch', { name: 'Настраивать лимит очередей КХ' }),
+    )
+    apiMock.save.mutateAsync.mockResolvedValueOnce({
+      officer: { id: 'officer-1', nickname: 'Мурка' },
+      permissions: ['kh.configure_limit'],
+    })
+
+    await user.click(screen.getByRole('button', { name: 'Сохранить' }))
+
+    await waitFor(() =>
+      expect(apiMock.save.mutateAsync).toHaveBeenCalledWith({
+        officerId: 'officer-1',
+        permissions: ['kh.configure_limit'],
       }),
     )
   })

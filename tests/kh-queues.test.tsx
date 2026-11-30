@@ -114,6 +114,49 @@ describe('KhQueueBoard', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('shows selected limit queues and leaves excluded queues available when the cap is full', () => {
+    render(
+      <KhQueueBoard
+        queues={boardData({
+          summons: { items: [entry('1', OTHER, 'Тест2')], hasMore: false },
+        })}
+        accessRole="member"
+        userId={SELF}
+        paging={{
+          hasMore: false,
+          loadingMore: false,
+          loadError: false,
+          onLoadMore: () => undefined,
+        }}
+        maxActiveQueues={1}
+        activeQueueCount={1}
+        limitedQueueKeys={['summons']}
+        canManageLimit={false}
+        onLimitQueueChange={() => undefined}
+        onJoin={() => undefined}
+        onLeave={() => undefined}
+        onIssue={() => undefined}
+      />,
+    )
+
+    expect(
+      screen.getAllByRole('checkbox', {
+        name: 'Учитывать очередь «призывы» в лимите',
+      })[0],
+    ).toBeChecked()
+    expect(
+      screen.getAllByRole('checkbox', {
+        name: 'Учитывать очередь «призывы» в лимите',
+      })[0],
+    ).toBeDisabled()
+    expect(
+      screen.getAllByRole('button', { name: 'Встать в очередь «пет»' })[0],
+    ).toBeInTheDocument()
+    expect(
+      screen.queryAllByRole('button', { name: 'Встать в очередь «призывы»' }),
+    ).toHaveLength(0)
+  })
+
   it('places a participant at the end by selecting the free cell', async () => {
     const onJoin = vi.fn<(queueKey: KhQueueId) => void>()
     render(

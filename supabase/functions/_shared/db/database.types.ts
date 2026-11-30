@@ -967,17 +967,20 @@ export type Database = {
       kh_queue_settings: {
         Row: {
           id: boolean
+          limited_queue_keys: string[]
           max_active_queues: number
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           id?: boolean
+          limited_queue_keys?: string[]
           max_active_queues?: number
           updated_at?: string
         }
         Update: {
           id?: boolean
+          limited_queue_keys?: string[]
           max_active_queues?: number
           updated_at?: string
         }

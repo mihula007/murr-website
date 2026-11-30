@@ -4,7 +4,12 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import type { KhQueueId, KhQueuePage, KhQueuesResponse } from '@contracts/kh'
+import type {
+  KhQueueId,
+  KhQueuePage,
+  KhQueueSettingsResponse,
+  KhQueuesResponse,
+} from '@contracts/kh'
 import type { KhRewardHistoryResponse } from '@contracts/kh'
 import { KH_QUEUE_IDS } from '@contracts/kh'
 import { callApi } from '@/lib/supabase/api'
@@ -62,14 +67,18 @@ function useKhAction(route: string) {
         queueKey: input.queueKey,
         ...(input.entryId ? { entryId: input.entryId } : {}),
       }),
-    onMutate: async () => {
+    onMutate: async (input) => {
       const scrollPosition = captureWindowScrollPosition()
       await queryClient.cancelQueries({ queryKey: ['kh', 'settings'] })
       const previousSettings = queryClient.getQueryData<KhSettings>([
         'kh',
         'settings',
       ])
-      if (previousSettings && route === 'kh/join') {
+      if (
+        previousSettings &&
+        route === 'kh/join' &&
+        previousSettings.limitedQueueKeys.includes(input.queueKey)
+      ) {
         queryClient.setQueryData<KhSettings>(['kh', 'settings'], {
           ...previousSettings,
           activeQueueCount: Math.min(
@@ -77,7 +86,11 @@ function useKhAction(route: string) {
             previousSettings.maxActiveQueues,
           ),
         })
-      } else if (previousSettings && route === 'kh/leave') {
+      } else if (
+        previousSettings &&
+        route === 'kh/leave' &&
+        previousSettings.limitedQueueKeys.includes(input.queueKey)
+      ) {
         queryClient.setQueryData<KhSettings>(['kh', 'settings'], {
           ...previousSettings,
           activeQueueCount: Math.max(previousSettings.activeQueueCount - 1, 0),
@@ -123,14 +136,11 @@ export function useIssueKhReward() {
 export function useKhQueueSettings() {
   return useQuery({
     queryKey: ['kh', 'settings'],
-    queryFn: () =>
-      callApi<{ maxActiveQueues: number; activeQueueCount: number }>(
-        'kh/settings',
-      ),
+    queryFn: () => callApi<KhQueueSettingsResponse>('kh/settings'),
   })
 }
 
-type KhSettings = { maxActiveQueues: number; activeQueueCount: number }
+type KhSettings = KhQueueSettingsResponse
 type KhQueuesCache = { pages: KhQueuesResponse[]; pageParams: unknown[] }
 
 type KhSettingsMutationContext = {
@@ -162,7 +172,17 @@ function useKhSettingsMutation(route: string) {
       ) {
         queryClient.setQueryData<KhSettings>(['kh', 'settings'], {
           ...previousSettings,
-          maxActiveQueues: input.maxActiveQueues,
+          maxActiveQueues: Math.min(
+            input.maxActiveQueues,
+            Array.isArray(input.limitedQueueKeys)
+              ? input.limitedQueueKeys.length
+              : previousSettings.limitedQueueKeys.length,
+          ),
+          ...(Array.isArray(input.limitedQueueKeys)
+            ? {
+                limitedQueueKeys: input.limitedQueueKeys as KhQueueId[],
+              }
+            : {}),
         })
       }
       if (
@@ -213,7 +233,20 @@ function useKhSettingsMutation(route: string) {
         queryClient.setQueryData(['kh', 'queues'], context.previousQueues)
       }
     },
-    onSuccess: async () => {
+    onSuccess: async (data, input) => {
+      if (
+        route === 'kh/set-limit' &&
+        typeof input.maxActiveQueues === 'number'
+      ) {
+        queryClient.setQueryData<KhSettings>(['kh', 'settings'], (current) =>
+          current
+            ? {
+                ...current,
+                ...(data as Partial<KhSettings>),
+              }
+            : current,
+        )
+      }
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['kh', 'settings'] }),
         queryClient.invalidateQueries({ queryKey: ['kh', 'queues'] }),

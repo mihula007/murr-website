@@ -99,6 +99,10 @@ const PERMISSION_GROUPS: ReadonlyArray<{
     ],
   },
   {
+    title: 'Клан Холл',
+    permissions: ['kh.configure_limit'],
+  },
+  {
     title: 'Публикации и рынок',
     permissions: ['publications.manage_own'],
   },
@@ -106,7 +110,7 @@ const PERMISSION_GROUPS: ReadonlyArray<{
 
 const emptyPermissions: OfficerPermissionCode[] = []
 
-/** Настройка индивидуальных полномочий офицеров (OFP-01–13). */
+/** Настройка индивидуальных полномочий офицеров (OFP-01–14). */
 export function OfficerPermissionsPage() {
   const roster = useOfficerPermissionsRoster()
   const save = useSaveOfficerPermissions()

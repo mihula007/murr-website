@@ -8,14 +8,20 @@ const capSchema = z.object({ value: z.number().int().min(1).max(14) })
 
 export function KhManagementPanel({
   value,
+  maxAllowed = 14,
   onSave,
 }: {
   value: number
+  maxAllowed?: number
   onSave: (value: number) => void
 }) {
   const form = useForm({
     defaultValues: { value },
-    validators: { onChange: capSchema },
+    validators: {
+      onChange: capSchema.extend({
+        value: z.number().int().min(1).max(maxAllowed),
+      }),
+    },
     onSubmitInvalid: focusFirstInvalid,
     onSubmit: async ({ value: formValue }) =>
       onSave(capSchema.parse(formValue).value),
@@ -45,7 +51,7 @@ export function KhManagementPanel({
                 className="w-16 min-h-9 px-2 py-1 text-sm"
                 value={String(field.state.value)}
                 onValueChange={(next) => field.handleChange(Number(next))}
-                options={Array.from({ length: 14 }, (_, index) => ({
+                options={Array.from({ length: maxAllowed }, (_, index) => ({
                   value: String(index + 1),
                   label: String(index + 1),
                 }))}

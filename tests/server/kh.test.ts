@@ -15,6 +15,7 @@ import {
 } from '../../supabase/functions/_shared/kh/service.ts'
 import { setRole } from '../../supabase/functions/_shared/accounts/service.ts'
 import { KH_QUEUE_IDS } from '../../supabase/functions/_shared/contracts/kh.ts'
+import { saveOfficerPermissions } from '../../supabase/functions/_shared/officer-permissions/service.ts'
 import { actorOf, createProfiledUser, testDb, testDeps } from './support.ts'
 
 const db = testDb()
@@ -25,7 +26,7 @@ beforeEach(async () => {
   await db.deleteFrom('app.kh_queue_entries').execute()
   await db
     .updateTable('app.kh_queue_settings')
-    .set({ max_active_queues: 14 })
+    .set({ max_active_queues: 14, limited_queue_keys: [...KH_QUEUE_IDS] })
     .where('id', '=', true)
     .execute()
 })
@@ -263,6 +264,7 @@ describe('kh/queues', () => {
 
     await expect(getKhQueueSettings(deps, adminActor)).resolves.toEqual({
       maxActiveQueues: 14,
+      limitedQueueKeys: [...KH_QUEUE_IDS],
       activeQueueCount: 0,
     })
     await setKhQueueLimit(deps, adminActor, { maxActiveQueues: 1 })
@@ -297,12 +299,20 @@ describe('kh/queues', () => {
       setKhQueueLimit(deps, await actorOf(db, master.id), {
         maxActiveQueues: 14,
       }),
-    ).resolves.toEqual({ maxActiveQueues: 14 })
+    ).resolves.toEqual({
+      maxActiveQueues: 14,
+      limitedQueueKeys: [...KH_QUEUE_IDS],
+      activeQueueCount: 0,
+    })
     await expect(
       setKhQueueLimit(deps, await actorOf(db, admin.id), {
         maxActiveQueues: 1,
       }),
-    ).resolves.toEqual({ maxActiveQueues: 1 })
+    ).resolves.toEqual({
+      maxActiveQueues: 1,
+      limitedQueueKeys: [...KH_QUEUE_IDS],
+      activeQueueCount: 0,
+    })
   })
 
   it('does not remove existing entries when the cap is lowered', async () => {
@@ -321,6 +331,89 @@ describe('kh/queues', () => {
     const queues = await listKhQueues(deps, memberActor, {})
     expect(queues.queues.summons.items).toHaveLength(1)
     expect(queues.queues.pet.items).toHaveLength(1)
+  })
+
+  it('limits only selected queues and lowers the cap when fewer are selected', async () => {
+    const admin = await createProfiledUser(db, 'admin')
+    const member = await createProfiledUser(db, 'member')
+    const adminActor = await actorOf(db, admin.id)
+    const memberActor = await actorOf(db, member.id)
+    await joinKhQueue(deps, memberActor, { queueKey: 'summons' })
+    await joinKhQueue(deps, memberActor, { queueKey: 'pet' })
+
+    await expect(
+      setKhQueueLimit(deps, adminActor, {
+        maxActiveQueues: 14,
+        limitedQueueKeys: ['summons'],
+      }),
+    ).resolves.toEqual({
+      maxActiveQueues: 1,
+      limitedQueueKeys: ['summons'],
+      activeQueueCount: 0,
+    })
+    await expect(getKhQueueSettings(deps, memberActor)).resolves.toEqual({
+      maxActiveQueues: 1,
+      limitedQueueKeys: ['summons'],
+      activeQueueCount: 1,
+    })
+    await setKhQueueLimit(deps, adminActor, {
+      maxActiveQueues: 1,
+      limitedQueueKeys: ['summons', 'meteorites'],
+    })
+    await expect(
+      joinKhQueue(deps, memberActor, { queueKey: 'meteorites' }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+    await expect(
+      joinKhQueue(deps, memberActor, { queueKey: 'disc' }),
+    ).resolves.toMatchObject({ entryId: expect.any(String) })
+    const queues = await listKhQueues(deps, memberActor, {})
+    expect(queues.queues.summons.items).toHaveLength(1)
+    expect(queues.queues.pet.items).toHaveLength(1)
+    expect(queues.queues.disc.items).toHaveLength(1)
+  })
+
+  it('requires the КХ settings permission for officers and grants masters and admins access', async () => {
+    const officer = await createProfiledUser(db, 'officer')
+    const master = await createProfiledUser(db, 'master')
+    const admin = await createProfiledUser(db, 'admin')
+    const masterActor = await actorOf(db, master.id)
+    const officerActor = await actorOf(db, officer.id)
+
+    await expect(
+      setKhQueueLimit(deps, officerActor, {
+        maxActiveQueues: 14,
+        limitedQueueKeys: ['summons'],
+      }),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+    await saveOfficerPermissions(deps, masterActor, {
+      officerId: officer.id,
+      permissions: ['kh.configure_limit'],
+    })
+    await expect(
+      setKhQueueLimit(deps, officerActor, {
+        maxActiveQueues: 14,
+        limitedQueueKeys: ['summons', 'pet'],
+      }),
+    ).resolves.toEqual({
+      maxActiveQueues: 2,
+      limitedQueueKeys: ['summons', 'pet'],
+      activeQueueCount: 0,
+    })
+    await expect(
+      setKhQueueLimit(deps, await actorOf(db, admin.id), {
+        maxActiveQueues: 2,
+      }),
+    ).resolves.toMatchObject({ maxActiveQueues: 2 })
+  })
+
+  it('does not allow disabling the last queue in the shared limit', async () => {
+    const admin = await createProfiledUser(db, 'admin')
+    await expect(
+      setKhQueueLimit(deps, await actorOf(db, admin.id), {
+        maxActiveQueues: 1,
+        limitedQueueKeys: [],
+      }),
+    ).rejects.toMatchObject({ code: 'validation_failed' })
   })
 
   it('serializes concurrent joins to different queues against the same cap', async () => {
@@ -461,6 +554,89 @@ describe('kh/queues', () => {
         .where('user_id', '=', member.id)
         .execute(),
     ).toHaveLength(0)
+  })
+
+  it('returns repeat entries immediately for queues outside the limit', async () => {
+    const admin = await createProfiledUser(db, 'admin')
+    const member = await createProfiledUser(db, 'member')
+    const master = await createProfiledUser(db, 'master')
+    const adminActor = await actorOf(db, admin.id)
+    const memberActor = await actorOf(db, member.id)
+    await setKhQueueLimit(deps, adminActor, {
+      maxActiveQueues: 1,
+      limitedQueueKeys: ['summons'],
+    })
+    const pet = await joinKhQueue(deps, memberActor, { queueKey: 'pet' })
+    await setKhQueueRepeat(deps, memberActor, {
+      queueKey: 'pet',
+      entryId: pet.entryId,
+      autoRejoin: true,
+    })
+    await issueKhReward(deps, await actorOf(db, master.id), {
+      queueKey: 'pet',
+      entryId: pet.entryId,
+    })
+
+    const queues = await listKhQueues(deps, memberActor, {})
+    expect(queues.queues.pet.items).toContainEqual(
+      expect.objectContaining({ userId: member.id, autoRejoin: true }),
+    )
+    await expect(
+      db
+        .selectFrom('app.kh_queue_rejoin_waitlist')
+        .select('id')
+        .where('user_id', '=', member.id)
+        .execute(),
+    ).resolves.toHaveLength(0)
+  })
+
+  it('returns a waiting repeat when its queue is removed from the limit', async () => {
+    const admin = await createProfiledUser(db, 'admin')
+    const member = await createProfiledUser(db, 'member')
+    const master = await createProfiledUser(db, 'master')
+    const adminActor = await actorOf(db, admin.id)
+    const memberActor = await actorOf(db, member.id)
+    await setKhQueueLimit(deps, adminActor, { maxActiveQueues: 2 })
+    const summons = await joinKhQueue(deps, memberActor, {
+      queueKey: 'summons',
+    })
+    await setKhQueueRepeat(deps, memberActor, {
+      queueKey: 'summons',
+      entryId: summons.entryId,
+      autoRejoin: true,
+    })
+    const pet = await joinKhQueue(deps, memberActor, { queueKey: 'pet' })
+    await setKhQueueLimit(deps, adminActor, { maxActiveQueues: 1 })
+    await issueKhReward(deps, await actorOf(db, master.id), {
+      queueKey: 'summons',
+      entryId: summons.entryId,
+    })
+    await expect(
+      db
+        .selectFrom('app.kh_queue_rejoin_waitlist')
+        .select('id')
+        .where('user_id', '=', member.id)
+        .execute(),
+    ).resolves.toHaveLength(1)
+
+    await setKhQueueLimit(deps, adminActor, {
+      maxActiveQueues: 1,
+      limitedQueueKeys: ['pet'],
+    })
+    const queues = await listKhQueues(deps, memberActor, {})
+    expect(queues.queues.summons.items).toContainEqual(
+      expect.objectContaining({ userId: member.id, autoRejoin: true }),
+    )
+    expect(queues.queues.pet.items).toContainEqual(
+      expect.objectContaining({ id: pet.entryId }),
+    )
+    await expect(
+      db
+        .selectFrom('app.kh_queue_rejoin_waitlist')
+        .select('id')
+        .where('user_id', '=', member.id)
+        .execute(),
+    ).resolves.toHaveLength(0)
   })
 
   it('records a master issue and exposes history only to administrators and masters', async () => {

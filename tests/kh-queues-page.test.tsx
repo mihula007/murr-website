@@ -37,7 +37,11 @@ describe('KhQueuesPage', () => {
         return Promise.resolve(queues)
       }
       if (route === 'kh/settings') {
-        return Promise.resolve({ maxActiveQueues: 2, activeQueueCount: 0 })
+        return Promise.resolve({
+          maxActiveQueues: 2,
+          limitedQueueKeys: [...KH_QUEUE_IDS],
+          activeQueueCount: 0,
+        })
       }
       return Promise.resolve({ ok: true })
     })
@@ -68,7 +72,11 @@ describe('KhQueuesPage', () => {
         return Promise.resolve(queues)
       }
       if (route === 'kh/settings') {
-        return Promise.resolve({ maxActiveQueues: 1, activeQueueCount: 0 })
+        return Promise.resolve({
+          maxActiveQueues: 1,
+          limitedQueueKeys: [...KH_QUEUE_IDS],
+          activeQueueCount: 0,
+        })
       }
       if (route === 'kh/join') {
         return Promise.reject(new AppError('state_conflict'))
@@ -93,5 +101,49 @@ describe('KhQueuesPage', () => {
     ).not.toBeInTheDocument()
     expect(mocks.callApi).toHaveBeenCalledWith('kh/queues', {})
     expect(mocks.callApi).toHaveBeenCalledWith('kh/settings')
+  })
+
+  it('allows an officer with the permission to configure queue columns without opening history', async () => {
+    mocks.callApi.mockImplementation((route) => {
+      if (route === 'kh/queues') {
+        return Promise.resolve(queues)
+      }
+      if (route === 'kh/settings') {
+        return Promise.resolve({
+          maxActiveQueues: 2,
+          limitedQueueKeys: [...KH_QUEUE_IDS],
+          activeQueueCount: 0,
+        })
+      }
+      return Promise.resolve({ ok: true })
+    })
+
+    await renderApp({
+      role: 'officer',
+      officerPermissions: ['kh.configure_limit'],
+      path: '/kh',
+    })
+
+    expect(
+      await screen.findByRole('region', { name: 'Настройка лимита очередей' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: 'История выдачи' })).toBeNull()
+    const checkbox = screen.getAllByRole('checkbox', {
+      name: 'Учитывать очередь «пет» в лимите',
+    })[0]!
+    expect(checkbox).toBeEnabled()
+    await userEvent.click(checkbox)
+
+    await waitFor(() =>
+      expect(mocks.callApi).toHaveBeenCalledWith(
+        'kh/set-limit',
+        expect.objectContaining({
+          limitedQueueKeys: KH_QUEUE_IDS.filter(
+            (queueKey) => queueKey !== 'pet',
+          ),
+          maxActiveQueues: 2,
+        }),
+      ),
+    )
   })
 })

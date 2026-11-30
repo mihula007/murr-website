@@ -23,7 +23,7 @@ import { KhHistoryPanel } from './kh-history-panel'
 import { KhManagementPanel } from './kh-management-panel'
 
 export function KhQueuesPage() {
-  const { role } = useAccess()
+  const { role, hasOfficerPermission } = useAccess()
   const session = useSession()
   const queues = useKhQueues()
   const settings = useKhQueueSettings()
@@ -34,7 +34,9 @@ export function KhQueuesPage() {
   const repeat = useSetKhQueueRepeat()
   const setLimit = useSetKhQueueLimit()
   const [tab, setTab] = useState('queues')
-  const canManage = role === 'admin' || role === 'master'
+  const canViewHistory = role === 'admin' || role === 'master'
+  const canManageLimit =
+    canViewHistory || hasOfficerPermission('kh.configure_limit')
   const joinFailedUnexpectedly =
     join.isError && join.error.code !== 'state_conflict'
 
@@ -60,6 +62,21 @@ export function KhQueuesPage() {
       paging={paging}
       maxActiveQueues={settingData.maxActiveQueues}
       activeQueueCount={settingData.activeQueueCount}
+      limitedQueueKeys={settingData.limitedQueueKeys}
+      canManageLimit={canManageLimit}
+      settingsUpdating={setLimit.isPending}
+      onLimitQueueChange={(queueKey, enabled) => {
+        const limitedQueueKeys = enabled
+          ? [...settingData.limitedQueueKeys, queueKey]
+          : settingData.limitedQueueKeys.filter((key) => key !== queueKey)
+        setLimit.mutate({
+          maxActiveQueues: Math.min(
+            settingData.maxActiveQueues,
+            limitedQueueKeys.length,
+          ),
+          limitedQueueKeys,
+        })
+      }}
       onJoin={(queueKey) => join.mutate({ queueKey })}
       onLeave={(queueKey, entryId) => leave.mutate({ queueKey, entryId })}
       onIssue={(queueKey, entryId) => issue.mutate({ queueKey, entryId })}
@@ -105,9 +122,10 @@ export function KhQueuesPage() {
             }
             description="Нажмите на свободный слот, чтобы встать в очередь на награду. Свою запись можно убрать до выдачи."
           />
-          {canManage ? (
+          {canManageLimit ? (
             <KhManagementPanel
               value={settingData.maxActiveQueues}
+              maxAllowed={settingData.limitedQueueKeys.length}
               onSave={(maxActiveQueues) => setLimit.mutate({ maxActiveQueues })}
             />
           ) : null}
@@ -118,7 +136,7 @@ export function KhQueuesPage() {
   )
   return (
     <div className="[overflow-anchor:none] space-y-7">
-      {canManage ? null : hero()}
+      {canViewHistory ? null : hero()}
       {joinFailedUnexpectedly ||
       leave.isError ||
       issue.isError ||
@@ -137,7 +155,7 @@ export function KhQueuesPage() {
           onRetry={paging.onLoadMore}
         />
       ) : null}
-      {canManage ? (
+      {canViewHistory ? (
         <Tabs value={tab} onValueChange={setTab}>
           {hero(
             <div className="min-w-0 border-t border-border-accent/60 pt-3">
