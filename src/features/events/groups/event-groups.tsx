@@ -798,10 +798,9 @@ function GroupCard({
               ]}
             />
           ) : null}
-          <div
-            role="group"
+          <fieldset
             aria-label={`Действия группы «${group.name}»`}
-            className="flex flex-wrap items-center gap-1"
+            className="m-0 flex min-w-0 flex-wrap items-center gap-1 border-0 p-0"
           >
             <Button
               type="button"
@@ -858,7 +857,7 @@ function GroupCard({
                 </span>
               </Button>
             ) : null}
-          </div>
+          </fieldset>
         </div>
       ) : null}
       {members.length === 0 ? (
