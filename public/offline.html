@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#090909" />
+    <title>Murr — нет подключения</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: system-ui, sans-serif;
+        background: #090909;
+        color: #f4f0e5;
+      }
+      body {
+        box-sizing: border-box;
+        display: grid;
+        min-height: 100vh;
+        min-height: 100dvh;
+        margin: 0;
+        padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom));
+        place-content: center;
+        justify-items: center;
+        text-align: center;
+        background: radial-gradient(ellipse at 50% 42%, #08210d 0%, #090909 56%);
+      }
+      img {
+        width: 116px;
+        height: 116px;
+        border-radius: 24px;
+      }
+      h1 {
+        margin: 20px 0 8px;
+        color: #b7d991;
+        font-family: Georgia, serif;
+        font-size: 2rem;
+      }
+      p {
+        max-width: 28rem;
+        color: #c4c1b8;
+        line-height: 1.6;
+      }
+      a[role='button'] {
+        display: grid;
+        place-items: center;
+        min-height: 44px;
+        margin-top: 16px;
+        padding: 0 20px;
+        border: 1px solid #879b5e;
+        border-radius: 10px;
+        background: #172116;
+        color: #f4f0e5;
+        font: inherit;
+        cursor: pointer;
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <img src="./icons/murr-192.png" alt="" width="116" height="116" />
+    <h1>Murr</h1>
+    <p>Сейчас нет подключения к интернету. Проверьте сеть и попробуйте снова.</p>
+    <a href="./" role="button">Повторить</a>
+  </body>
+</html>

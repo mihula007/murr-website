@@ -1,0 +1,124 @@
+export type PwaManifest = {
+  id: string
+  name: string
+  short_name: string
+  start_url: string
+  scope: string
+  display: string
+  theme_color: string
+  background_color: string
+  icons: {
+    src: string
+    sizes: string
+    type: string
+    purpose: string
+  }[]
+}
+
+export function createPwaManifest(): PwaManifest {
+  return {
+    id: './',
+    name: 'Murr',
+    short_name: 'Murr',
+    start_url: './',
+    scope: './',
+    display: 'standalone',
+    theme_color: '#090909',
+    background_color: '#090909',
+    icons: [
+      {
+        src: './icons/murr-192.png',
+        sizes: '192x192',
+        type: 'image/png',
+        purpose: 'any',
+      },
+      {
+        src: './icons/murr-512.png',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'any',
+      },
+      {
+        src: './icons/murr-maskable-512.png',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
+    ],
+  }
+}
+
+const PUBLIC_ASSETS = [
+  './manifest.webmanifest',
+  './icons/murr-192.png',
+  './icons/murr-512.png',
+  './icons/murr-maskable-512.png',
+  './icons/apple-touch-icon.png',
+  './offline.html',
+]
+
+export function createServiceWorkerSource(
+  version: string,
+  assetPaths: string[],
+) {
+  const paths = [...new Set([...assetPaths, ...PUBLIC_ASSETS])]
+  const cacheName = `murr-static-${version}`
+
+  return `
+const CACHE_PREFIX = 'murr-static-';
+const CACHE_NAME = ${JSON.stringify(cacheName)};
+const PRECACHE_PATHS = ${JSON.stringify(paths)};
+const PRECACHE_URLS = PRECACHE_PATHS.map((path) => new URL(path, self.registration.scope).href);
+const OFFLINE_URL = new URL('./offline.html', self.registration.scope).href;
+const APP_ROOT = new URL(self.registration.scope).pathname;
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(PRECACHE_URLS)));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((names) =>
+      Promise.all(
+        names
+          .filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME)
+          .map((name) => caches.delete(name)),
+      ),
+    ),
+  );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING') self.skipWaiting();
+});
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request;
+  if (request.method !== 'GET') return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+  if (/\\/(?:functions|auth|rest)\\/v1\\//.test(url.pathname)) return;
+
+  if (request.mode === 'navigate' && url.pathname === APP_ROOT) {
+    event.respondWith(
+      fetch(request).catch(async () =>
+        (await caches.match(OFFLINE_URL)) ??
+          new Response('Нет подключения к интернету.', {
+            status: 503,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          }),
+      ),
+    );
+    return;
+  }
+
+  if (!PRECACHE_URLS.includes(url.href)) return;
+  event.respondWith(
+    caches.open(CACHE_NAME).then(async (cache) =>
+      (await cache.match(request)) ?? fetch(request),
+    ),
+  );
+});
+`
+}
