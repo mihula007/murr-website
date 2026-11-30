@@ -1,5 +1,6 @@
 import { Outlet } from '@tanstack/react-router'
 import { PwaProvider } from '@/app/pwa/pwa-context'
+import { PullToRefresh } from '@/app/pwa/pull-to-refresh'
 import { SplashGate } from '@/app/splash/splash'
 import { AppShell } from './app-shell'
 
@@ -7,6 +8,7 @@ import { AppShell } from './app-shell'
 export function RootLayout() {
   return (
     <PwaProvider>
+      <PullToRefresh />
       <SplashGate>
         <AppShell>
           <Outlet />
