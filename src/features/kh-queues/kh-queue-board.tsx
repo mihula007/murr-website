@@ -217,7 +217,11 @@ export function KhQueueBoard({
             aria-label={`Учитывать очередь «${KH_QUEUE_LABELS[queueKey]}» в лимите`}
             className="size-3 accent-primary"
             checked={limitedQueueKeys.includes(queueKey)}
-            disabled={!canManageLimit || settingsUpdating}
+            disabled={!canManageLimit}
+            aria-disabled={!canManageLimit || settingsUpdating}
+            onClick={(event) => {
+              if (settingsUpdating) event.preventDefault()
+            }}
             onChange={(event) =>
               onLimitQueueChange(queueKey, event.currentTarget.checked)
             }
@@ -281,7 +285,11 @@ export function KhQueueBoard({
                   aria-label={`Учитывать очередь «${KH_QUEUE_LABELS[queueKey]}» в лимите`}
                   className="size-4 accent-primary"
                   checked={limitedQueueKeys.includes(queueKey)}
-                  disabled={!canManageLimit || settingsUpdating}
+                  disabled={!canManageLimit}
+                  aria-disabled={!canManageLimit || settingsUpdating}
+                  onClick={(event) => {
+                    if (settingsUpdating) event.preventDefault()
+                  }}
                   onChange={(event) =>
                     onLimitQueueChange(queueKey, event.currentTarget.checked)
                   }
