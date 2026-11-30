@@ -729,7 +729,7 @@ function GroupCard({
     <Card
       ref={dropRef}
       className={cn(
-        'grid content-start gap-2 p-2',
+        '@container grid content-start gap-2 p-2',
         group.isLocked && 'border-highlight/70',
         isOver && 'border-primary',
       )}
@@ -741,24 +741,7 @@ function GroupCard({
             · {group.members.length}
           </span>
         </h3>
-        {board.editable ? (
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="size-7"
-            aria-label={`${group.isLocked ? 'Открыть' : 'Закрыть'} группу «${group.name}»`}
-            title={`${group.isLocked ? 'Открыть' : 'Закрыть'} группу`}
-            disabled={setLocked.isPending}
-            onClick={toggleLock}
-          >
-            {group.isLocked ? (
-              <Lock size={14} aria-hidden="true" />
-            ) : (
-              <LockOpen size={14} aria-hidden="true" />
-            )}
-          </Button>
-        ) : (
+        {!board.editable && (
           <span
             title={group.isLocked ? 'Группа закрыта замком' : 'Группа открыта'}
             className="grid size-7 place-items-center text-muted-foreground"
@@ -814,7 +797,11 @@ function GroupCard({
               ]}
             />
           ) : null}
-          <div className="flex flex-nowrap items-center gap-1">
+          <div
+            role="group"
+            aria-label={`Действия группы «${group.name}»`}
+            className="flex flex-wrap items-center gap-1"
+          >
             <Button
               type="button"
               variant="secondary"
@@ -841,6 +828,32 @@ function GroupCard({
                 onClick={() => setDeleting(true)}
               >
                 <Trash2 size={12} aria-hidden="true" /> Удалить
+              </Button>
+            ) : null}
+            {board.editable ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                className={cn(
+                  'h-6 flex-none gap-0.5 whitespace-nowrap rounded-md border px-1 py-1 text-[9px] leading-none @max-xs:px-1',
+                  group.isLocked
+                    ? 'border-highlight bg-highlight/15 text-highlight hover:bg-highlight/25'
+                    : 'border-border-strong text-muted-foreground hover:border-highlight hover:text-highlight',
+                )}
+                aria-label={`${group.isLocked ? 'Разблокировать' : 'Зафиксировать'} состав группы «${group.name}»`}
+                title={`${group.isLocked ? 'Разблокировать' : 'Зафиксировать'} состав группы «${group.name}»`}
+                disabled={setLocked.isPending}
+                onClick={toggleLock}
+              >
+                {group.isLocked ? (
+                  <Lock size={11} aria-hidden="true" />
+                ) : (
+                  <LockOpen size={11} aria-hidden="true" />
+                )}
+                <span className="@max-xs:hidden">
+                  {group.isLocked ? 'Разблокировать' : 'Зафиксировать'}
+                </span>
               </Button>
             ) : null}
           </div>

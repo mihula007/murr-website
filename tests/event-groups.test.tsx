@@ -674,7 +674,9 @@ describe('event groups: management (GRP-03–10)', () => {
     await renderApp({ role: 'officer', path: `/events/${EVENT_ID}` })
 
     expect(
-      await screen.findByRole('button', { name: 'Открыть группу «Пати 1»' }),
+      await screen.findByRole('button', {
+        name: 'Разблокировать состав группы «Пати 1»',
+      }),
     ).toBeEnabled()
     expect(
       screen.queryByRole('button', { name: 'Переименовать «Пати 1»' }),
@@ -696,7 +698,9 @@ describe('event groups: management (GRP-03–10)', () => {
     fireEvent.keyDown(lockedMemberActions, { key: 'Escape' })
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Открыть группу «Пати 1»' }),
+      screen.getByRole('button', {
+        name: 'Разблокировать состав группы «Пати 1»',
+      }),
     )
     await waitFor(() =>
       expect(callApi).toHaveBeenCalledWith('groups/set-locked', {
@@ -704,6 +708,26 @@ describe('event groups: management (GRP-03–10)', () => {
         isLocked: false,
       }),
     )
+  })
+
+  it('places the lock action after delete and names the action clearly', async () => {
+    respond({ 'events/get': () => manager({ groups: [group()] }) })
+    await renderApp({ role: 'officer', path: `/events/${EVENT_ID}` })
+
+    const actions = await screen.findByRole('group', {
+      name: 'Действия группы «Пати 1»',
+    })
+    const buttons = within(actions).getAllByRole('button')
+    expect(
+      buttons.map(
+        (button) =>
+          button.getAttribute('aria-label') ?? button.textContent?.trim(),
+      ),
+    ).toEqual([
+      'Скопировать ники',
+      'Удалить',
+      'Зафиксировать состав группы «Пати 1»',
+    ])
   })
 
   it('shows the lock to a group member without exposing its controls', async () => {
@@ -721,7 +745,9 @@ describe('event groups: management (GRP-03–10)', () => {
 
     expect(await screen.findByText('Группа закрыта')).toBeVisible()
     expect(
-      screen.queryByRole('button', { name: 'Открыть группу «Пати 1»' }),
+      screen.queryByRole('button', {
+        name: 'Разблокировать состав группы «Пати 1»',
+      }),
     ).toBeNull()
   })
 
@@ -850,7 +876,9 @@ describe('group templates (GRP-12, GRP-15)', () => {
     )
     fireEvent.click(prompt.getByRole('button', { name: 'Понятно' }))
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Открыть группу «Пати 1»' }),
+      await screen.findByRole('button', {
+        name: 'Разблокировать состав группы «Пати 1»',
+      }),
     )
     await waitFor(() =>
       expect(callApi).toHaveBeenCalledWith('groups/set-locked', {
