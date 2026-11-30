@@ -30,10 +30,12 @@
 ### Task 1: Enforce PvP-only activity queries
 
 **Files:**
+
 - Modify: `supabase/functions/_shared/activity/repository.ts`
 - Test: `tests/server/activity.test.ts`
 
 **Interfaces:**
+
 - `closedEvents(db, period)` supplies closed-event lists and event counts.
 - `periodRecords(db, period)` supplies snapshots for all record-based activity queries.
 - `activityRepository.correctionBase(db, userId)` computes the attendance baseline for manual corrections.
@@ -61,9 +63,11 @@ Expected: PASS for PvP-only and existing activity behavior.
 ### Task 2: Clear existing attendance correction deltas
 
 **Files:**
+
 - Create: `supabase/migrations/20261201120000_pvp_only_activity.sql`
 
 **Interfaces:**
+
 - The migration updates existing rows in `app.activity_stat_adjustments`.
 - Existing correction APIs continue to store deltas against the filtered PvP baseline from Task 1.
 
@@ -80,10 +84,12 @@ Expected: the migration succeeds; its update preserves `leader_count_delta`, `da
 ### Task 3: Verify the user-visible activity flow
 
 **Files:**
+
 - Create: `e2e/activity-pvp-only.spec.ts`
 - Modify: `docs/requirements/11-activity.md`
 
 **Interfaces:**
+
 - The browser uses the existing `activity` page, rating page, and Excel export.
 - E2E creates and closes three event types through the existing test API helpers.
 
