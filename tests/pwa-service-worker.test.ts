@@ -66,6 +66,7 @@ function makeWorker(source: string, clientSafe = true) {
     skipWaiting: vi.fn<() => Promise<void>>(async () => undefined),
     clients: {
       matchAll: vi.fn<() => Promise<unknown[]>>(async () => [client]),
+      claim: vi.fn<() => Promise<void>>(async () => undefined),
       openWindow: vi.fn<(url: string) => Promise<void>>(async () => undefined),
     },
   }
@@ -164,6 +165,7 @@ describe('Service Worker Murr', () => {
 
     expect(worker.caches.delete).toHaveBeenCalledWith('murr-static-old')
     expect(worker.caches.delete).not.toHaveBeenCalledWith('other-cache')
+    expect(worker.self.clients.claim).toHaveBeenCalledOnce()
   })
 
   it('ожидает явную команду и проверку чистых вкладок перед активацией', async () => {

@@ -6,6 +6,8 @@ test.skip(
   'PWA Service Worker проверяется на корневом пути pwmurr.ru',
 )
 
+test.use({ serviceWorkers: 'allow' })
+
 test('устанавливаемая версия Murr содержит manifest и фирменные иконки', async ({
   page,
 }) => {
