@@ -115,7 +115,7 @@ describe('pushRepository', () => {
       p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzRcx',
       auth: 'BTBZMqHH6r4Tts7J_aSIgg',
     })
-    await pushRepository.enqueueOnce(db, {
+    const outboxId = await pushRepository.enqueueOnce(db, {
       category: 'personal',
       sourceKind: 'test',
       sourceId: randomUUID(),
@@ -123,6 +123,12 @@ describe('pushRepository', () => {
       targetKind: 'event',
       targetId: randomUUID(),
     })
+    expect(outboxId).toBeTruthy()
+    await db
+      .updateTable('app.push_deliveries')
+      .set({ next_attempt_at: new Date(0).toISOString() })
+      .where('outbox_id', '=', outboxId!)
+      .execute()
     const now = new Date().toISOString()
     const claim = () =>
       withTransaction(db, (tx) => pushRepository.claimDue(tx, now, 50))
