@@ -44,6 +44,7 @@
     "max:webhook": "node --env-file-if-exists=.env scripts/max-webhook.ts",
     "vk:webhook": "node --env-file-if-exists=.env scripts/vk-webhook.ts",
     "supabase:env": "node scripts/supabase-env.ts",
+    "push:keys:local": "node scripts/push-keys-local.ts",
     "seed:dev": "node scripts/seed-dev.ts --reset",
     "session:prepare": "node scripts/session-prepare.ts",
     "review:prepare": "node scripts/review-prepare.ts",

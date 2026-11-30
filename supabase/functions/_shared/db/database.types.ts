@@ -1525,6 +1525,178 @@ export type Database = {
           },
         ]
       }
+      push_deliveries: {
+        Row: {
+          attempts: number
+          claim_until: string | null
+          created_at: string
+          expired_at: string | null
+          id: string
+          last_status: number | null
+          next_attempt_at: string
+          outbox_id: string
+          sent_at: string | null
+          subscription_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number
+          claim_until?: string | null
+          created_at?: string
+          expired_at?: string | null
+          id?: string
+          last_status?: number | null
+          next_attempt_at?: string
+          outbox_id: string
+          sent_at?: string | null
+          subscription_id: string
+        }
+        Update: {
+          attempts?: number
+          claim_until?: string | null
+          created_at?: string
+          expired_at?: string | null
+          id?: string
+          last_status?: number | null
+          next_attempt_at?: string
+          outbox_id?: string
+          sent_at?: string | null
+          subscription_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'push_deliveries_outbox_id_fkey'
+            columns: ['outbox_id']
+            isOneToOne: false
+            referencedRelation: 'push_outbox'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'push_deliveries_subscription_id_fkey'
+            columns: ['subscription_id']
+            isOneToOne: false
+            referencedRelation: 'push_subscriptions'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      push_outbox: {
+        Row: {
+          category: string
+          created_at: string
+          id: string
+          recipient_id: string
+          source_id: string
+          source_kind: string
+          target_id: string
+          target_kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          category: string
+          created_at?: string
+          id?: string
+          recipient_id: string
+          source_id: string
+          source_kind: string
+          target_id: string
+          target_kind: string
+        }
+        Update: {
+          category?: string
+          created_at?: string
+          id?: string
+          recipient_id?: string
+          source_id?: string
+          source_kind?: string
+          target_id?: string
+          target_kind?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'push_outbox_recipient_id_fkey'
+            columns: ['recipient_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      push_preferences: {
+        Row: {
+          events: boolean
+          news: boolean
+          personal: boolean
+          updated_at: string
+          user_id: string
+          votes: boolean
+        }
+        ComputedFields: never
+        Insert: {
+          events?: boolean
+          news?: boolean
+          personal?: boolean
+          updated_at?: string
+          user_id: string
+          votes?: boolean
+        }
+        Update: {
+          events?: boolean
+          news?: boolean
+          personal?: boolean
+          updated_at?: string
+          user_id?: string
+          votes?: boolean
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'push_preferences_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: true
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          endpoint: string
+          id: string
+          p256dh: string
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          auth: string
+          created_at?: string
+          endpoint: string
+          id?: string
+          p256dh: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          endpoint?: string
+          id?: string
+          p256dh?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'push_subscriptions_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       section_views: {
         Row: {
           section: string

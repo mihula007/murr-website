@@ -39,6 +39,10 @@ export type DB = {
     Generated['activity_stat_adjustments']
   >
   'app.user_notifications': KyselyTable<Generated['user_notifications']>
+  'app.push_preferences': KyselyTable<Generated['push_preferences']>
+  'app.push_subscriptions': KyselyTable<Generated['push_subscriptions']>
+  'app.push_outbox': KyselyTable<Generated['push_outbox']>
+  'app.push_deliveries': KyselyTable<Generated['push_deliveries']>
   'app.votes': KyselyTable<Generated['votes']>
   'app.vote_options': KyselyTable<Generated['vote_options']>
   'app.vote_ballots': KyselyTable<Generated['vote_ballots']>
