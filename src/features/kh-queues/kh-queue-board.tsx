@@ -212,7 +212,7 @@ export function KhQueueBoard({
         className="group/kh-column flex h-full min-w-0 flex-col rounded-xl border border-border-accent/70 bg-linear-145/srgb from-surface-from/80 to-surface-to/80 p-1.5 shadow-lg backdrop-blur-sm transition-[border-color,box-shadow] duration-300 hover:border-primary/80 hover:shadow-xl motion-reduce:transition-none"
       >
         {canManageLimit ? (
-          <label className="flex min-h-7 items-center justify-center gap-1 text-[10px] leading-tight text-muted-foreground">
+          <label className="flex min-h-7 items-center justify-center gap-1 text-xs leading-tight text-muted-foreground">
             <input
               type="checkbox"
               aria-label={`Учитывать очередь «${KH_QUEUE_LABELS[queueKey]}» в лимите`}
@@ -226,13 +226,11 @@ export function KhQueueBoard({
                 onLimitQueueChange(queueKey, event.currentTarget.checked)
               }
             />
-            В лимите
+            {limitedQueueKeys.includes(queueKey) ? 'В лимите' : 'Нет лимита'}
           </label>
-        ) : limitedQueueKeys.includes(queueKey) ? (
-          <div className="min-h-7" aria-hidden="true" />
         ) : (
-          <p className="flex min-h-7 items-center justify-center text-[10px] leading-tight text-muted-foreground">
-            Нет лимита
+          <p className="flex min-h-7 items-center justify-center text-xs leading-tight text-muted-foreground">
+            {limitedQueueKeys.includes(queueKey) ? 'В лимите' : 'Нет лимита'}
           </p>
         )}
         <h2
@@ -287,7 +285,7 @@ export function KhQueueBoard({
               className={`overflow-hidden rounded-xl border bg-surface-from/70 shadow-md backdrop-blur-sm transition-[border-color,box-shadow] duration-300 ${isExpanded ? 'border-primary/80 shadow-lg' : 'border-border-accent/70'}`}
             >
               {canManageLimit ? (
-                <label className="flex min-h-9 items-center gap-2 border-b border-border-accent/50 px-3 text-xs text-muted-foreground">
+                <label className="flex min-h-10 items-center gap-2 border-b border-border-accent/50 px-3 text-sm text-muted-foreground">
                   <input
                     type="checkbox"
                     aria-label={`Учитывать очередь «${KH_QUEUE_LABELS[queueKey]}» в лимите`}
@@ -301,11 +299,15 @@ export function KhQueueBoard({
                       onLimitQueueChange(queueKey, event.currentTarget.checked)
                     }
                   />
-                  В лимите ячеек
+                  {limitedQueueKeys.includes(queueKey)
+                    ? 'В лимите'
+                    : 'Нет лимита'}
                 </label>
-              ) : limitedQueueKeys.includes(queueKey) ? null : (
-                <p className="flex min-h-9 items-center border-b border-border-accent/50 px-3 text-xs text-muted-foreground">
-                  Нет лимита
+              ) : (
+                <p className="flex min-h-10 items-center border-b border-border-accent/50 px-3 text-sm text-muted-foreground">
+                  {limitedQueueKeys.includes(queueKey)
+                    ? 'В лимите'
+                    : 'Нет лимита'}
                 </p>
               )}
               <div className="group/kh-mobile relative isolate min-h-14 overflow-hidden bg-linear-145/srgb from-surface-inset/80 to-card/65 transition-[background,filter] duration-200 hover:brightness-110 motion-reduce:transition-none">

@@ -144,6 +144,7 @@ describe('KhQueueBoard', () => {
         name: 'Учитывать очередь «призывы» в лимите',
       }),
     ).toBeNull()
+    expect(screen.getAllByText('В лимите').length).toBeGreaterThan(0)
     expect(screen.getAllByText('Нет лимита').length).toBeGreaterThan(0)
     expect(
       screen.getAllByRole('button', { name: 'Встать в очередь «пет»' })[0],
