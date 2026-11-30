@@ -211,37 +211,51 @@ test('GRP-30: group locks persist and stop edits until reopened', async ({
   await moveToGroup(page, anna.nickname, 'Защищённая группа')
 
   await page
-    .getByRole('button', { name: 'Закрыть группу «Защищённая группа»' })
+    .getByRole('button', {
+      name: 'Зафиксировать состав группы «Защищённая группа»',
+    })
     .click()
   await expect(
-    page.getByRole('button', { name: 'Открыть группу «Защищённая группа»' }),
+    page.getByRole('button', {
+      name: 'Разблокировать состав группы «Защищённая группа»',
+    }),
   ).toBeVisible()
   await page.reload()
   await expect(
-    page.getByRole('button', { name: 'Открыть группу «Защищённая группа»' }),
+    page.getByRole('button', {
+      name: 'Разблокировать состав группы «Защищённая группа»',
+    }),
   ).toBeVisible()
   await expect(
     page.getByRole('button', {
       name: 'Переименовать «Защищённая группа»',
     }),
-  ).toHaveCount(0)
+  ).toBeDisabled()
+  await expect(
+    page.getByRole('button', { name: `Перетащить ${anna.nickname}` }),
+  ).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Удалить' })).toBeDisabled()
   await expect(
     page.getByRole('combobox', {
       name: 'Лидер группы «Защищённая группа»',
     }),
-  ).toHaveCount(0)
+  ).toBeDisabled()
 
   await page
-    .getByRole('button', { name: 'Открыть группу «Защищённая группа»' })
+    .getByRole('button', {
+      name: 'Разблокировать состав группы «Защищённая группа»',
+    })
     .click()
   await expect(
-    page.getByRole('button', { name: 'Закрыть группу «Защищённая группа»' }),
+    page.getByRole('button', {
+      name: 'Зафиксировать состав группы «Защищённая группа»',
+    }),
   ).toBeVisible()
   await expect(
     page.getByRole('button', {
       name: 'Переименовать «Защищённая группа»',
     }),
-  ).toBeVisible()
+  ).toBeEnabled()
 })
 
 test('перетаскивание участника в группу и обратно в список (GRP-04)', async ({
