@@ -211,23 +211,30 @@ export function KhQueueBoard({
         aria-labelledby={`kh-column-${queueKey}`}
         className="group/kh-column flex h-full min-w-0 flex-col rounded-xl border border-border-accent/70 bg-linear-145/srgb from-surface-from/80 to-surface-to/80 p-1.5 shadow-lg backdrop-blur-sm transition-[border-color,box-shadow] duration-300 hover:border-primary/80 hover:shadow-xl motion-reduce:transition-none"
       >
-        <label className="flex min-h-7 items-center justify-center gap-1 text-[10px] leading-tight text-muted-foreground">
-          <input
-            type="checkbox"
-            aria-label={`Учитывать очередь «${KH_QUEUE_LABELS[queueKey]}» в лимите`}
-            className="size-3 accent-primary"
-            checked={limitedQueueKeys.includes(queueKey)}
-            disabled={!canManageLimit}
-            aria-disabled={!canManageLimit || settingsUpdating}
-            onClick={(event) => {
-              if (settingsUpdating) event.preventDefault()
-            }}
-            onChange={(event) =>
-              onLimitQueueChange(queueKey, event.currentTarget.checked)
-            }
-          />
-          В лимите
-        </label>
+        {canManageLimit ? (
+          <label className="flex min-h-7 items-center justify-center gap-1 text-[10px] leading-tight text-muted-foreground">
+            <input
+              type="checkbox"
+              aria-label={`Учитывать очередь «${KH_QUEUE_LABELS[queueKey]}» в лимите`}
+              className="size-3 accent-primary"
+              checked={limitedQueueKeys.includes(queueKey)}
+              aria-disabled={settingsUpdating}
+              onClick={(event) => {
+                if (settingsUpdating) event.preventDefault()
+              }}
+              onChange={(event) =>
+                onLimitQueueChange(queueKey, event.currentTarget.checked)
+              }
+            />
+            В лимите
+          </label>
+        ) : limitedQueueKeys.includes(queueKey) ? (
+          <div className="min-h-7" aria-hidden="true" />
+        ) : (
+          <p className="flex min-h-7 items-center justify-center text-[10px] leading-tight text-muted-foreground">
+            Нет лимита
+          </p>
+        )}
         <h2
           id={`kh-column-${queueKey}`}
           className="relative isolate mb-2 flex min-h-[82px] min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border border-border-accent/70 bg-linear-145/srgb from-surface-inset/75 to-card/75 px-1 py-2 text-center text-xs leading-tight font-bold text-highlight shadow-md backdrop-blur-sm"
@@ -279,23 +286,28 @@ export function KhQueueBoard({
               key={queueKey}
               className={`overflow-hidden rounded-xl border bg-surface-from/70 shadow-md backdrop-blur-sm transition-[border-color,box-shadow] duration-300 ${isExpanded ? 'border-primary/80 shadow-lg' : 'border-border-accent/70'}`}
             >
-              <label className="flex min-h-9 items-center gap-2 border-b border-border-accent/50 px-3 text-xs text-muted-foreground">
-                <input
-                  type="checkbox"
-                  aria-label={`Учитывать очередь «${KH_QUEUE_LABELS[queueKey]}» в лимите`}
-                  className="size-4 accent-primary"
-                  checked={limitedQueueKeys.includes(queueKey)}
-                  disabled={!canManageLimit}
-                  aria-disabled={!canManageLimit || settingsUpdating}
-                  onClick={(event) => {
-                    if (settingsUpdating) event.preventDefault()
-                  }}
-                  onChange={(event) =>
-                    onLimitQueueChange(queueKey, event.currentTarget.checked)
-                  }
-                />
-                В лимите ячеек
-              </label>
+              {canManageLimit ? (
+                <label className="flex min-h-9 items-center gap-2 border-b border-border-accent/50 px-3 text-xs text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    aria-label={`Учитывать очередь «${KH_QUEUE_LABELS[queueKey]}» в лимите`}
+                    className="size-4 accent-primary"
+                    checked={limitedQueueKeys.includes(queueKey)}
+                    aria-disabled={settingsUpdating}
+                    onClick={(event) => {
+                      if (settingsUpdating) event.preventDefault()
+                    }}
+                    onChange={(event) =>
+                      onLimitQueueChange(queueKey, event.currentTarget.checked)
+                    }
+                  />
+                  В лимите ячеек
+                </label>
+              ) : limitedQueueKeys.includes(queueKey) ? null : (
+                <p className="flex min-h-9 items-center border-b border-border-accent/50 px-3 text-xs text-muted-foreground">
+                  Нет лимита
+                </p>
+              )}
               <div className="group/kh-mobile relative isolate min-h-14 overflow-hidden bg-linear-145/srgb from-surface-inset/80 to-card/65 transition-[background,filter] duration-200 hover:brightness-110 motion-reduce:transition-none">
                 <div className="pointer-events-none relative flex min-h-14 items-center gap-3 px-3 py-2">
                   <span className="pointer-events-none absolute inset-y-2 left-0 w-1 rounded-full bg-linear-180/srgb from-highlight to-primary shadow-sm" />

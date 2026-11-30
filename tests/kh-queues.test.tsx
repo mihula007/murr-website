@@ -140,15 +140,11 @@ describe('KhQueueBoard', () => {
     )
 
     expect(
-      screen.getAllByRole('checkbox', {
+      screen.queryByRole('checkbox', {
         name: 'Учитывать очередь «призывы» в лимите',
-      })[0],
-    ).toBeChecked()
-    expect(
-      screen.getAllByRole('checkbox', {
-        name: 'Учитывать очередь «призывы» в лимите',
-      })[0],
-    ).toBeDisabled()
+      }),
+    ).toBeNull()
+    expect(screen.getAllByText('Нет лимита').length).toBeGreaterThan(0)
     expect(
       screen.getAllByRole('button', { name: 'Встать в очередь «пет»' })[0],
     ).toBeInTheDocument()
