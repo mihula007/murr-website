@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { useBlocker } from '@tanstack/react-router'
 import {
   AlertDialog,
@@ -10,6 +11,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { registerUnsavedForm } from './unsaved-changes-state'
 
 /**
  * Защита от потери несохранённых данных (Q-17). Пока `isDirty`, внутренний
@@ -17,6 +19,12 @@ import { cn } from '@/lib/utils'
  * Возвращённый `dialog` нужно отрендерить рядом с формой.
  */
 export function useUnsavedChangesGuard(isDirty: boolean) {
+  const formId = useRef(Symbol('unsaved-form'))
+  useEffect(() => {
+    if (!isDirty) return
+    return registerUnsavedForm(formId.current)
+  }, [isDirty])
+
   const blocker = useBlocker({
     shouldBlockFn: () => isDirty,
     enableBeforeUnload: isDirty,

@@ -1,9 +1,37 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createServiceWorkerSource } from '@/app/pwa/pwa-build'
 
-function makeWorker(source: string) {
+class FakePort {
+  peer: FakePort | null = null
+  onmessage: ((event: { data: unknown }) => void) | null = null
+
+  postMessage(data: unknown) {
+    queueMicrotask(() => this.peer?.onmessage?.({ data }))
+  }
+
+  close() {}
+}
+
+class FakeMessageChannel {
+  port1 = new FakePort()
+  port2 = new FakePort()
+
+  constructor() {
+    this.port1.peer = this.port2
+    this.port2.peer = this.port1
+  }
+}
+
+function makeWorker(source: string, clientSafe = true) {
   const listeners = new Map<string, (event: never) => void>()
   const cache = { addAll: vi.fn(async () => undefined), match: vi.fn() }
+  const client = {
+    postMessage: vi.fn((message: { type?: string }, ports?: FakePort[]) => {
+      if (message.type === 'PWA_CHECK_DIRTY') {
+        ports?.[0]?.postMessage({ safe: clientSafe })
+      }
+    }),
+  }
   const caches = {
     open: vi.fn(async () => cache),
     keys: vi.fn(async () => ['murr-static-old', 'other-cache']),
@@ -16,16 +44,18 @@ function makeWorker(source: string) {
     addEventListener: (type: string, listener: (event: never) => void) =>
       listeners.set(type, listener),
     skipWaiting: vi.fn(async () => undefined),
+    clients: { matchAll: vi.fn(async () => [client]) },
   }
   const fetcher = vi.fn(async () => ({ online: true }))
-  new Function('self', 'caches', 'fetch', 'URL', source)(
+  new Function('self', 'caches', 'fetch', 'URL', 'MessageChannel', source)(
     self,
     caches,
     fetcher,
     URL,
+    FakeMessageChannel,
   )
 
-  return { listeners, cache, caches, self, fetcher }
+  return { listeners, cache, caches, self, fetcher, client }
 }
 
 describe('Service Worker Murr', () => {
@@ -112,17 +142,42 @@ describe('Service Worker Murr', () => {
     expect(worker.caches.delete).not.toHaveBeenCalledWith('other-cache')
   })
 
-  it('ожидает явной команды перед активацией новой версии', () => {
+  it('ожидает явную команду и проверку чистых вкладок перед активацией', async () => {
     const worker = makeWorker(
       createServiceWorkerSource('abc123', ['./index.html']),
     )
     const listener = worker.listeners.get('message')
+    let pending: Promise<void> | undefined
 
-    listener?.({ data: 'SKIP_WAITING' } as never)
+    listener?.({
+      data: 'CHECK_AND_SKIP_WAITING',
+      waitUntil: (promise: Promise<void>) => (pending = promise),
+    } as never)
+    await pending
+
+    expect(worker.client.postMessage).toHaveBeenCalledWith(
+      { type: 'PWA_CHECK_DIRTY' },
+      expect.any(Array),
+    )
     expect(worker.self.skipWaiting).toHaveBeenCalledOnce()
+  })
 
-    worker.self.skipWaiting.mockClear()
-    listener?.({ data: 'OTHER' } as never)
+  it('не активирует обновление, пока хотя бы одна вкладка не ответила безопасно', async () => {
+    const worker = makeWorker(
+      createServiceWorkerSource('abc123', ['./index.html']),
+      false,
+    )
+    let pending: Promise<void> | undefined
+
+    worker.listeners.get('message')?.({
+      data: 'CHECK_AND_SKIP_WAITING',
+      waitUntil: (promise: Promise<void>) => (pending = promise),
+    } as never)
+    await pending
+
     expect(worker.self.skipWaiting).not.toHaveBeenCalled()
+    expect(worker.client.postMessage).toHaveBeenCalledWith({
+      type: 'PWA_UPDATE_BLOCKED',
+    })
   })
 })

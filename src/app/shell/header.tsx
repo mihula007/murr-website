@@ -1,6 +1,8 @@
 import { Link } from '@tanstack/react-router'
 import { useAccess } from '@/app/access'
 import { visibleNavigation } from '@/app/navigation'
+import { PwaInstallControl } from '@/app/pwa/install-control'
+import { PwaUpdateControl } from '@/app/pwa/update-control'
 import eyeIcon from '@/assets/murrclan-eye.png'
 import { NotificationBell } from '@/features/notifications/notification-bell'
 import { useHeaderNotifications } from '@/features/notifications/use-header-notifications'
@@ -37,9 +39,11 @@ export function Header() {
         </Link>
         <DesktopNav categories={categories} counts={notifications.counts} />
         <div className="ml-auto flex flex-none items-center gap-2 lg:ml-0">
+          <PwaUpdateControl />
           {notifications.showBell && (
             <NotificationBell unreadCount={notifications.unreadCount} />
           )}
+          <PwaInstallControl />
           <AccountButton />
         </div>
       </div>

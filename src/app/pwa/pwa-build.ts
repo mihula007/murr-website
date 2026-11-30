@@ -89,7 +89,38 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('message', (event) => {
-  if (event.data === 'SKIP_WAITING') self.skipWaiting();
+  if (event.data !== 'CHECK_AND_SKIP_WAITING') return;
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then(async (clients) => {
+        const safeClients = await Promise.all(
+          clients.map(
+            (client) =>
+              new Promise((resolve) => {
+                const channel = new MessageChannel();
+                const timeout = setTimeout(() => {
+                  channel.port1.close();
+                  resolve(false);
+                }, 750);
+                channel.port1.onmessage = (reply) => {
+                  clearTimeout(timeout);
+                  channel.port1.close();
+                  resolve(reply.data?.safe === true);
+                };
+                client.postMessage({ type: 'PWA_CHECK_DIRTY' }, [channel.port2]);
+              }),
+          ),
+        );
+        if (safeClients.every(Boolean)) {
+          await self.skipWaiting();
+        } else {
+          clients.forEach((client) =>
+            client.postMessage({ type: 'PWA_UPDATE_BLOCKED' }),
+          );
+        }
+      }),
+  );
 });
 
 self.addEventListener('fetch', (event) => {
