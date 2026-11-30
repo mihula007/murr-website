@@ -41,10 +41,14 @@ import { groupRepository } from './repository.ts'
  * администратор. Каждая операция блокирует строку события `FOR UPDATE`:
  * изменения групп одного события идут по очереди (позиции не сталкиваются),
  * а закрытие, которое берёт ту же блокировку, видит окончательный состав.
- * Закрытое событие — `state_conflict` (GRP-16). В аудит не пишутся (Q-54).
+ * Закрытые события доступны для ограниченных исправлений EVT-10.
  */
 
 type EventRef = { id: string; title: string }
+
+function eventTarget(id: string) {
+  return { kind: 'event', id }
+}
 
 /**
  * Уведомления участнику о группе события (NTF-03): «добавлен в группу» и
@@ -85,20 +89,37 @@ export async function groupPoolPage(
   actor: Actor,
   body: unknown,
 ): Promise<GroupPoolPageResponse> {
-  await requireOfficerPermission(deps, actor, 'events.view_full_roster')
   const input = parseBody(groupPoolPageRequestSchema, body)
   const event = await eventRepository.find(deps.db, input.eventId)
   if (!event) {
     throw new ApiError('not_found')
   }
-  if (event.closed_at) {
-    throw new ApiError('state_conflict')
+  const snapshotOnly = event.closed_at !== null
+  if (snapshotOnly) {
+    await requireOfficerPermission(deps, actor, 'events.correct_closed_groups')
+    if (
+      deps.now().getTime() >=
+      new Date(event.closed_at!).getTime() + 86_400_000
+    ) {
+      throw new ApiError('state_conflict', {
+        reason: 'correction_window_expired',
+      })
+    }
+    if (!['visited', 'missed', 'unmarked'].includes(input.tab)) {
+      throw new ApiError('validation_failed', { tab: 'invalid' })
+    }
+  } else {
+    await requireOfficerPermission(deps, actor, 'events.view_full_roster')
+    if (!['yes', 'no', 'maybe', 'none'].includes(input.tab)) {
+      throw new ApiError('validation_failed', { tab: 'invalid' })
+    }
   }
   const after = input.cursor ? decodeCursor(poolCursor, input.cursor) : null
   const [rows, counts] = await Promise.all([
     groupRepository.poolPage(deps.db, {
       eventId: input.eventId,
       roles: INTERNAL_ROLES,
+      snapshotOnly,
       tab: input.tab,
       ...(input.classIds ? { classIds: input.classIds } : {}),
       sortBy: input.sortBy,
@@ -106,7 +127,9 @@ export async function groupPoolPage(
       after: after as [string | null, string, string] | null,
       limit: input.limit + 1,
     }),
-    groupRepository.poolCounts(deps.db, input.eventId, INTERNAL_ROLES),
+    snapshotOnly
+      ? groupRepository.closedPoolCounts(deps.db, input.eventId)
+      : groupRepository.poolCounts(deps.db, input.eventId, INTERNAL_ROLES),
   ])
   const page = splitPage(rows, input.limit, (row) =>
     input.sortBy
@@ -134,7 +157,9 @@ export async function groupPoolPage(
       hp: row.hp == null ? null : Number(row.hp),
       bd: row.bd == null ? null : Number(row.bd),
       answer: (row.answer as 'yes' | 'no' | 'maybe' | null) ?? null,
-      status: null,
+      status: snapshotOnly
+        ? (row.status as 'visited' | 'missed' | 'unmarked')
+        : null,
     })),
     nextCursor: page.nextCursor,
     counts,
@@ -149,18 +174,83 @@ async function groupsResponse(
 }
 
 /** Группа незакрытого события под блокировкой события. */
-async function lockGroup(tx: Executor, groupId: string) {
+async function lockGroup(
+  deps: AppDeps,
+  tx: Executor,
+  rights: GroupRights,
+  manager: Awaited<ReturnType<typeof requireOfficerPermission>>,
+  groupId: string,
+) {
   const initial = await groupRepository.findGroup(tx, groupId)
   if (!initial) {
     throw new ApiError('not_found')
   }
-  const event = await lockOpen(tx, initial.event_id, 'update')
+  const event = await eventRepository.lock(tx, initial.event_id, 'update')
+  if (!event) {
+    throw new ApiError('not_found')
+  }
+  requireGroupEditing(rights, event, deps.now())
   // Группу могли удалить или закрыть, пока ждали блокировку события.
   const group = await groupRepository.findGroup(tx, groupId)
   if (!group) {
     throw new ApiError('not_found')
   }
-  return { group, event }
+  return { group, event, manager }
+}
+
+type GroupRights = { canManage: boolean; canCorrectClosed: boolean }
+
+async function getGroupRights(
+  deps: AppDeps,
+  actor: Actor,
+): Promise<GroupRights> {
+  const canManage = await hasOfficerPermission(deps, actor, 'groups.manage')
+  const canCorrectClosed = await hasOfficerPermission(
+    deps,
+    actor,
+    'events.correct_closed_groups',
+  )
+  if (!canManage && !canCorrectClosed) {
+    throw new ApiError('forbidden')
+  }
+  return { canManage, canCorrectClosed }
+}
+
+function requireGroupEditing(
+  rights: GroupRights,
+  event: { closed_at: string | null },
+  now: Date,
+) {
+  if (!event.closed_at) {
+    if (!rights.canManage) {
+      throw new ApiError('forbidden')
+    }
+    return
+  }
+  if (!rights.canCorrectClosed) {
+    throw new ApiError('forbidden')
+  }
+  if (now.getTime() >= new Date(event.closed_at).getTime() + 86_400_000) {
+    throw new ApiError('state_conflict', {
+      reason: 'correction_window_expired',
+    })
+  }
+}
+
+async function auditClosedCorrection(
+  tx: Executor,
+  manager: Awaited<ReturnType<typeof requireOfficerPermission>>,
+  eventId: string,
+  changed: string[],
+) {
+  await writeAudit(tx, {
+    category: 'events',
+    action: 'closed_group_corrected',
+    summary: 'Исправление групп завершённого мероприятия',
+    actor: auditPerson(manager),
+    target: eventTarget(eventId),
+    details: { event_id: eventId, changed_fields: changed },
+  })
 }
 
 function requireUnlockedGroup(group: { is_locked: boolean }) {
@@ -175,10 +265,21 @@ export async function createGroup(
   actor: Actor,
   body: unknown,
 ): Promise<EventGroupsResponse> {
-  await requireOfficerPermission(deps, actor, 'groups.manage')
+  const rights = await getGroupRights(deps, actor)
+  const manager = rights.canManage
+    ? await requireOfficerPermission(deps, actor, 'groups.manage')
+    : await requireOfficerPermission(
+        deps,
+        actor,
+        'events.correct_closed_groups',
+      )
   const input = parseBody(createGroupSchema, body)
   return withTransaction(deps.db, async (tx) => {
-    await lockOpen(tx, input.eventId, 'update')
+    const event = await eventRepository.lock(tx, input.eventId, 'update')
+    if (!event) {
+      throw new ApiError('not_found')
+    }
+    requireGroupEditing(rights, event, deps.now())
     if (
       (await groupRepository.countGroups(tx, input.eventId)) >=
       GROUP_LIMITS.groups
@@ -189,6 +290,12 @@ export async function createGroup(
       eventId: input.eventId,
       name: input.name,
     })
+    if (event.closed_at) {
+      await groupRepository.syncClosedAttendance(tx, event.id)
+      await auditClosedCorrection(tx, manager, event.id, [
+        `group_created:${input.name}`,
+      ])
+    }
     return groupsResponse(tx, input.eventId)
   })
 }
@@ -199,12 +306,31 @@ export async function renameGroup(
   actor: Actor,
   body: unknown,
 ): Promise<EventGroupsResponse> {
-  await requireOfficerPermission(deps, actor, 'groups.manage')
+  const rights = await getGroupRights(deps, actor)
+  const manager = rights.canManage
+    ? await requireOfficerPermission(deps, actor, 'groups.manage')
+    : await requireOfficerPermission(
+        deps,
+        actor,
+        'events.correct_closed_groups',
+      )
   const input = parseBody(renameGroupSchema, body)
   return withTransaction(deps.db, async (tx) => {
-    const { group } = await lockGroup(tx, input.groupId)
+    const { group, event } = await lockGroup(
+      deps,
+      tx,
+      rights,
+      manager,
+      input.groupId,
+    )
     requireUnlockedGroup(group)
     await groupRepository.renameGroup(tx, group.id, input.name)
+    if (event.closed_at) {
+      await groupRepository.syncClosedAttendance(tx, event.id)
+      await auditClosedCorrection(tx, manager, event.id, [
+        `group_renamed:${group.name}:${input.name}`,
+      ])
+    }
     return groupsResponse(tx, group.event_id)
   })
 }
@@ -215,12 +341,25 @@ export async function deleteGroup(
   actor: Actor,
   body: unknown,
 ): Promise<EventGroupsResponse> {
-  await requireOfficerPermission(deps, actor, 'groups.manage')
+  const rights = await getGroupRights(deps, actor)
+  const manager = rights.canManage
+    ? await requireOfficerPermission(deps, actor, 'groups.manage')
+    : await requireOfficerPermission(
+        deps,
+        actor,
+        'events.correct_closed_groups',
+      )
   const { groupId } = parseBody(groupIdSchema, body)
   return withTransaction(deps.db, async (tx) => {
-    const { group } = await lockGroup(tx, groupId)
+    const { group, event } = await lockGroup(deps, tx, rights, manager, groupId)
     requireUnlockedGroup(group)
     await groupRepository.deleteGroup(tx, group.id)
+    if (event.closed_at) {
+      await groupRepository.syncClosedAttendance(tx, event.id)
+      await auditClosedCorrection(tx, manager, event.id, [
+        `group_deleted:${group.name}`,
+      ])
+    }
     return groupsResponse(tx, group.event_id)
   })
 }
@@ -236,10 +375,23 @@ export async function moveMember(
   actor: Actor,
   body: unknown,
 ): Promise<EventGroupsResponse> {
-  const manager = await requireOfficerPermission(deps, actor, 'groups.manage')
+  const rights = await getGroupRights(deps, actor)
+  const manager = rights.canManage
+    ? await requireOfficerPermission(deps, actor, 'groups.manage')
+    : await requireOfficerPermission(
+        deps,
+        actor,
+        'events.correct_closed_groups',
+      )
   const input = parseBody(moveMemberSchema, body)
+  let closedCorrection = false
   const result = await withTransaction(deps.db, async (tx) => {
-    const event = await lockOpen(tx, input.eventId, 'update')
+    const event = await eventRepository.lock(tx, input.eventId, 'update')
+    if (!event) {
+      throw new ApiError('not_found')
+    }
+    requireGroupEditing(rights, event, deps.now())
+    closedCorrection = event.closed_at !== null
     const group =
       input.groupId === null
         ? null
@@ -261,7 +413,19 @@ export async function moveMember(
         requireUnlockedGroup(source)
       }
     }
-    if (input.groupId !== null && !current) {
+    if (input.groupId !== null && !current && event.closed_at) {
+      if (
+        !(await groupRepository.isAttendanceSnapshotMember(
+          tx,
+          input.eventId,
+          input.userId,
+        ))
+      ) {
+        throw new ApiError('validation_failed', {
+          userId: 'not_attendee_at_close',
+        })
+      }
+    } else if (input.groupId !== null && !current) {
       const roles = await groupRepository.rolesOf(tx, [input.userId])
       if (!isInternal(roles.get(input.userId))) {
         throw new ApiError('validation_failed', { userId: 'not_member' })
@@ -287,7 +451,7 @@ export async function moveMember(
         position,
         isLeader: current?.group_id === input.groupId && current.is_leader,
       })
-      if (!current && group) {
+      if (!event.closed_at && !current && group) {
         await notifyGroup(
           tx,
           manager.userId,
@@ -298,9 +462,17 @@ export async function moveMember(
         )
       }
     }
+    if (event.closed_at) {
+      await groupRepository.syncClosedAttendance(tx, input.eventId)
+      await auditClosedCorrection(tx, manager, input.eventId, [
+        `member_moved:${input.userId}:${current?.group_id ?? 'pool'}:${input.groupId ?? 'pool'}`,
+      ])
+    }
     return groupsResponse(tx, input.eventId)
   })
-  await dispatchPushQueueAfterCommit(deps)
+  if (!closedCorrection) {
+    await dispatchPushQueueAfterCommit(deps)
+  }
   return result
 }
 
@@ -310,10 +482,25 @@ export async function setGroupLeader(
   actor: Actor,
   body: unknown,
 ): Promise<EventGroupsResponse> {
-  const manager = await requireOfficerPermission(deps, actor, 'groups.manage')
+  const rights = await getGroupRights(deps, actor)
+  const manager = rights.canManage
+    ? await requireOfficerPermission(deps, actor, 'groups.manage')
+    : await requireOfficerPermission(
+        deps,
+        actor,
+        'events.correct_closed_groups',
+      )
   const input = parseBody(setLeaderSchema, body)
+  let closedCorrection = false
   const result = await withTransaction(deps.db, async (tx) => {
-    const { group, event } = await lockGroup(tx, input.groupId)
+    const { group, event } = await lockGroup(
+      deps,
+      tx,
+      rights,
+      manager,
+      input.groupId,
+    )
+    closedCorrection = event.closed_at !== null
     requireUnlockedGroup(group)
     if (input.userId !== null) {
       const membership = await groupRepository.membership(
@@ -325,20 +512,33 @@ export async function setGroupLeader(
         throw new ApiError('validation_failed', { userId: 'not_in_group' })
       }
     }
+    const previousLeader = event.closed_at
+      ? await groupRepository.leader(tx, group.id)
+      : null
     await groupRepository.setLeader(tx, group.id, input.userId)
     if (input.userId !== null) {
-      await notifyGroup(
-        tx,
-        manager.userId,
-        event,
-        'group_leader',
-        input.userId,
-        group.name,
-      )
+      if (!event.closed_at) {
+        await notifyGroup(
+          tx,
+          manager.userId,
+          event,
+          'group_leader',
+          input.userId,
+          group.name,
+        )
+      }
+    }
+    if (event.closed_at) {
+      await groupRepository.syncClosedAttendance(tx, event.id)
+      await auditClosedCorrection(tx, manager, event.id, [
+        `leader_changed:${group.id}:${previousLeader ?? 'none'}:${input.userId ?? 'none'}`,
+      ])
     }
     return groupsResponse(tx, group.event_id)
   })
-  await dispatchPushQueueAfterCommit(deps)
+  if (!closedCorrection) {
+    await dispatchPushQueueAfterCommit(deps)
+  }
   return result
 }
 
@@ -351,7 +551,18 @@ export async function setGroupLocked(
   await requireOfficerPermission(deps, actor, 'groups.manage')
   const input = parseBody(setGroupLockSchema, body)
   return withTransaction(deps.db, async (tx) => {
-    const { group } = await lockGroup(tx, input.groupId)
+    const initial = await groupRepository.findGroup(tx, input.groupId)
+    if (!initial) {
+      throw new ApiError('not_found')
+    }
+    const event = await lockOpen(tx, initial.event_id, 'update')
+    const group = await groupRepository.findGroup(tx, input.groupId)
+    if (!group) {
+      throw new ApiError('not_found')
+    }
+    if (event.closed_at) {
+      throw new ApiError('state_conflict', { reason: 'group_lock_unchanged' })
+    }
     await groupRepository.setGroupLock(tx, group.id, input.isLocked)
     return groupsResponse(tx, group.event_id)
   })
@@ -602,9 +813,26 @@ export async function applyGroupTemplate(
   body: unknown,
 ): Promise<EventGroupsResponse> {
   const manager = await requireOfficerPermission(deps, actor, 'groups.manage')
+  const canCorrectClosed = await hasOfficerPermission(
+    deps,
+    actor,
+    'events.correct_closed_groups',
+  )
   const input = parseBody(applyGroupTemplateSchema, body)
+  let closedCorrection = false
   const result = await withTransaction(deps.db, async (tx) => {
-    const event = await lockOpen(tx, input.eventId, 'update')
+    const event = await eventRepository.lock(tx, input.eventId, 'update')
+    if (!event) {
+      throw new ApiError('not_found')
+    }
+    if (event.closed_at) {
+      requireGroupEditing(
+        { canManage: true, canCorrectClosed },
+        event,
+        deps.now(),
+      )
+    }
+    closedCorrection = event.closed_at !== null
     if ((await groupRepository.lockedGroups(tx, input.eventId)).length > 0) {
       throw new ApiError('group_locked')
     }
@@ -615,10 +843,17 @@ export async function applyGroupTemplate(
       throw new ApiError('not_found')
     }
     const coming = await groupRepository.yesAnswers(tx, input.eventId)
+    const snapshot = event.closed_at
+      ? await groupRepository.attendanceSnapshotUserIds(tx, input.eventId)
+      : null
     const groups = template.groups.map((group) => ({
       name: group.name,
       members: group.members
-        .filter((member) => coming.has(member.userId))
+        .filter(
+          (member) =>
+            coming.has(member.userId) &&
+            (!snapshot || snapshot.has(member.userId)),
+        )
         .map((member) => ({
           userId: member.userId,
           isLeader: member.isLeader,
@@ -626,30 +861,47 @@ export async function applyGroupTemplate(
     }))
     await groupRepository.deleteGroupsOf(tx, input.eventId)
     await groupRepository.insertGroups(tx, input.eventId, groups)
-    for (const group of groups) {
-      for (const member of group.members) {
-        await notifyGroup(
-          tx,
-          manager.userId,
-          event,
-          'group_added',
-          member.userId,
-          group.name,
-        )
-        if (member.isLeader) {
+    if (!event.closed_at) {
+      for (const group of groups) {
+        for (const member of group.members) {
           await notifyGroup(
             tx,
             manager.userId,
             event,
-            'group_leader',
+            'group_added',
             member.userId,
             group.name,
           )
+          if (member.isLeader) {
+            await notifyGroup(
+              tx,
+              manager.userId,
+              event,
+              'group_leader',
+              member.userId,
+              group.name,
+            )
+          }
         }
       }
     }
+    if (event.closed_at) {
+      await groupRepository.syncClosedAttendance(tx, event.id)
+      await auditClosedCorrection(tx, manager, event.id, [
+        `template_applied:${template.name}`,
+        ...groups.flatMap((group) => [
+          `group:${group.name}`,
+          ...group.members.map(
+            (member) =>
+              `assignment:${member.userId}:${member.isLeader ? 'leader' : 'member'}`,
+          ),
+        ]),
+      ])
+    }
     return groupsResponse(tx, input.eventId)
   })
-  await dispatchPushQueueAfterCommit(deps)
+  if (!closedCorrection) {
+    await dispatchPushQueueAfterCommit(deps)
+  }
   return result
 }

@@ -77,6 +77,7 @@ const PERMISSION_GROUPS: ReadonlyArray<{
       'events.delete_own',
       'groups.manage',
       'groups.templates',
+      'events.correct_closed_groups',
       'events.close',
     ],
   },

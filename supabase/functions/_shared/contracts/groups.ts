@@ -163,7 +163,15 @@ export type EventGroupMember = {
   profile?: EventGroupMemberProfile | null
 }
 
-export const GROUP_POOL_TABS = ['yes', 'no', 'maybe', 'none'] as const
+export const GROUP_POOL_TABS = [
+  'yes',
+  'no',
+  'maybe',
+  'none',
+  'visited',
+  'missed',
+  'unmarked',
+] as const
 export const GROUP_POOL_SORT_FIELDS = ['pa', 'pz', 'bu', 'hp', 'bd'] as const
 export const groupPoolPageRequestSchema = z.object({
   ...pageRequestShape,
@@ -189,7 +197,7 @@ export type GroupPoolMember = CharacterStatFields & {
   className: string
   avatarUrl: string | null
   answer: 'yes' | 'no' | 'maybe' | null
-  status: null
+  status: 'visited' | 'missed' | 'unmarked' | null
 }
 export type GroupPoolPageResponse = Page<GroupPoolMember> & {
   counts: Record<(typeof GROUP_POOL_TABS)[number], number>

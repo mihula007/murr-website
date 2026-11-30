@@ -289,16 +289,21 @@ async function loadEventDetails(
     throw new ApiError('not_found')
   }
   const closed = row.closed_at !== null
+  const inCorrectionWindow =
+    closed &&
+    deps.now().getTime() - new Date(row.closed_at!).getTime() <
+      24 * 60 * 60 * 1000
+  const canCorrectClosedGroups =
+    inCorrectionWindow &&
+    (await hasOfficerPermission(deps, viewer, 'events.correct_closed_groups'))
   const [[summary], people, groups] = await Promise.all([
     summarize(deps, deps.db, [row], viewer),
     loadPeople(deps, id, closed),
     eventGroups(deps.db, id, closed),
   ])
-  const canViewFullRoster = await hasOfficerPermission(
-    deps,
-    viewer,
-    'events.view_full_roster',
-  )
+  const canViewFullRoster =
+    (await hasOfficerPermission(deps, viewer, 'events.view_full_roster')) ||
+    canCorrectClosedGroups
   const ownGroup = canViewFullRoster
     ? null
     : (groups.find((group) =>
@@ -325,7 +330,7 @@ async function loadEventDetails(
       ? people.participantsTruncated
       : false,
     groups: visibleGroups,
-    canManageGroups: !closed && canManageGroups,
+    canManageGroups: (!closed && canManageGroups) || canCorrectClosedGroups,
     canClose: !closed && canClose && canManageEvent(viewer, row),
   }
 }

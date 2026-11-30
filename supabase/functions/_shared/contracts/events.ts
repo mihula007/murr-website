@@ -198,7 +198,7 @@ export type EventDetails = EventSummary & {
   participantsTruncated: boolean
   /** Группы по порядку создания, участники — по порядку в группе. */
   groups: EventGroup[]
-  /** Офицер или администратор может менять группы (актуальное событие). */
+  /** Может менять группы на открытом событии или в 24-часовое окно коррекции. */
   canManageGroups: boolean
   /** Текущий пользователь может закрыть событие (EVT-07, Q-47). */
   canClose: boolean

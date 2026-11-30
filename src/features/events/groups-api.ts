@@ -43,8 +43,20 @@ function useGroupsMutation<T extends object>(route: string) {
     mutationFn: ({ input }: { eventId: string; input: T }) =>
       callApi<EventGroupsResponse>(route, input),
     onSuccess: async (result, { eventId }) => {
+      const event = queryClient.getQueryData<EventDetails>(
+        eventKeys.detail(eventId),
+      )
       storeGroups(queryClient, eventId, result)
-      await queryClient.invalidateQueries({ queryKey: eventKeys.groupPoolAll })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: eventKeys.groupPoolAll }),
+        ...(event?.closedAt
+          ? [
+              queryClient.invalidateQueries({
+                queryKey: eventKeys.detail(eventId),
+              }),
+            ]
+          : []),
+      ])
     },
   })
 }

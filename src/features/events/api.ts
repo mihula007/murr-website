@@ -54,7 +54,7 @@ export function useEvent(id: string) {
 
 export function useGroupPoolPages(input: {
   eventId: string
-  tab: 'yes' | 'no' | 'maybe' | 'none'
+  tab: 'yes' | 'no' | 'maybe' | 'none' | 'visited' | 'missed' | 'unmarked'
   classIds: number[]
   sortBy: 'pa' | 'pz' | 'bu' | 'hp' | 'bd' | null
   direction: 'asc' | 'desc'

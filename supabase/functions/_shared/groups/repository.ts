@@ -53,6 +53,55 @@ export type GroupMemberRow = {
 }
 
 export const groupRepository = {
+  async isAttendanceSnapshotMember(
+    db: Executor,
+    eventId: string,
+    userId: string,
+  ) {
+    const row = await db
+      .selectFrom('app.event_activity_records')
+      .select('user_id')
+      .where('event_id', '=', eventId)
+      .where('user_id', '=', userId)
+      .executeTakeFirst()
+    return row !== undefined
+  },
+  async attendanceSnapshotUserIds(db: Executor, eventId: string) {
+    const rows = await db
+      .selectFrom('app.event_activity_records')
+      .select('user_id')
+      .where('event_id', '=', eventId)
+      .execute()
+    return new Set(rows.map((row) => row.user_id))
+  },
+  async syncClosedAttendance(tx: Executor, eventId: string) {
+    await sql`
+      update app.event_activity_records as r
+      set status = case
+        when exists (
+          select 1 from app.event_group_members m
+          where m.event_id = r.event_id and m.user_id = r.user_id
+        ) then 'visited'
+        when exists (
+          select 1 from app.event_attendance a
+          where a.event_id = r.event_id and a.user_id = r.user_id
+        ) then 'missed'
+        else 'unmarked'
+      end,
+      group_name = (
+        select g.name from app.event_group_members m
+        join app.event_groups g on g.id = m.group_id
+        where m.event_id = r.event_id and m.user_id = r.user_id
+        limit 1
+      ),
+      is_leader = coalesce((
+        select m.is_leader from app.event_group_members m
+        where m.event_id = r.event_id and m.user_id = r.user_id
+        limit 1
+      ), false)
+      where r.event_id = ${eventId}::uuid
+    `.execute(tx)
+  },
   /** Группы события по порядку создания. */
   groups(db: Executor, eventId: string) {
     return db
@@ -101,7 +150,8 @@ export const groupRepository = {
     input: {
       eventId: string
       roles: readonly string[]
-      tab: 'yes' | 'no' | 'maybe' | 'none'
+      tab: 'yes' | 'no' | 'maybe' | 'none' | 'visited' | 'missed' | 'unmarked'
+      snapshotOnly?: boolean
       classIds?: number[]
       sortBy?: 'pa' | 'pz' | 'bu' | 'hp' | 'bd' | null
       direction?: 'asc' | 'desc'
@@ -109,6 +159,63 @@ export const groupRepository = {
       limit: number
     },
   ) {
+    if (input.snapshotOnly) {
+      let closedQuery = db
+        .selectFrom('app.event_activity_records as r')
+        .innerJoin('app.profiles as p', 'p.id', 'r.user_id')
+        .innerJoin('app.character_classes as c', 'c.id', 'r.class_id')
+        .leftJoin('app.event_attendance as a', (join) =>
+          join
+            .onRef('a.user_id', '=', 'r.user_id')
+            .onRef('a.event_id', '=', 'r.event_id'),
+        )
+        .select([
+          'r.user_id as id',
+          'r.nickname as game_nickname',
+          'r.class_id',
+          'c.name as class_name',
+          'p.avatar_path',
+          'p.pa',
+          'p.pz',
+          'p.bu',
+          'p.hp',
+          'p.bd',
+          'a.answer',
+          'r.status',
+        ])
+        .where('r.event_id', '=', input.eventId)
+        .where('r.status', '=', input.tab as 'visited' | 'missed' | 'unmarked')
+        .where((eb) =>
+          eb.not(
+            eb.exists(
+              eb
+                .selectFrom('app.event_group_members as m')
+                .select('m.user_id')
+                .whereRef('m.user_id', '=', 'r.user_id')
+                .where('m.event_id', '=', input.eventId),
+            ),
+          ),
+        )
+      if (input.classIds?.length) {
+        closedQuery = closedQuery.where('r.class_id', 'in', input.classIds)
+      }
+      if (input.after) {
+        closedQuery = closedQuery.where((eb) =>
+          eb.or([
+            eb('r.nickname', '>', input.after![1]),
+            eb.and([
+              eb('r.nickname', '=', input.after![1]),
+              eb('r.user_id', '>', input.after![2]),
+            ]),
+          ]),
+        )
+      }
+      return closedQuery
+        .orderBy('r.nickname')
+        .orderBy('r.user_id')
+        .limit(input.limit)
+        .execute()
+    }
     let query = db
       .selectFrom('app.profiles as p')
       .leftJoin('app.event_attendance as a', (join) =>
@@ -129,6 +236,7 @@ export const groupRepository = {
         'p.hp',
         'p.bd',
         'a.answer',
+        sql<string>`'none'`.as('status'),
       ])
       .where((eb) =>
         eb.or([
@@ -235,7 +343,47 @@ export const groupRepository = {
       count('no'),
       count('maybe'),
       count(null),
-    ]).then(([yes, no, maybe, none]) => ({ yes, no, maybe, none }))
+    ]).then(([yes, no, maybe, none]) => ({
+      yes,
+      no,
+      maybe,
+      none,
+      visited: 0,
+      missed: 0,
+      unmarked: 0,
+    }))
+  },
+  async closedPoolCounts(db: Executor, eventId: string) {
+    const result = await db
+      .selectFrom('app.event_activity_records as r')
+      .select(['r.status', sql<string>`count(*)`.as('count')])
+      .where('r.event_id', '=', eventId)
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('app.event_group_members as m')
+              .select('m.user_id')
+              .whereRef('m.user_id', '=', 'r.user_id')
+              .where('m.event_id', '=', eventId),
+          ),
+        ),
+      )
+      .groupBy('r.status')
+      .execute()
+    return {
+      visited: Number(
+        result.find((row) => row.status === 'visited')?.count ?? 0,
+      ),
+      missed: Number(result.find((row) => row.status === 'missed')?.count ?? 0),
+      unmarked: Number(
+        result.find((row) => row.status === 'unmarked')?.count ?? 0,
+      ),
+      yes: 0,
+      no: 0,
+      maybe: 0,
+      none: 0,
+    }
   },
 
   async countGroups(db: Executor, eventId: string) {
@@ -396,6 +544,15 @@ export const groupRepository = {
       .where('group_id', '=', groupId)
       .where('user_id', '=', userId)
       .execute()
+  },
+  async leader(db: Executor, groupId: string) {
+    const row = await db
+      .selectFrom('app.event_group_members')
+      .select('user_id')
+      .where('group_id', '=', groupId)
+      .where('is_leader', '=', true)
+      .executeTakeFirst()
+    return row?.user_id ?? null
   },
 
   /** Роли пользователей: назначать можно только текущий состав (GRP-05). */

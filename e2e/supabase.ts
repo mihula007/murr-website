@@ -160,7 +160,11 @@ export async function createMember(
       values (${data.user.id}, 'Тест', ${nickname}, 1, ${role}, 'Москва')`,
   )
   if (role === 'officer') {
-    const permissions = options.officerPermissions ?? OFFICER_PERMISSION_CODES
+    const permissions =
+      options.officerPermissions ??
+      OFFICER_PERMISSION_CODES.filter(
+        (code) => code !== 'events.correct_closed_groups',
+      )
     if (permissions.length > 0) {
       await sql(
         (db) => db`insert into app.officer_permissions

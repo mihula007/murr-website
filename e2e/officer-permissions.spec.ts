@@ -30,7 +30,7 @@ test('OFP: администратор настраивает права офиц
   await page.getByRole('option', { name: officer.nickname }).click()
 
   const switches = page.getByRole('switch')
-  await expect(switches).toHaveCount(22)
+  await expect(switches).toHaveCount(23)
   for (const permission of await switches.all()) {
     await expect(permission).not.toBeChecked()
   }
@@ -44,6 +44,9 @@ test('OFP: администратор настраивает права офиц
     .click()
   await page
     .getByText('Просматривать, кто как проголосовал', { exact: true })
+    .click()
+  await page
+    .getByText('Корректировать завершённое мероприятие', { exact: true })
     .click()
   await page.getByRole('button', { name: 'Сохранить', exact: true }).click()
   await expect(page.getByText('Права сохранены')).toBeVisible()
@@ -60,6 +63,11 @@ test('OFP: администратор настраивает права офиц
   ).toBeChecked()
   await expect(
     page.getByRole('switch', { name: 'Просматривать, кто как проголосовал' }),
+  ).toBeChecked()
+  await expect(
+    page.getByRole('switch', {
+      name: 'Корректировать завершённое мероприятие',
+    }),
   ).toBeChecked()
 
   const officerPage = await browser.newPage()

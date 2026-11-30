@@ -81,6 +81,9 @@ export function GroupTemplatesDialog({
   const { hasOfficerPermission } = useAccess()
   const canManageTemplates = hasOfficerPermission('groups.templates')
   const canManageGroups = hasOfficerPermission('groups.manage')
+  const canCorrectClosedGroups = hasOfficerPermission(
+    'events.correct_closed_groups',
+  )
   const templates = useGroupTemplateCatalog(open)
   const apply = useApplyGroupTemplate()
   const remove = useDeleteGroupTemplate()
@@ -167,7 +170,9 @@ export function GroupTemplatesDialog({
               автор: {template.createdBy?.gameNickname ?? 'Пользователь удалён'}
             </p>
             <div className="grid grid-cols-2 gap-2 max-xs:grid-cols-1">
-              {event && canManageGroups ? (
+              {event &&
+              canManageGroups &&
+              (event.closedAt === null || canCorrectClosedGroups) ? (
                 <Button
                   type="button"
                   variant="secondary"

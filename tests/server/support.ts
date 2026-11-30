@@ -93,7 +93,11 @@ export async function createProfiledUser(
     })
     .execute()
   if (role === 'officer') {
-    const permissions = options.officerPermissions ?? OFFICER_PERMISSION_CODES
+    const permissions =
+      options.officerPermissions ??
+      OFFICER_PERMISSION_CODES.filter(
+        (code) => code !== 'events.correct_closed_groups',
+      )
     if (permissions.length > 0) {
       await db
         .insertInto('app.officer_permissions')

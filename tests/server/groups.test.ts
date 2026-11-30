@@ -30,6 +30,7 @@ import {
   setGroupLeader,
   groupPoolPage,
 } from '../../supabase/functions/_shared/groups/service.ts'
+import { saveOfficerPermissions } from '../../supabase/functions/_shared/officer-permissions/service.ts'
 import {
   actorOf,
   createAuthUser,
@@ -433,7 +434,15 @@ describe('group pool page', () => {
       limit: 50,
     })
     expect(page.items.map((person) => person.id)).toEqual([a.user.id])
-    expect(page.counts).toEqual({ yes: 1, no: 1, maybe: 1, none: 1 })
+    expect(page.counts).toEqual({
+      yes: 1,
+      no: 1,
+      maybe: 1,
+      none: 1,
+      visited: 0,
+      missed: 0,
+      unmarked: 0,
+    })
     expect(page.nextCursor).toBeNull()
   })
 
@@ -1093,7 +1102,7 @@ describe('events/close (EVT-08, ACT-01–03)', () => {
     // Закрытое событие не меняется (GRP-16, EVT-09).
     await rejects(
       createGroup(deps, officer.actor, { eventId: event.id, name: 'Новая' }),
-      'state_conflict',
+      'forbidden',
     )
     await rejects(
       moveMember(deps, officer.actor, {
@@ -1101,16 +1110,13 @@ describe('events/close (EVT-08, ACT-01–03)', () => {
         userId: a.user.id,
         groupId: null,
       }),
-      'state_conflict',
+      'forbidden',
     )
     await rejects(
       setGroupLeader(deps, officer.actor, { groupId, userId: null }),
-      'state_conflict',
+      'forbidden',
     )
-    await rejects(
-      deleteGroup(deps, officer.actor, { groupId }),
-      'state_conflict',
-    )
+    await rejects(deleteGroup(deps, officer.actor, { groupId }), 'forbidden')
     await rejects(
       updateEvent(deps, officer.actor, { ...fields, id: event.id }),
       'state_conflict',
@@ -1141,6 +1147,119 @@ describe('events/close (EVT-08, ACT-01–03)', () => {
     const late = await roleActor('member')
     const again = await getEvent(deps, officer.actor, { id: event.id })
     expect(again.participants.some((p) => p.id === late.user.id)).toBe(false)
+  })
+
+  it('allows only the new right to correct closed groups for 24 hours and refreshes attendance', async () => {
+    const { officer, event, a } = await setup()
+    const { groups } = await createGroup(deps, officer.actor, {
+      eventId: event.id,
+      name: 'Первая',
+    })
+    const firstGroupId = groups[0]!.id
+    const second = await createGroup(deps, officer.actor, {
+      eventId: event.id,
+      name: 'Вторая',
+    })
+    const secondGroup = second.groups.find((group) => group.name === 'Вторая')!
+    await respondToEvent(deps, a.actor, { eventId: event.id, answer: 'yes' })
+    await moveMember(deps, officer.actor, {
+      eventId: event.id,
+      userId: a.user.id,
+      groupId: firstGroupId,
+    })
+    const template = await saveGroupTemplate(deps, officer.actor, {
+      name: 'Снимок',
+      groups: [
+        {
+          name: 'Из шаблона',
+          members: [{ userId: a.user.id, isLeader: false }],
+        },
+      ],
+    })
+    await closeEvent(deps, officer.actor, { id: event.id })
+
+    await rejects(
+      moveMember(deps, officer.actor, {
+        eventId: event.id,
+        userId: a.user.id,
+        groupId: secondGroup.id,
+      }),
+      'forbidden',
+    )
+    const { actor: master } = await roleActor('master')
+    await saveOfficerPermissions(deps, master, {
+      officerId: officer.user.id,
+      permissions: ['events.correct_closed_groups'],
+    })
+    await moveMember(deps, officer.actor, {
+      eventId: event.id,
+      userId: a.user.id,
+      groupId: secondGroup.id,
+    })
+    await expect(
+      db
+        .selectFrom('app.event_group_members')
+        .select('group_id')
+        .where('event_id', '=', event.id)
+        .where('user_id', '=', a.user.id)
+        .executeTakeFirst(),
+    ).resolves.toMatchObject({ group_id: secondGroup.id })
+    await expect(
+      db
+        .selectFrom('app.event_activity_records')
+        .select(['status', 'group_name'])
+        .where('event_id', '=', event.id)
+        .where('user_id', '=', a.user.id)
+        .executeTakeFirst(),
+    ).resolves.toMatchObject({ status: 'visited', group_name: 'Вторая' })
+    await expect(auditActions()).resolves.toContain('closed_group_corrected')
+
+    await moveMember(deps, officer.actor, {
+      eventId: event.id,
+      userId: a.user.id,
+      groupId: null,
+    })
+    await expect(
+      groupPoolPage(deps, officer.actor, {
+        eventId: event.id,
+        tab: 'missed',
+      }),
+    ).resolves.toMatchObject({
+      items: [{ id: a.user.id, status: 'missed' }],
+    })
+    await rejects(
+      applyGroupTemplate(deps, officer.actor, {
+        eventId: event.id,
+        templateId: template.items[0]!.id,
+      }),
+      'forbidden',
+    )
+    await saveOfficerPermissions(deps, master, {
+      officerId: officer.user.id,
+      permissions: ['events.correct_closed_groups', 'groups.manage'],
+    })
+    await applyGroupTemplate(deps, officer.actor, {
+      eventId: event.id,
+      templateId: template.items[0]!.id,
+    })
+    await expect(
+      db
+        .selectFrom('app.event_activity_records')
+        .select(['status', 'group_name'])
+        .where('event_id', '=', event.id)
+        .where('user_id', '=', a.user.id)
+        .executeTakeFirst(),
+    ).resolves.toMatchObject({ status: 'visited', group_name: 'Из шаблона' })
+
+    now = new Date(now.getTime() + 24 * 60 * 60 * 1000)
+    await rejects(
+      moveMember(deps, officer.actor, {
+        eventId: event.id,
+        userId: a.user.id,
+        groupId: null,
+      }),
+      'state_conflict',
+    )
   })
 
   it('lets the author officer, any officer for recurring and admins close (EVT-07, Q-47)', async () => {

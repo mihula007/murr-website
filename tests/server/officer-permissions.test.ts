@@ -99,6 +99,22 @@ describe('officer-permissions/list and save', () => {
     })
   })
 
+  it('saves the closed event group correction right independently', async () => {
+    const { user: officer } = await profiled('officer')
+    const { actor: master } = await profiled('master')
+
+    await saveOfficerPermissions(deps, master, {
+      officerId: officer.id,
+      permissions: ['events.correct_closed_groups'],
+    })
+
+    await expect(listOfficerPermissions(deps, master)).resolves.toMatchObject({
+      officers: [
+        { id: officer.id, permissions: ['events.correct_closed_groups'] },
+      ],
+    })
+  })
+
   it('rejects application action permissions without queue access', async () => {
     const { user: officer } = await profiled('officer')
     const { actor } = await profiled('admin')

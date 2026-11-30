@@ -1,6 +1,6 @@
 begin;
 
-select plan(5);
+select plan(6);
 
 insert into auth.users (id, email, email_confirmed_at, aud, role)
 values
@@ -33,6 +33,12 @@ select lives_ok(
   $$insert into app.officer_permissions (officer_id, permission_code)
     values ('00000000-0000-0000-0000-000000000020', 'events.view_full_roster')$$,
   'разрешённый код права сохраняется'
+);
+
+select lives_ok(
+  $$insert into app.officer_permissions (officer_id, permission_code)
+    values ('00000000-0000-0000-0000-000000000020', 'events.correct_closed_groups')$$,
+  'право исправлять группы завершённого события сохраняется отдельно'
 );
 
 select throws_ok(

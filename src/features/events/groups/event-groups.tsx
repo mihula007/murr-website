@@ -450,23 +450,29 @@ function PoolPanel({
   })
   const poolQuery = useGroupPoolPages({
     eventId: board.event.id,
-    tab: tab as 'yes' | 'no' | 'maybe' | 'none',
+    tab: tab as
+      'yes' | 'no' | 'maybe' | 'none' | 'visited' | 'missed' | 'unmarked',
     classIds,
     sortBy: statSort?.field ?? null,
     direction: statSort?.direction ?? 'desc',
-    enabled: !closed && canViewAll,
+    enabled: closed ? board.editable : canViewAll,
   })
   const classes = useClasses()
   const fillAvailableHeight = useMediaQuery('(min-width: 64rem)')
   const assigned = new Set(
     board.event.groups.flatMap((group) => group.members.map((m) => m.userId)),
   )
-  const free = closed
-    ? board.event.participants
-    : board.event.participants.filter((person) => !assigned.has(person.id))
+  const free =
+    closed && !board.editable
+      ? board.event.participants
+      : closed
+        ? (poolQuery.data?.pages.flatMap((page) => page.items) ?? [])
+        : board.event.participants.filter((person) => !assigned.has(person.id))
   const current = tabs.find((item) => item.value === tab) ?? tabs[0]!
   const filtered = closed
-    ? free.filter(current.test)
+    ? board.editable
+      ? free
+      : free.filter(current.test)
     : (poolQuery.data?.pages.flatMap((page) => page.items) ?? [])
   const shown =
     closed && statSort
@@ -534,7 +540,11 @@ function PoolPanel({
               {item.label}
               <span className="text-xs text-muted-foreground tabular-nums">
                 {closed
-                  ? free.filter(item.test).length
+                  ? board.editable
+                    ? (poolQuery.data?.pages[0]?.counts[
+                        item.value as 'visited' | 'missed' | 'unmarked'
+                      ] ?? 0)
+                    : free.filter(item.test).length
                   : (poolQuery.data?.pages[0]?.counts[
                       item.value as 'yes' | 'no' | 'maybe' | 'none'
                     ] ?? 0)}
@@ -581,7 +591,8 @@ function PoolPanel({
         </ul>
       ) : null}
       <div className="min-h-0 lg:flex-1">
-        {!closed && poolQuery.isPending ? (
+        {(!closed && poolQuery.isPending) ||
+        (closed && board.editable && poolQuery.isPending) ? (
           <p className="m-0 text-muted-foreground">Загружаем участников…</p>
         ) : shown.length === 0 ? (
           <p className="m-0 text-muted-foreground">Никого нет.</p>
@@ -629,7 +640,7 @@ function PoolPanel({
                 ) : null}
               </div>
             )}
-            {closed ? (
+            {closed && !board.editable ? (
               <ul
                 aria-label={current.label}
                 className="m-0 grid list-none gap-1.5 p-0"
@@ -656,7 +667,7 @@ function PoolPanel({
             )}
           </>
         )}
-        {!closed && poolQuery.isError ? (
+        {poolQuery.isError ? (
           <p className="text-sm text-destructive">
             Не удалось загрузить список.
           </p>
@@ -831,7 +842,7 @@ function GroupCard({
                 <Trash2 size={12} aria-hidden="true" /> Удалить
               </Button>
             ) : null}
-            {board.editable ? (
+            {board.editable && board.event.closedAt === null ? (
               <Button
                 type="button"
                 variant={group.isLocked ? 'default' : 'secondary'}
@@ -976,6 +987,8 @@ function EventToolbar({
 /** Кнопки создания и шаблонов размещены в заголовке доски групп. */
 function GroupToolbar({ board }: { board: Board }) {
   const { event } = board
+  const { hasOfficerPermission } = useAccess()
+  const canUseTemplates = hasOfficerPermission('groups.manage')
   const create = useCreateGroup()
   const [creating, setCreating] = useState(false)
   const [templates, setTemplates] = useState(false)
@@ -985,14 +998,16 @@ function GroupToolbar({ board }: { board: Board }) {
       <Button size="sm" type="button" onClick={() => setCreating(true)}>
         <Plus size={14} aria-hidden="true" /> Создать группу
       </Button>
-      <Button
-        size="sm"
-        type="button"
-        variant="secondary"
-        onClick={() => setTemplates(true)}
-      >
-        Шаблоны групп
-      </Button>
+      {canUseTemplates ? (
+        <Button
+          size="sm"
+          type="button"
+          variant="secondary"
+          onClick={() => setTemplates(true)}
+        >
+          Шаблоны групп
+        </Button>
+      ) : null}
       <GroupNameDialog
         open={creating}
         onOpenChange={setCreating}
