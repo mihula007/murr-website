@@ -54,4 +54,18 @@ describe('manifest Murr', () => {
     expect(html).toContain('name="apple-mobile-web-app-capable" content="yes"')
     expect(html).toContain('viewport-fit=cover')
   })
+
+  it('шапка оставляет место для безопасной области телефона', () => {
+    const styles = readFileSync(
+      resolve(process.cwd(), 'src/styles.css'),
+      'utf8',
+    )
+    const header = readFileSync(
+      resolve(process.cwd(), 'src/app/shell/header.tsx'),
+      'utf8',
+    )
+
+    expect(styles).toContain('--safe-area-top: env(safe-area-inset-top, 0px)')
+    expect(header).toContain('pt-[var(--safe-area-top)]')
+  })
 })

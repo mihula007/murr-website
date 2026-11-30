@@ -31,6 +31,7 @@
   --input: #4b4030;
   --ring: #d9b66f;
   --radius: 0.625rem;
+  --safe-area-top: env(safe-area-inset-top, 0px);
   --border-strong: #665337;
   --border-accent: #8b7048;
   --surface-from: #1b1914;
