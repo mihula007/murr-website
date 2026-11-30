@@ -220,7 +220,9 @@ export function KhQueueBoard({
               checked={limitedQueueKeys.includes(queueKey)}
               aria-disabled={settingsUpdating}
               onClick={(event) => {
-                if (settingsUpdating) event.preventDefault()
+                if (settingsUpdating) {
+                  event.preventDefault()
+                }
               }}
               onChange={(event) =>
                 onLimitQueueChange(queueKey, event.currentTarget.checked)
@@ -293,7 +295,9 @@ export function KhQueueBoard({
                     checked={limitedQueueKeys.includes(queueKey)}
                     aria-disabled={settingsUpdating}
                     onClick={(event) => {
-                      if (settingsUpdating) event.preventDefault()
+                      if (settingsUpdating) {
+                        event.preventDefault()
+                      }
                     }}
                     onChange={(event) =>
                       onLimitQueueChange(queueKey, event.currentTarget.checked)
