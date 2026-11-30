@@ -21,6 +21,7 @@ function periodRecords(db: Executor, period: Period) {
     .selectFrom('app.event_activity_records as r')
     .innerJoin('app.events as e', 'e.id', 'r.event_id')
     .where('e.closed_at', 'is not', null)
+    .where('e.event_type', '=', 'pvp')
   if (period.from) {
     query = query.where('e.starts_at', '>=', period.from)
   }
@@ -34,6 +35,7 @@ function closedEvents(db: Executor, period: Period) {
   let query = db
     .selectFrom('app.events as e')
     .where('e.closed_at', 'is not', null)
+    .where('e.event_type', '=', 'pvp')
   if (period.from) {
     query = query.where('e.starts_at', '>=', period.from)
   }

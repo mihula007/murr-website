@@ -6,6 +6,7 @@ import {
   activityMember,
   activitySummary,
   attendanceRating,
+  correctActivitySummary,
   monthTop,
 } from '../../supabase/functions/_shared/activity/service.ts'
 import type { AppDeps } from '../../supabase/functions/_shared/app.ts'
@@ -72,10 +73,11 @@ async function closedEvent(
   date: string,
   { visit = [], answer = [] }: { visit?: Person[]; answer?: Person[] },
   title = 'Рейд',
+  type: 'pvp' | 'pve' | 'clan' = 'pvp',
 ) {
   const event = await createEvent(deps, officer.actor, {
     title,
-    type: 'pve',
+    type,
     date,
     time: '20:00',
     description: 'Описание',
@@ -419,7 +421,7 @@ describe('activity: summary and rating (ACT-04, ACT-05, ACT-14–16)', () => {
     // 23:30 МСК 31 октября = 20:30 UTC: событие относится к октябрю.
     const event = await createEvent(deps, officer.actor, {
       title: 'Поздний',
-      type: 'pve',
+      type: 'pvp',
       date: '2026-10-31',
       time: '23:30',
       description: 'Описание',
@@ -642,6 +644,98 @@ describe('activity/month-top (ACT-12, ACT-13)', () => {
     const member = await roleActor('member')
     const top = await monthTop(deps, member.actor)
     expect(top).toEqual({ month: '2026-11', eventCount: 0, items: [] })
+  })
+})
+
+describe('activity: PvP-only accounting (ACT-24)', () => {
+  it('uses only PvP records in every activity view and correction baseline', async () => {
+    const officer = await roleActor('officer', 'Офицер')
+    const member = await roleActor('member', 'Анна')
+    const pvp = await closedEvent(
+      officer,
+      '2026-11-01',
+      { visit: [member] },
+      'Рейд PvP',
+      'pvp',
+    )
+    const pve = await closedEvent(
+      officer,
+      '2026-11-02',
+      { visit: [member] },
+      'Подземелье PvE',
+      'pve',
+    )
+    await closedEvent(
+      officer,
+      '2026-11-03',
+      { visit: [member] },
+      'Клановый поход',
+      'clan',
+    )
+
+    const summary = await activitySummary(deps, officer.actor, {})
+    expect(summary.eventCount).toBe(1)
+    expect(
+      summary.items.find((row) => row.userId === member.user.id),
+    ).toMatchObject({
+      visited: 1,
+      missed: 0,
+      unmarked: 0,
+      percent: 100,
+    })
+
+    const history = await activityHistory(deps, officer.actor, {})
+    expect(new Set(history.items.map((row) => row.eventTitle))).toEqual(
+      new Set(['Рейд PvP']),
+    )
+    const events = await activityEvents(deps, officer.actor, {})
+    expect(events.items.map((row) => row.title)).toEqual(['Рейд PvP'])
+    const event = await activityEvent(deps, officer.actor, { eventId: pvp.id })
+    expect(event.counts).toEqual({
+      visited: 1,
+      missed: 0,
+      unmarked: 1,
+      total: 2,
+    })
+    await rejects(
+      activityEvent(deps, officer.actor, { eventId: pve.id }),
+      'not_found',
+    )
+
+    const memberActivity = await activityMember(deps, officer.actor, {
+      userId: member.user.id,
+    })
+    expect(memberActivity.stats).toEqual({
+      visited: 1,
+      missed: 0,
+      unmarked: 0,
+      total: 1,
+      percent: 100,
+    })
+    expect(memberActivity.items.map((row) => row.eventTitle)).toEqual([
+      'Рейд PvP',
+    ])
+    const rating = await attendanceRating(deps, officer.actor)
+    expect(
+      rating.items.find((row) => row.userId === member.user.id),
+    ).toMatchObject({
+      visited: 1,
+      leaderCount: 1,
+    })
+    const top = await monthTop(deps, officer.actor)
+    expect(top.eventCount).toBe(1)
+    expect(top.items.map((row) => row.gameNickname)).toEqual(['Анна'])
+
+    await correctActivitySummary(deps, officer.actor, {
+      userId: member.user.id,
+      visited: 2,
+      missed: 0,
+      unmarked: 0,
+    })
+    const corrected = await activitySummary(deps, officer.actor, {})
+    expect(
+      corrected.items.find((row) => row.userId === member.user.id)?.visited,
+    ).toBe(2)
   })
 })
 
