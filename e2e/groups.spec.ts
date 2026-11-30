@@ -197,6 +197,53 @@ test('E2E-03: группы, лидер, закрытие, учёт активн�
   await expect(rating.getByRole('row')).toHaveCount(0)
 })
 
+test('GRP-30: group locks persist and stop edits until reopened', async ({
+  page,
+}) => {
+  const officer = await createMember('officer')
+  const anna = await createMember('member')
+  const event = await eventWithAnswers(officer, [[anna, 'yes']])
+
+  await signInUi(page, officer.email)
+  await expectSignedIn(page)
+  await page.goto(`./#/events/${event.id}`)
+  await createGroup(page, 'Защищённая группа')
+  await moveToGroup(page, anna.nickname, 'Защищённая группа')
+
+  await page
+    .getByRole('button', { name: 'Закрыть группу «Защищённая группа»' })
+    .click()
+  await expect(
+    page.getByRole('button', { name: 'Открыть группу «Защищённая группа»' }),
+  ).toBeVisible()
+  await page.reload()
+  await expect(
+    page.getByRole('button', { name: 'Открыть группу «Защищённая группа»' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', {
+      name: 'Переименовать «Защищённая группа»',
+    }),
+  ).toHaveCount(0)
+  await expect(
+    page.getByRole('combobox', {
+      name: 'Лидер группы «Защищённая группа»',
+    }),
+  ).toHaveCount(0)
+
+  await page
+    .getByRole('button', { name: 'Открыть группу «Защищённая группа»' })
+    .click()
+  await expect(
+    page.getByRole('button', { name: 'Закрыть группу «Защищённая группа»' }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole('button', {
+      name: 'Переименовать «Защищённая группа»',
+    }),
+  ).toBeVisible()
+})
+
 test('перетаскивание участника в группу и обратно в список (GRP-04)', async ({
   page,
 }) => {

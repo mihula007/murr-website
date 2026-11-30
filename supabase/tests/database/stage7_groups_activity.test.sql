@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(19);
+select plan(20);
 
 select ok(
   (select bool_and(rowsecurity) from pg_tables
@@ -46,6 +46,12 @@ values
   ('00000000-0000-0000-0000-0000000000a1', '00000000-0000-0000-0000-0000000000f1', 'Пати 1'),
   ('00000000-0000-0000-0000-0000000000a2', '00000000-0000-0000-0000-0000000000f1', 'Пати 2'),
   ('00000000-0000-0000-0000-0000000000a3', '00000000-0000-0000-0000-0000000000f2', 'Пати 1');
+
+select is(
+  (select bool_and(not is_locked) from app.event_groups),
+  true,
+  'новые и существующие группы открыты по умолчанию (GRP-30)'
+);
 
 select throws_ok(
   $$insert into app.event_groups (event_id, name)

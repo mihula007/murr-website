@@ -93,6 +93,14 @@ describe('officer permissions', () => {
     await rejects(saveGroupTemplate(deps, officer, {}), 'forbidden')
     await rejects(deleteGroupTemplate(deps, officer, {}), 'forbidden')
     await rejects(applyGroupTemplate(deps, officer, {}), 'forbidden')
+    await rejects(
+      createRoutes(deps)['groups/set-locked']!({
+        actor: officer,
+        body: {},
+        headers: new Headers(),
+      }),
+      'forbidden',
+    )
     expect((await getEvent(deps, officer, { id: event.id })).id).toBe(event.id)
   })
 })
@@ -183,6 +191,160 @@ describe('groups: access (GRP, ACL)', () => {
     expect(asOther.canManageGroups).toBe(true)
     // Закрывает автор-офицер или администратор (EVT-07).
     expect(asOther.canClose).toBe(false)
+  })
+
+  it('returns existing and new groups unlocked by default', async () => {
+    const { officer, event } = await setup()
+    await createGroup(deps, officer.actor, {
+      eventId: event.id,
+      name: 'Пати',
+    })
+
+    const { groups } = await getEvent(deps, officer.actor, { id: event.id })
+
+    expect(groups[0]).toMatchObject({ name: 'Пати', isLocked: false })
+  })
+
+  it('lets a group manager save and reopen a group lock', async () => {
+    const { officer, event } = await setup()
+    const { groups } = await createGroup(deps, officer.actor, {
+      eventId: event.id,
+      name: 'Пати',
+    })
+    const route = createRoutes(deps)['groups/set-locked']
+    expect(route).toBeTypeOf('function')
+    const auditBefore = await auditActions()
+    const notificationsBefore = await db
+      .selectFrom('app.user_notifications')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .executeTakeFirstOrThrow()
+
+    const input = { actor: officer.actor, headers: new Headers() }
+    const locked = (await route!({
+      ...input,
+      body: { groupId: groups[0]!.id, isLocked: true },
+    })) as { groups: { isLocked: boolean }[] }
+    expect(locked.groups[0]!.isLocked).toBe(true)
+
+    const reopened = (await route!({
+      ...input,
+      body: { groupId: groups[0]!.id, isLocked: false },
+    })) as { groups: { isLocked: boolean }[] }
+    expect(reopened.groups[0]!.isLocked).toBe(false)
+    expect(await auditActions()).toEqual(auditBefore)
+    const notificationsAfter = await db
+      .selectFrom('app.user_notifications')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .executeTakeFirstOrThrow()
+    expect(notificationsAfter.count).toBe(notificationsBefore.count)
+
+    await closeEvent(deps, officer.actor, { id: event.id })
+    await rejects(
+      route!({
+        ...input,
+        body: { groupId: groups[0]!.id, isLocked: true },
+      }),
+      'state_conflict',
+    )
+  })
+
+  it('rejects every edit to a locked group and keeps its members', async () => {
+    const { officer, event, a, b } = await setup()
+    const { groups } = await createGroup(deps, officer.actor, {
+      eventId: event.id,
+      name: 'Защищённая',
+    })
+    const groupId = groups[0]!.id
+    const other = await createGroup(deps, officer.actor, {
+      eventId: event.id,
+      name: 'Открытая',
+    })
+    await moveMember(deps, officer.actor, {
+      eventId: event.id,
+      userId: a.user.id,
+      groupId,
+    })
+    await db
+      .updateTable('app.event_groups')
+      .set({ is_locked: true })
+      .where('id', '=', groupId)
+      .execute()
+
+    await rejects(
+      renameGroup(deps, officer.actor, { groupId, name: 'Переименована' }),
+      'group_locked',
+    )
+    await rejects(
+      setGroupLeader(deps, officer.actor, { groupId, userId: null }),
+      'group_locked',
+    )
+    await rejects(deleteGroup(deps, officer.actor, { groupId }), 'group_locked')
+    await rejects(
+      moveMember(deps, officer.actor, {
+        eventId: event.id,
+        userId: a.user.id,
+        groupId: null,
+      }),
+      'group_locked',
+    )
+    await rejects(
+      moveMember(deps, officer.actor, {
+        eventId: event.id,
+        userId: a.user.id,
+        groupId: other.groups[0]!.id,
+      }),
+      'group_locked',
+    )
+    await rejects(
+      moveMember(deps, officer.actor, {
+        eventId: event.id,
+        userId: b.user.id,
+        groupId,
+      }),
+      'group_locked',
+    )
+
+    const current = await getEvent(deps, officer.actor, { id: event.id })
+    expect(current.groups[0]).toMatchObject({
+      id: groupId,
+      name: 'Защищённая',
+      isLocked: true,
+      members: [{ userId: a.user.id }],
+    })
+  })
+
+  it('does not apply a template if it would replace a locked group', async () => {
+    const { officer, event, a } = await setup()
+    const { groups } = await createGroup(deps, officer.actor, {
+      eventId: event.id,
+      name: 'Защищённая',
+    })
+    await moveMember(deps, officer.actor, {
+      eventId: event.id,
+      userId: a.user.id,
+      groupId: groups[0]!.id,
+    })
+    const template = await saveGroupTemplate(deps, officer.actor, {
+      name: 'Другой состав',
+      groups: [{ name: 'Новая группа', members: [] }],
+    })
+    await db
+      .updateTable('app.event_groups')
+      .set({ is_locked: true })
+      .where('id', '=', groups[0]!.id)
+      .execute()
+
+    await rejects(
+      applyGroupTemplate(deps, officer.actor, {
+        eventId: event.id,
+        templateId: template.items[0]!.id,
+      }),
+      'group_locked',
+    )
+    const current = await getEvent(deps, officer.actor, { id: event.id })
+    expect(current.groups).toMatchObject([
+      { name: 'Защищённая', isLocked: true, members: [{ userId: a.user.id }] },
+    ])
   })
 
   it('rejects an empty group name (GRP-03)', async () => {

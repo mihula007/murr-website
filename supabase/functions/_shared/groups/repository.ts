@@ -57,7 +57,7 @@ export const groupRepository = {
   groups(db: Executor, eventId: string) {
     return db
       .selectFrom('app.event_groups')
-      .select(['id', 'name'])
+      .select(['id', 'name', 'is_locked'])
       .where('event_id', '=', eventId)
       .orderBy('created_at')
       .orderBy('id')
@@ -267,9 +267,28 @@ export const groupRepository = {
   findGroup(db: Executor, groupId: string) {
     return db
       .selectFrom('app.event_groups')
-      .select(['id', 'event_id', 'name'])
+      .select(['id', 'event_id', 'name', 'is_locked'])
       .where('id', '=', groupId)
       .executeTakeFirst()
+  },
+
+  async setGroupLock(tx: Executor, groupId: string, isLocked: boolean) {
+    await tx
+      .updateTable('app.event_groups')
+      .set({ is_locked: isLocked })
+      .where('id', '=', groupId)
+      .execute()
+  },
+
+  lockedGroups(db: Executor, eventId: string) {
+    return db
+      .selectFrom('app.event_groups')
+      .select(['id', 'name'])
+      .where('event_id', '=', eventId)
+      .where('is_locked', '=', true)
+      .orderBy('created_at')
+      .orderBy('id')
+      .execute()
   },
 
   async renameGroup(tx: Executor, groupId: string, name: string) {

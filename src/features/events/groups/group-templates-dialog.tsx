@@ -90,6 +90,7 @@ export function GroupTemplatesDialog({
   const [applying, setApplying] = useState<GroupTemplateCatalogItem | null>(
     null,
   )
+  const [unlockRequired, setUnlockRequired] = useState<string[] | null>(null)
   const [deleting, setDeleting] = useState<GroupTemplateCatalogItem | null>(
     null,
   )
@@ -100,15 +101,35 @@ export function GroupTemplatesDialog({
     if (!event) {
       return
     }
-    await apply.mutateAsync({
-      eventId: event.id,
-      input: { eventId: event.id, templateId: template.id },
-    })
+    try {
+      await apply.mutateAsync({
+        eventId: event.id,
+        input: { eventId: event.id, templateId: template.id },
+      })
+    } catch (error) {
+      if ((error as AppError).code === 'group_locked') {
+        setUnlockRequired(
+          event.groups
+            .filter((group) => group.isLocked)
+            .map((group) => group.name),
+        )
+        setApplying(null)
+        onOpenChange(false)
+        return
+      }
+      throw error
+    }
     toast(`Шаблон «${template.name}» применён: включены ответившие «Приду»`)
     onOpenChange(false)
   }
 
   function chooseApply(template: GroupTemplateCatalogItem) {
+    const lockedGroups = event?.groups.filter((group) => group.isLocked) ?? []
+    if (lockedGroups.length > 0) {
+      setUnlockRequired(lockedGroups.map((group) => group.name))
+      onOpenChange(false)
+      return
+    }
     if (event && event.groups.length > 0) {
       setApplying(template)
       return
@@ -299,6 +320,33 @@ export function GroupTemplatesDialog({
           }
         }}
       />
+      <Dialog
+        open={unlockRequired !== null}
+        onOpenChange={(next) => !next && setUnlockRequired(null)}
+      >
+        <DialogContent>
+          <DialogTitle>Сначала откройте закрытые группы</DialogTitle>
+          <DialogDescription>
+            Откройте эти группы кнопкой замка, затем снова выберите применение
+            шаблона:
+          </DialogDescription>
+          {unlockRequired && unlockRequired.length > 0 ? (
+            <ul className="m-0 list-disc space-y-1 pl-5">
+              {unlockRequired.map((name) => (
+                <li key={name}>{name}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="m-0 text-sm text-muted-foreground">
+              Состояние групп изменилось. Обновите страницу, откройте закрытые
+              группы и попробуйте снова.
+            </p>
+          )}
+          <Button type="button" onClick={() => setUnlockRequired(null)}>
+            Понятно
+          </Button>
+        </DialogContent>
+      </Dialog>
       <ConfirmActionDialog
         open={deleting !== null}
         onOpenChange={(next) => {

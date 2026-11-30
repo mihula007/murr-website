@@ -615,6 +615,7 @@ export type Database = {
           created_at: string
           event_id: string
           id: string
+          is_locked: boolean
           name: string
         }
         ComputedFields: never
@@ -622,12 +623,14 @@ export type Database = {
           created_at?: string
           event_id: string
           id?: string
+          is_locked?: boolean
           name: string
         }
         Update: {
           created_at?: string
           event_id?: string
           id?: string
+          is_locked?: boolean
           name?: string
         }
         Relationships: [

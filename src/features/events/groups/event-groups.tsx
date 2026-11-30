@@ -18,6 +18,8 @@ import {
   Copy,
   EllipsisVertical,
   GripVertical,
+  Lock,
+  LockOpen,
   Pencil,
   Plus,
   Trash2,
@@ -71,6 +73,7 @@ import {
   useMoveMember,
   useRenameGroup,
   useSetGroupLeader,
+  useSetGroupLocked,
 } from '../groups-api'
 import { useGroupPoolPages } from '../api'
 import { PrepareBroadcastLink } from '@/features/broadcast/prepare-broadcast-link'
@@ -154,15 +157,18 @@ function PersonRow({
     isDragging,
   } = useDraggable({
     id: `person:${person.id}`,
-    disabled: !board.editable,
+    disabled: !board.editable || Boolean(group?.isLocked),
   })
   const { setNodeRef: dropRef, isOver } = useDroppable({
     id: group ? `slot:${group.id}:${index}` : `pool-row:${person.id}`,
-    disabled: !board.editable || !group,
+    disabled: !board.editable || !group || group.isLocked,
   })
-  const others = board.editable
-    ? board.event.groups.filter((item) => item.id !== group?.id)
-    : []
+  const others =
+    board.editable && !group?.isLocked
+      ? board.event.groups.filter(
+          (item) => item.id !== group?.id && !item.isLocked,
+        )
+      : []
   const size = group?.members.length ?? 0
   const Row = virtual ? 'div' : 'li'
 
@@ -196,7 +202,7 @@ function PersonRow({
         isOver && 'border-primary',
       )}
     >
-      {board.editable ? (
+      {board.editable && !group?.isLocked ? (
         <button
           ref={dragRef}
           type="button"
@@ -276,7 +282,9 @@ function PersonRow({
                 Характеристики
               </DropdownMenuItem>
             ) : null}
-            {group && board.editable ? <DropdownMenuSeparator /> : null}
+            {group && board.editable && !group.isLocked ? (
+              <DropdownMenuSeparator />
+            ) : null}
             {others.length > 0 ? (
               <DropdownMenuLabel>В группу</DropdownMenuLabel>
             ) : null}
@@ -291,9 +299,16 @@ function PersonRow({
               </DropdownMenuItem>
             ))}
             {others.length === 0 && !group ? (
-              <DropdownMenuLabel>Сначала создайте группу</DropdownMenuLabel>
+              <DropdownMenuLabel>
+                {board.event.groups.length === 0
+                  ? 'Сначала создайте группу'
+                  : 'Откройте группу, чтобы добавить участника'}
+              </DropdownMenuLabel>
             ) : null}
-            {group && index !== undefined && board.editable ? (
+            {group &&
+            index !== undefined &&
+            board.editable &&
+            !group.isLocked ? (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -667,11 +682,12 @@ function GroupCard({
   const eventId = board.event.id
   const { setNodeRef: dropRef, isOver } = useDroppable({
     id: `group:${group.id}`,
-    disabled: !board.editable,
+    disabled: !board.editable || group.isLocked,
   })
   const rename = useRenameGroup()
   const remove = useDeleteGroup()
   const setLeader = useSetGroupLeader()
+  const setLocked = useSetGroupLocked()
   const [renaming, setRenaming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const members = group.members.flatMap((member) => {
@@ -684,6 +700,15 @@ function GroupCard({
       groupClassIds.includes(member.person.classId),
   )
   const leader = group.members.find((member) => member.isLeader)
+
+  function toggleLock() {
+    void setLocked
+      .mutateAsync({
+        eventId,
+        input: { groupId: group.id, isLocked: !group.isLocked },
+      })
+      .catch(reportError)
+  }
 
   async function copyNicks() {
     if (members.length === 0) {
@@ -703,7 +728,11 @@ function GroupCard({
   return (
     <Card
       ref={dropRef}
-      className={cn('grid content-start gap-2 p-2', isOver && 'border-primary')}
+      className={cn(
+        'grid content-start gap-2 p-2',
+        group.isLocked && 'border-highlight/70',
+        isOver && 'border-primary',
+      )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
         <h3 className="m-0 min-w-0 flex-1 font-sans text-sm font-bold break-words">
@@ -713,6 +742,38 @@ function GroupCard({
           </span>
         </h3>
         {board.editable ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-7"
+            aria-label={`${group.isLocked ? 'Открыть' : 'Закрыть'} группу «${group.name}»`}
+            title={`${group.isLocked ? 'Открыть' : 'Закрыть'} группу`}
+            disabled={setLocked.isPending}
+            onClick={toggleLock}
+          >
+            {group.isLocked ? (
+              <Lock size={14} aria-hidden="true" />
+            ) : (
+              <LockOpen size={14} aria-hidden="true" />
+            )}
+          </Button>
+        ) : (
+          <span
+            title={group.isLocked ? 'Группа закрыта замком' : 'Группа открыта'}
+            className="grid size-7 place-items-center text-muted-foreground"
+          >
+            {group.isLocked ? (
+              <Lock size={14} aria-hidden="true" />
+            ) : (
+              <LockOpen size={14} aria-hidden="true" />
+            )}
+            <span className="sr-only">
+              {group.isLocked ? 'Группа закрыта' : 'Группа открыта'}
+            </span>
+          </span>
+        )}
+        {board.editable && !group.isLocked ? (
           <Button
             type="button"
             variant="ghost"
@@ -728,7 +789,7 @@ function GroupCard({
       {board.editable ||
       (board.canCopyGroupNames && group.members.length > 0) ? (
         <div className="grid gap-1.5">
-          {board.editable ? (
+          {board.editable && !group.isLocked ? (
             <Select
               aria-label={`Лидер группы «${group.name}»`}
               className="h-7 min-h-7 rounded-md px-2 py-1 text-xs [&_svg]:size-3"
@@ -771,7 +832,7 @@ function GroupCard({
                 className="h-6 flex-none gap-0.5 whitespace-nowrap rounded-md px-1 py-1 text-[9px] leading-none"
               />
             ) : null}
-            {board.editable ? (
+            {board.editable && !group.isLocked ? (
               <Button
                 type="button"
                 variant="secondary"
@@ -788,7 +849,9 @@ function GroupCard({
       {members.length === 0 ? (
         <p className="m-0 rounded-md border border-dashed border-border p-2 text-center text-xs text-muted-foreground">
           {board.editable
-            ? 'Перетащите участников сюда или выберите группу в меню «⋮».'
+            ? group.isLocked
+              ? 'Группа закрыта замком. Откройте её, чтобы редактировать.'
+              : 'Перетащите участников сюда или выберите группу в меню «⋮».'
             : 'В группе никого нет.'}
         </p>
       ) : visibleMembers.length === 0 ? (

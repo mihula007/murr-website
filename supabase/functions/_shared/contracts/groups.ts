@@ -49,6 +49,12 @@ export type RenameGroupRequest = z.input<typeof renameGroupSchema>
 export const groupIdSchema = z.object({ groupId: z.guid('not_found') })
 export type GroupIdRequest = z.input<typeof groupIdSchema>
 
+export const setGroupLockSchema = z.object({
+  groupId: z.guid('not_found'),
+  isLocked: z.boolean(),
+})
+export type SetGroupLockRequest = z.input<typeof setGroupLockSchema>
+
 /**
  * Перенос участника (GRP-04–07): в группу на позицию (нет — в конец),
  * между группами, внутри группы или в пул (`groupId: null`).
@@ -192,6 +198,7 @@ export type GroupPoolPageResponse = Page<GroupPoolMember> & {
 export type EventGroup = {
   id: string
   name: string
+  isLocked: boolean
   members: EventGroupMember[]
 }
 

@@ -133,10 +133,15 @@ function details(extra: Partial<EventDetails> = {}): EventDetails {
   }
 }
 
-const group = (members: EventGroup['members'] = []): EventGroup => ({
+const group = (
+  members: EventGroup['members'] = [],
+  extra: Partial<EventGroup> = {},
+): EventGroup => ({
   id: GROUP_ID,
   name: 'Пати 1',
+  isLocked: false,
   members,
+  ...extra,
 })
 
 function respond(routes: Record<string, (body: unknown) => unknown>) {
@@ -656,6 +661,70 @@ describe('event groups: management (GRP-03–10)', () => {
     ).toHaveTextContent('Анна')
   })
 
+  it('shows a locked group as read-only and lets a manager reopen it', async () => {
+    const protectedGroup = group([{ userId: ANNA, isLeader: false }], {
+      isLocked: true,
+    })
+    respond({
+      'events/get': () => manager({ groups: [protectedGroup] }),
+      'groups/set-locked': () => ({
+        groups: [group(protectedGroup.members, { isLocked: false })],
+      }),
+    })
+    await renderApp({ role: 'officer', path: `/events/${EVENT_ID}` })
+
+    expect(
+      await screen.findByRole('button', { name: 'Открыть группу «Пати 1»' }),
+    ).toBeEnabled()
+    expect(
+      screen.queryByRole('button', { name: 'Переименовать «Пати 1»' }),
+    ).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Перетащить Анна' })).toBeNull()
+    expect(
+      screen.queryByRole('combobox', { name: 'Лидер группы «Пати 1»' }),
+    ).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Удалить' })).toBeNull()
+    expect(
+      screen.getByRole('button', { name: /Скопировать ники/ }),
+    ).toBeEnabled()
+
+    const lockedMemberActions = await screen.findByRole('button', {
+      name: 'Действия: Анна',
+    })
+    fireEvent.keyDown(lockedMemberActions, { key: 'Enter' })
+    expect(screen.queryByRole('menuitem', { name: 'Пати 1' })).toBeNull()
+    fireEvent.keyDown(lockedMemberActions, { key: 'Escape' })
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Открыть группу «Пати 1»' }),
+    )
+    await waitFor(() =>
+      expect(callApi).toHaveBeenCalledWith('groups/set-locked', {
+        groupId: GROUP_ID,
+        isLocked: false,
+      }),
+    )
+  })
+
+  it('shows the lock to a group member without exposing its controls', async () => {
+    sessionUserId.current = ANNA
+    respond({
+      'events/get': () =>
+        details({
+          participants: [person(ANNA, 'Анна')],
+          groups: [
+            group([{ userId: ANNA, isLeader: false }], { isLocked: true }),
+          ],
+        }),
+    })
+    await renderApp({ role: 'member', path: `/events/${EVENT_ID}` })
+
+    expect(await screen.findByText('Группа закрыта')).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'Открыть группу «Пати 1»' }),
+    ).toBeNull()
+  })
+
   it('does not copy nicknames of an empty group (GRP-10)', async () => {
     respond({ 'events/get': () => manager({ groups: [group()] }) })
     await renderApp({ role: 'officer', path: `/events/${EVENT_ID}` })
@@ -752,6 +821,41 @@ describe('group templates (GRP-12, GRP-15)', () => {
       expect(callApi).toHaveBeenCalledWith('group-templates/apply', {
         eventId: EVENT_ID,
         templateId: templates.items[0]!.id,
+      }),
+    )
+  })
+
+  it('asks to open locked groups before applying a template', async () => {
+    respond({
+      'events/get': () => manager({ groups: [group([], { isLocked: true })] }),
+      'group-templates/catalog': () => templates,
+      'groups/set-locked': () => ({ groups: [group()] }),
+    })
+    await renderApp({ role: 'officer', path: `/events/${EVENT_ID}` })
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Шаблоны групп' }),
+    )
+    const library = within(await screen.findByRole('dialog'))
+    fireEvent.click(await library.findByRole('button', { name: 'Применить' }))
+
+    const prompt = within(
+      await screen.findByRole('dialog', {
+        name: 'Сначала откройте закрытые группы',
+      }),
+    )
+    expect(prompt.getByText('Пати 1')).toBeVisible()
+    expect(callApi).not.toHaveBeenCalledWith(
+      'group-templates/apply',
+      expect.anything(),
+    )
+    fireEvent.click(prompt.getByRole('button', { name: 'Понятно' }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Открыть группу «Пати 1»' }),
+    )
+    await waitFor(() =>
+      expect(callApi).toHaveBeenCalledWith('groups/set-locked', {
+        groupId: GROUP_ID,
+        isLocked: false,
       }),
     )
   })

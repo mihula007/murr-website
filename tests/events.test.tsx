@@ -377,6 +377,7 @@ describe('event page (EVT-06)', () => {
             {
               id: 'g1',
               name: 'Пати Альфа',
+              isLocked: false,
               members: [
                 { userId: 'p1', isLeader: false },
                 { userId: 'p2', isLeader: false },
@@ -432,6 +433,7 @@ describe('event page (EVT-06)', () => {
             {
               id: 'g1',
               name: 'Пати Альфа',
+              isLocked: false,
               members: [
                 { userId: 'p1', isLeader: false },
                 { userId: 'p2', isLeader: false },

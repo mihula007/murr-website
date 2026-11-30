@@ -16,6 +16,7 @@ import {
   renameGroupSchema,
   saveGroupTemplateSchema,
   setLeaderSchema,
+  setGroupLockSchema,
   groupPoolPageRequestSchema,
   groupPoolCursorSchema,
   type GroupPoolPageResponse,
@@ -148,16 +149,23 @@ async function groupsResponse(
 
 /** Группа незакрытого события под блокировкой события. */
 async function lockGroup(tx: Executor, groupId: string) {
+  const initial = await groupRepository.findGroup(tx, groupId)
+  if (!initial) {
+    throw new ApiError('not_found')
+  }
+  const event = await lockOpen(tx, initial.event_id, 'update')
+  // Группу могли удалить или закрыть, пока ждали блокировку события.
   const group = await groupRepository.findGroup(tx, groupId)
   if (!group) {
     throw new ApiError('not_found')
   }
-  const event = await lockOpen(tx, group.event_id, 'update')
-  // Группу могли удалить, пока ждали блокировку события.
-  if (!(await groupRepository.findGroup(tx, groupId))) {
-    throw new ApiError('not_found')
-  }
   return { group, event }
+}
+
+function requireUnlockedGroup(group: { is_locked: boolean }) {
+  if (group.is_locked) {
+    throw new ApiError('group_locked')
+  }
 }
 
 /** Новая группа в конце списка (GRP-03). */
@@ -194,6 +202,7 @@ export async function renameGroup(
   const input = parseBody(renameGroupSchema, body)
   return withTransaction(deps.db, async (tx) => {
     const { group } = await lockGroup(tx, input.groupId)
+    requireUnlockedGroup(group)
     await groupRepository.renameGroup(tx, group.id, input.name)
     return groupsResponse(tx, group.event_id)
   })
@@ -209,6 +218,7 @@ export async function deleteGroup(
   const { groupId } = parseBody(groupIdSchema, body)
   return withTransaction(deps.db, async (tx) => {
     const { group } = await lockGroup(tx, groupId)
+    requireUnlockedGroup(group)
     await groupRepository.deleteGroup(tx, group.id)
     return groupsResponse(tx, group.event_id)
   })
@@ -237,12 +247,19 @@ export async function moveMember(
       if (!group || group.event_id !== input.eventId) {
         throw new ApiError('not_found')
       }
+      requireUnlockedGroup(group)
     }
     const current = await groupRepository.membership(
       tx,
       input.eventId,
       input.userId,
     )
+    if (current) {
+      const source = await groupRepository.findGroup(tx, current.group_id)
+      if (source) {
+        requireUnlockedGroup(source)
+      }
+    }
     if (input.groupId !== null && !current) {
       const roles = await groupRepository.rolesOf(tx, [input.userId])
       if (!isInternal(roles.get(input.userId))) {
@@ -294,6 +311,7 @@ export async function setGroupLeader(
   const input = parseBody(setLeaderSchema, body)
   return withTransaction(deps.db, async (tx) => {
     const { group, event } = await lockGroup(tx, input.groupId)
+    requireUnlockedGroup(group)
     if (input.userId !== null) {
       const membership = await groupRepository.membership(
         tx,
@@ -315,6 +333,21 @@ export async function setGroupLeader(
         group.name,
       )
     }
+    return groupsResponse(tx, group.event_id)
+  })
+}
+
+/** Переключение общего замка группы (GRP-30), без аудита и уведомлений. */
+export async function setGroupLocked(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+): Promise<EventGroupsResponse> {
+  await requireOfficerPermission(deps, actor, 'groups.manage')
+  const input = parseBody(setGroupLockSchema, body)
+  return withTransaction(deps.db, async (tx) => {
+    const { group } = await lockGroup(tx, input.groupId)
+    await groupRepository.setGroupLock(tx, group.id, input.isLocked)
     return groupsResponse(tx, group.event_id)
   })
 }
@@ -567,6 +600,9 @@ export async function applyGroupTemplate(
   const input = parseBody(applyGroupTemplateSchema, body)
   return withTransaction(deps.db, async (tx) => {
     const event = await lockOpen(tx, input.eventId, 'update')
+    if ((await groupRepository.lockedGroups(tx, input.eventId)).length > 0) {
+      throw new ApiError('group_locked')
+    }
     const template = (await loadTemplates(tx)).find(
       (item) => item.id === input.templateId,
     )

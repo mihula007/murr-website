@@ -59,6 +59,8 @@ export const useMoveMember = () =>
   useGroupsMutation<MoveMemberRequest>('groups/move')
 export const useSetGroupLeader = () =>
   useGroupsMutation<SetLeaderRequest>('groups/set-leader')
+export const useSetGroupLocked = () =>
+  useGroupsMutation<{ groupId: string; isLocked: boolean }>('groups/set-locked')
 export const useApplyGroupTemplate = () =>
   useGroupsMutation<ApplyGroupTemplateRequest>('group-templates/apply')
 

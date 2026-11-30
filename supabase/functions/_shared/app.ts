@@ -98,6 +98,7 @@ import {
   renameGroup,
   saveGroupTemplate,
   setGroupLeader,
+  setGroupLocked,
 } from './groups/service.ts'
 import { createApiHandler, type Route } from './http/handler.ts'
 import {
@@ -330,6 +331,7 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
     'groups/move': ({ actor, body }) => moveMember(deps, actor, body),
     'groups/pool-page': ({ actor, body }) => groupPoolPage(deps, actor, body),
     'groups/set-leader': ({ actor, body }) => setGroupLeader(deps, actor, body),
+    'groups/set-locked': ({ actor, body }) => setGroupLocked(deps, actor, body),
     'group-templates/list': ({ actor }) => listGroupTemplates(deps, actor),
     'group-templates/catalog': ({ actor }) =>
       listGroupTemplateCatalog(deps, actor),

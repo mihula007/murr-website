@@ -198,6 +198,7 @@ export async function eventGroups(
   return groups.map((group) => ({
     id: group.id,
     name: group.name,
+    isLocked: group.is_locked,
     members: members
       .filter((member) => member.group_id === group.id)
       .map((member) => ({
