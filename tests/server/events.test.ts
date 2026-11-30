@@ -593,9 +593,15 @@ describe('recurring events (EVT-14, Q-42, Q-47)', () => {
     expect(again.existing).toHaveLength(4)
     expect(await eventCount()).toBe(4)
     const list = await listEvents(deps, actor, { tab: 'active' })
+    expect(list.items).toHaveLength(4)
+    expect(list.items.map((item) => item.type)).toEqual([
+      'pvp',
+      'pvp',
+      'pvp',
+      'pvp',
+    ])
     expect(list.items[0]).toMatchObject({
       title: 'МТВ',
-      type: 'clan',
       recurring: true,
       createdBy: null,
     })

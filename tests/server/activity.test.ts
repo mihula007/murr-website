@@ -20,6 +20,7 @@ import { moscowToUtc } from '../../supabase/functions/_shared/contracts/moscow-t
 import {
   closeEvent,
   createEvent,
+  ensureWeeklyEvents,
   respondToEvent,
 } from '../../supabase/functions/_shared/events/service.ts'
 import {
@@ -736,6 +737,40 @@ describe('activity: PvP-only accounting (ACT-24)', () => {
     expect(
       corrected.items.find((row) => row.userId === member.user.id)?.visited,
     ).toBe(2)
+  })
+
+  it('counts completed recurring PvP events in activity', async () => {
+    const officer = await roleActor('officer')
+    const member = await roleActor('member', 'Анна')
+    now = moscowToUtc('2026-11-16', '00:00')
+    const recurring = await ensureWeeklyEvents(
+      { ...deps, cronSecret: 'test-cron-secret' },
+      GUEST,
+      'test-cron-secret',
+    )
+    const eventId = recurring.created.find(
+      (item) => item.preset === 'tv_sun_20',
+    )!.eventId
+    const { groups } = await createGroup(deps, officer.actor, {
+      eventId,
+      name: 'Пати',
+    })
+    await moveMember(deps, officer.actor, {
+      eventId,
+      userId: member.user.id,
+      groupId: groups[0]!.id,
+    })
+    now = moscowToUtc('2026-11-22', '21:00')
+    await closeEvent(deps, officer.actor, { id: eventId })
+
+    const summary = await activitySummary(deps, officer.actor, {})
+    expect(summary.eventCount).toBe(1)
+    expect(
+      summary.items.find((row) => row.userId === member.user.id),
+    ).toMatchObject({ visited: 1, missed: 0, unmarked: 0 })
+    expect((await activityEvents(deps, officer.actor, {})).items).toMatchObject(
+      [{ id: eventId, title: 'ТВ' }],
+    )
   })
 })
 

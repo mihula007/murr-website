@@ -616,7 +616,7 @@ export async function ensureWeeklyEvents(
       const eventId = await eventRepository.createRecurring(tx, {
         preset,
         title: spec.title,
-        eventType: 'clan',
+        eventType: 'pvp',
         description: recurringDescription(spec.title),
         startsAt: startsAt.toISOString(),
       })
