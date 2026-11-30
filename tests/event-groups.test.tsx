@@ -679,13 +679,15 @@ describe('event groups: management (GRP-03–10)', () => {
       }),
     ).toBeEnabled()
     expect(
-      screen.queryByRole('button', { name: 'Переименовать «Пати 1»' }),
-    ).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Перетащить Анна' })).toBeNull()
+      screen.getByRole('button', { name: 'Переименовать «Пати 1»' }),
+    ).toBeDisabled()
     expect(
-      screen.queryByRole('combobox', { name: 'Лидер группы «Пати 1»' }),
-    ).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Удалить' })).toBeNull()
+      screen.getByRole('button', { name: 'Перетащить Анна' }),
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('combobox', { name: 'Лидер группы «Пати 1»' }),
+    ).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Удалить' })).toBeDisabled()
     expect(
       screen.getByRole('button', { name: /Скопировать ники/ }),
     ).toBeEnabled()

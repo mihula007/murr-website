@@ -163,12 +163,9 @@ function PersonRow({
     id: group ? `slot:${group.id}:${index}` : `pool-row:${person.id}`,
     disabled: !board.editable || !group || group.isLocked,
   })
-  const others =
-    board.editable && !group?.isLocked
-      ? board.event.groups.filter(
-          (item) => item.id !== group?.id && !item.isLocked,
-        )
-      : []
+  const others = board.editable
+    ? board.event.groups.filter((item) => item.id !== group?.id)
+    : []
   const size = group?.members.length ?? 0
   const Row = virtual ? 'div' : 'li'
 
@@ -202,15 +199,16 @@ function PersonRow({
         isOver && 'border-primary',
       )}
     >
-      {board.editable && !group?.isLocked ? (
+      {board.editable ? (
         <button
           ref={dragRef}
           type="button"
           className={cn(
-            'grid flex-none cursor-grab touch-none place-items-center rounded-md border-0 bg-transparent text-muted-foreground hover:text-primary',
+            'grid flex-none cursor-grab touch-none place-items-center rounded-md border-0 bg-transparent text-muted-foreground not-disabled:hover:text-primary disabled:cursor-default',
             group ? 'size-6' : 'size-7',
           )}
           aria-label={`Перетащить ${person.gameNickname}`}
+          disabled={Boolean(group?.isLocked)}
           {...listeners}
           {...attributes}
         >
@@ -282,15 +280,15 @@ function PersonRow({
                 Характеристики
               </DropdownMenuItem>
             ) : null}
-            {group && board.editable && !group.isLocked ? (
-              <DropdownMenuSeparator />
-            ) : null}
+            {group && board.editable ? <DropdownMenuSeparator /> : null}
             {others.length > 0 ? (
               <DropdownMenuLabel>В группу</DropdownMenuLabel>
             ) : null}
             {others.map((item) => (
               <DropdownMenuItem
                 key={item.id}
+                disabled={Boolean(group?.isLocked || item.isLocked)}
+                className="data-disabled:cursor-default data-disabled:opacity-100"
                 onSelect={() =>
                   board.move(person.id, { groupId: item.id, position: null })
                 }
@@ -305,14 +303,12 @@ function PersonRow({
                   : 'Откройте группу, чтобы добавить участника'}
               </DropdownMenuLabel>
             ) : null}
-            {group &&
-            index !== undefined &&
-            board.editable &&
-            !group.isLocked ? (
+            {group && index !== undefined && board.editable ? (
               <>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
-                  disabled={index === 0}
+                  disabled={group.isLocked || index === 0}
+                  className="data-disabled:cursor-default data-disabled:opacity-100"
                   onSelect={() =>
                     board.move(person.id, {
                       groupId: group.id,
@@ -323,7 +319,8 @@ function PersonRow({
                   Выше
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  disabled={index === size - 1}
+                  disabled={group.isLocked || index === size - 1}
+                  className="data-disabled:cursor-default data-disabled:opacity-100"
                   onSelect={() =>
                     board.move(person.id, {
                       groupId: group.id,
@@ -335,6 +332,8 @@ function PersonRow({
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
+                  disabled={group.isLocked}
+                  className="data-disabled:cursor-default data-disabled:opacity-100"
                   onSelect={() =>
                     board.move(person.id, { groupId: null, position: null })
                   }
@@ -756,13 +755,14 @@ function GroupCard({
             </span>
           </span>
         )}
-        {board.editable && !group.isLocked ? (
+        {board.editable ? (
           <Button
             type="button"
             variant="ghost"
             size="icon"
-            className="size-7"
             aria-label={`Переименовать «${group.name}»`}
+            disabled={group.isLocked}
+            className="size-7 disabled:cursor-default disabled:opacity-100"
             onClick={() => setRenaming(true)}
           >
             <Pencil size={14} aria-hidden="true" />
@@ -772,10 +772,11 @@ function GroupCard({
       {board.editable ||
       (board.canCopyGroupNames && group.members.length > 0) ? (
         <div className="grid gap-1.5">
-          {board.editable && !group.isLocked ? (
+          {board.editable ? (
             <Select
               aria-label={`Лидер группы «${group.name}»`}
-              className="h-7 min-h-7 rounded-md px-2 py-1 text-xs [&_svg]:size-3"
+              disabled={group.isLocked}
+              className="h-7 min-h-7 rounded-md px-2 py-1 text-xs disabled:cursor-default disabled:opacity-100 [&_svg]:size-3"
               value={leader?.userId ?? NO_LEADER}
               onValueChange={(value) =>
                 void setLeader
@@ -819,12 +820,13 @@ function GroupCard({
                 className="h-6 flex-none gap-0.5 whitespace-nowrap rounded-md px-1 py-1 text-[9px] leading-none"
               />
             ) : null}
-            {board.editable && !group.isLocked ? (
+            {board.editable ? (
               <Button
                 type="button"
                 variant="secondary"
                 size="sm"
-                className="h-6 flex-none gap-0.5 whitespace-nowrap rounded-md px-1 py-1 text-[9px] leading-none text-destructive"
+                className="h-6 flex-none gap-0.5 whitespace-nowrap rounded-md px-1 py-1 text-[9px] leading-none text-destructive disabled:cursor-default disabled:opacity-100"
+                disabled={group.isLocked}
                 onClick={() => setDeleting(true)}
               >
                 <Trash2 size={12} aria-hidden="true" /> Удалить
