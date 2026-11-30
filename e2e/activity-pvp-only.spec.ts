@@ -88,6 +88,7 @@ test('ACT-24: only PvP events appear in activity and export', async ({
   await expectSignedIn(page)
 
   await page.goto('./#/activity?view=history')
+  await page.getByLabel('Поиск', { exact: true }).fill(suffix)
   const history = page.getByRole('table', { name: 'История событий' })
   await expect(history).toContainText(titles.pvp)
   await expect(history).not.toContainText(titles.pve)

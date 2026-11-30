@@ -183,6 +183,7 @@ export const rosterDynamicsRepository = {
       ])
       .where('r.user_id', '=', userId)
       .where('e.closed_at', 'is not', null)
+      .where('e.event_type', '=', 'pvp')
     if (cutoff) {
       query = query.where(
         sql`(e.starts_at at time zone 'Europe/Moscow')::date`,

@@ -28,7 +28,7 @@ async function closeWithLeader(
 ) {
   const created = await callApi('events/create', managerToken, {
     title,
-    type: 'pve',
+    type: 'pvp',
     date,
     time: '20:00',
     description: 'Проверка корректировки активности',

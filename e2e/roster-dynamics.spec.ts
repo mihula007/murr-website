@@ -70,7 +70,7 @@ test('участник видит историю характеристик и �
     for (const event of events) {
       await db`insert into app.events
         (id, title, event_type, description, starts_at, closed_at)
-        values (${event.id}, 'Проверка динамики', 'clan', 'Тест', ${event.date}, ${event.date})`
+        values (${event.id}, 'Проверка динамики', 'pvp', 'Тест', ${event.date}, ${event.date})`
       await db`insert into app.event_activity_records
         (event_id, user_id, nickname, class_id, status, group_name, is_leader)
         values (${event.id}, ${member.id}, ${member.nickname}, ${profile!.class_id}, ${event.status}, ${event.status === 'visited' ? 'Пати' : null}, false)`

@@ -248,7 +248,7 @@ describe('roster dynamics', () => {
     expect(attendance).toEqual({ items: [], nextCursor: null })
   })
 
-  it('groups the three attendance outcomes by Moscow week and ignores open events', async () => {
+  it('groups only PvP attendance by Moscow week and ignores open events', async () => {
     const viewer = await actorFor('officer')
     const target = await actorFor('member')
     const { class_id: classId } = await db
@@ -257,16 +257,65 @@ describe('roster dynamics', () => {
       .where('id', '=', target.user.id)
       .executeTakeFirstOrThrow()
     const rows = [
-      { status: 'visited', closed: true, startsAt: '2026-11-24T17:00:00Z' },
-      { status: 'missed', closed: true, startsAt: '2026-11-24T17:00:00Z' },
-      { status: 'unmarked', closed: true, startsAt: '2026-11-24T17:00:00Z' },
-      { status: 'visited', closed: false, startsAt: '2026-11-24T17:00:00Z' },
-      { status: 'missed', closed: true, startsAt: '2026-11-17T17:00:00Z' },
+      {
+        status: 'visited',
+        eventType: 'pvp',
+        closed: true,
+        startsAt: '2026-11-24T17:00:00Z',
+      },
+      {
+        status: 'missed',
+        eventType: 'pvp',
+        closed: true,
+        startsAt: '2026-11-24T17:00:00Z',
+      },
+      {
+        status: 'unmarked',
+        eventType: 'pvp',
+        closed: true,
+        startsAt: '2026-11-24T17:00:00Z',
+      },
+      {
+        status: 'visited',
+        eventType: 'pvp',
+        closed: false,
+        startsAt: '2026-11-24T17:00:00Z',
+      },
+      {
+        status: 'missed',
+        eventType: 'pvp',
+        closed: true,
+        startsAt: '2026-11-17T17:00:00Z',
+      },
+      {
+        status: 'visited',
+        eventType: 'pve',
+        closed: true,
+        startsAt: '2026-11-24T17:00:00Z',
+      },
+      {
+        status: 'missed',
+        eventType: 'clan',
+        closed: true,
+        startsAt: '2026-11-24T17:00:00Z',
+      },
+      {
+        status: 'unmarked',
+        eventType: 'pve',
+        closed: true,
+        startsAt: '2026-11-10T17:00:00Z',
+      },
+      {
+        status: 'visited',
+        eventType: 'clan',
+        closed: true,
+        startsAt: '2026-11-10T17:00:00Z',
+      },
     ]
-    const events = rows.map(({ closed, startsAt }) => ({
+    const events = rows.map(({ closed, startsAt, eventType }) => ({
       id: randomUUID(),
       title: 'Ивент',
-      event_type: 'clan',
+      event_type: eventType,
       description: 'Проверка',
       starts_at: startsAt,
       closed_at: closed ? '2026-11-24T20:00:00Z' : null,
@@ -304,5 +353,6 @@ describe('roster dynamics', () => {
     expect(earlier.items).toEqual([
       { weekStart: '2026-11-16', visited: 0, missed: 1, unmarked: 0 },
     ])
+    expect(earlier.nextCursor).toBeNull()
   })
 })

@@ -41,7 +41,7 @@ async function eventWithAnswers(
     await accessToken(officer.email),
     {
       title,
-      type: 'pve',
+      type: 'pvp',
       date: moscowDate(3),
       time: '20:00',
       description: 'Проверка групп и учёта',
