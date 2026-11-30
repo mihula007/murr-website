@@ -673,11 +673,11 @@ describe('event groups: management (GRP-03–10)', () => {
     })
     await renderApp({ role: 'officer', path: `/events/${EVENT_ID}` })
 
-    expect(
-      await screen.findByRole('button', {
-        name: 'Разблокировать состав группы «Пати 1»',
-      }),
-    ).toBeEnabled()
+    const unlockButton = await screen.findByRole('button', {
+      name: 'Разблокировать состав группы «Пати 1»',
+    })
+    expect(unlockButton).toBeEnabled()
+    expect(unlockButton.className).toContain('from-button-primary-from')
     expect(
       screen.getByRole('button', { name: 'Переименовать «Пати 1»' }),
     ).toBeDisabled()

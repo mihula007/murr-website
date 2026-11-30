@@ -835,12 +835,12 @@ function GroupCard({
             {board.editable ? (
               <Button
                 type="button"
-                variant="secondary"
+                variant={group.isLocked ? 'default' : 'secondary'}
                 size="sm"
                 className={cn(
                   'h-6 flex-none gap-0.5 whitespace-nowrap rounded-md border px-1 py-1 text-[9px] leading-none @max-xs:px-1',
                   group.isLocked
-                    ? 'border-highlight bg-highlight/15 text-highlight hover:bg-highlight/25'
+                    ? 'border-highlight text-background'
                     : 'border-border-strong text-muted-foreground hover:border-highlight hover:text-highlight',
                 )}
                 aria-label={`${group.isLocked ? 'Разблокировать' : 'Зафиксировать'} состав группы «${group.name}»`}
