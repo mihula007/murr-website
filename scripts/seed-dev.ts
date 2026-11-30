@@ -60,6 +60,24 @@ const HOUR = 3_600_000
 const iso = (ms: number) => new Date(ms).toISOString()
 const daysAgo = (days: number) => NOW - days * DAY
 const dateOnly = (ms: number) => iso(ms).slice(0, 10)
+function previousMoscowOccurrence(weekday: number, time: string) {
+  const [hourPart, minutePart] = time.split(':')
+  const localNow = new Date(NOW + 3 * HOUR)
+  const daysSince = (localNow.getUTCDay() - weekday + 7) % 7
+  let occurrence =
+    Date.UTC(
+      localNow.getUTCFullYear(),
+      localNow.getUTCMonth(),
+      localNow.getUTCDate() - daysSince,
+      Number(hourPart),
+      Number(minutePart),
+    ) -
+    3 * HOUR
+  if (occurrence >= NOW) {
+    occurrence -= 7 * DAY
+  }
+  return occurrence
+}
 function fridayCheckpoint(weeksAgo: number) {
   const moscowNow = new Date(NOW + 3 * HOUR)
   let daysSinceFriday = (moscowNow.getUTCDay() - 5 + 7) % 7
@@ -964,6 +982,50 @@ for (let i = 0; i < 140; i += 1) {
     }
   }
 }
+
+// Completed permanent PvP issue with a saved attendance snapshot for review.
+const recurringDemoId = randomUUID()
+const recurringDemoGroupId = randomUUID()
+const recurringDemoMember = clan.find(
+  (user) => user.email === 'seed-member-1@example.test',
+)!
+const recurringDemoStart = previousMoscowOccurrence(6, '20:00')
+const recurringDemoCreated = recurringDemoStart - 2 * DAY
+events.push({
+  id: recurringDemoId,
+  title: 'МТВ',
+  event_type: 'pvp',
+  description: 'Постоянное еженедельное событие.',
+  starts_at: iso(recurringDemoStart),
+  recurring_preset: 'mtv_sat_20',
+  created_by: null,
+  closed_at: iso(recurringDemoStart + HOUR),
+  closed_by: null,
+  created_at: iso(recurringDemoCreated),
+  updated_at: iso(recurringDemoCreated),
+})
+groups.push({
+  id: recurringDemoGroupId,
+  event_id: recurringDemoId,
+  name: 'Пати 1',
+  created_at: iso(recurringDemoCreated),
+})
+groupMembers.push({
+  event_id: recurringDemoId,
+  user_id: recurringDemoMember.id,
+  group_id: recurringDemoGroupId,
+  position: 0,
+  is_leader: true,
+})
+activity.push({
+  event_id: recurringDemoId,
+  user_id: recurringDemoMember.id,
+  nickname: recurringDemoMember.nickname,
+  class_id: recurringDemoMember.classId,
+  status: 'visited',
+  group_name: 'Пати 1',
+  is_leader: true,
+})
 
 // Активное событие для ручной проверки длинного свободного списка групп.
 const groupPoolDemoId = randomUUID()
