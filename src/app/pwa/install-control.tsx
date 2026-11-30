@@ -11,7 +11,9 @@ import { usePwa } from './pwa-context'
 
 export function PwaInstallControl() {
   const { installed, installHelp, closeInstallHelp, requestInstall } = usePwa()
-  if (installed) return null
+  if (installed) {
+    return null
+  }
 
   return (
     <>
@@ -29,7 +31,9 @@ export function PwaInstallControl() {
       <Dialog
         open={installHelp !== null}
         onOpenChange={(open) => {
-          if (!open) closeInstallHelp()
+          if (!open) {
+            closeInstallHelp()
+          }
         }}
       >
         <DialogContent>

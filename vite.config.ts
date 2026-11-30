@@ -4,14 +4,20 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { readSupabaseConfig } from './src/lib/supabase/config.ts'
-import { createPwaManifest, createServiceWorkerSource } from './src/app/pwa/pwa-build.ts'
+import {
+  createPwaManifest,
+  createServiceWorkerSource,
+} from './src/app/pwa/pwa-build.ts'
 
 function pwaBuildPlugin(): Plugin {
   return {
     name: 'murr-pwa-assets',
     apply: 'build',
     generateBundle(_options, bundle) {
-      const appAssets = ['./index.html', ...Object.keys(bundle).map((fileName) => `./${fileName}`)]
+      const appAssets = [
+        './index.html',
+        ...Object.keys(bundle).map((fileName) => `./${fileName}`),
+      ]
         .filter((fileName) => fileName !== 'service-worker.js')
         .sort()
         .filter((fileName, index, files) => files.indexOf(fileName) === index)

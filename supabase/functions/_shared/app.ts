@@ -178,6 +178,14 @@ import {
   unlinkVk,
   vkStatus,
 } from './vk/service.ts'
+import type { VapidSettings } from './push/client.ts'
+import {
+  getPushPublicKey,
+  getPushStatus,
+  savePushPreferences,
+  subscribePush,
+  unsubscribePush,
+} from './push/service.ts'
 import {
   castBallot,
   closeVote,
@@ -195,6 +203,8 @@ export type AppEnv = {
   serviceKey: string
   /** Секрет вызова выпуска постоянных событий по расписанию (Q-42). */
   cronSecret?: string | null
+  /** Web Push включён только при полной VAPID-конфигурации (PWA-15). */
+  pushSettings?: VapidSettings | null
   /** Telegram (этап 13); null — интеграция выключена. */
   telegram?: TelegramEnv | null
   /** MAX (этап 15); null — интеграция выключена. */
@@ -280,6 +290,7 @@ export type AppDeps = {
   /** null или нет — ВКонтакте не подключён (`vk_unavailable`). */
   vk?: VkDeps | null
   background?: Background
+  pushSettings?: VapidSettings | null
 }
 
 export function createRoutes(deps: AppDeps): Record<string, Route> {
@@ -392,6 +403,12 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
     'notifications/read-all': ({ actor }) => readAllNotifications(deps, actor),
     'notifications/section-seen': ({ actor, body }) =>
       markSectionSeen(deps, actor, body),
+    'push/status': ({ actor }) => getPushStatus(deps, actor),
+    'push/subscribe': ({ actor, body }) => subscribePush(deps, actor, body),
+    'push/preferences': ({ actor, body }) =>
+      savePushPreferences(deps, actor, body),
+    'push/unsubscribe': ({ actor, body }) => unsubscribePush(deps, actor, body),
+    'push/public-key': ({ actor }) => getPushPublicKey(deps, actor),
     'roster/count': () => countRoster(deps),
     'roster/stats': ({ actor }) => rosterStats(deps, actor),
     'roster/list': ({ actor }) => listRoster(deps, actor),
@@ -481,6 +498,7 @@ export function createApp(
     authAdmin: createAuthAdminGateway(env.supabaseUrl, env.serviceKey),
     now: () => new Date(),
     cronSecret: env.cronSecret || null,
+    pushSettings: env.pushSettings ?? null,
     telegram: env.telegram
       ? {
           gateway: createTelegramGateway({

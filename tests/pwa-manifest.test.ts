@@ -47,7 +47,9 @@ describe('manifest Murr', () => {
   it('HTML подключает manifest и безопасные системные метатеги', () => {
     const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')
 
-    expect(html).toContain('<link rel="manifest" href="./manifest.webmanifest" />')
+    expect(html).toContain(
+      '<link rel="manifest" href="./manifest.webmanifest" />',
+    )
     expect(html).toContain('name="apple-mobile-web-app-title" content="Murr"')
     expect(html).toContain('name="apple-mobile-web-app-capable" content="yes"')
     expect(html).toContain('viewport-fit=cover')

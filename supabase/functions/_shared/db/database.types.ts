@@ -1531,6 +1531,7 @@ export type Database = {
           claim_until: string | null
           created_at: string
           expired_at: string | null
+          failed_at: string | null
           id: string
           last_status: number | null
           next_attempt_at: string
@@ -1544,6 +1545,7 @@ export type Database = {
           claim_until?: string | null
           created_at?: string
           expired_at?: string | null
+          failed_at?: string | null
           id?: string
           last_status?: number | null
           next_attempt_at?: string
@@ -1556,6 +1558,7 @@ export type Database = {
           claim_until?: string | null
           created_at?: string
           expired_at?: string | null
+          failed_at?: string | null
           id?: string
           last_status?: number | null
           next_attempt_at?: string

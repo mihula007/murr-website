@@ -13,11 +13,16 @@ function setBrowser({
 } = {}) {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
-    value: vi.fn(() => ({
-      matches: installed,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn(),
-    })),
+    value: vi.fn<() => MediaQueryList>(
+      () =>
+        ({
+          matches: installed,
+          addEventListener:
+            vi.fn<(type: string, listener: EventListener) => void>(),
+          removeEventListener:
+            vi.fn<(type: string, listener: EventListener) => void>(),
+        }) as unknown as MediaQueryList,
+    ),
   })
   Object.defineProperty(window, 'isSecureContext', {
     configurable: true,
@@ -38,11 +43,13 @@ function renderInstallControl() {
 }
 
 function dispatchInstallPrompt(outcome: 'accepted' | 'dismissed') {
-  const event = new Event('beforeinstallprompt', { cancelable: true }) as Event & {
+  const event = new Event('beforeinstallprompt', {
+    cancelable: true,
+  }) as Event & {
     prompt: () => Promise<void>
     userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
   }
-  event.prompt = vi.fn().mockResolvedValue(undefined)
+  event.prompt = vi.fn<() => Promise<void>>().mockResolvedValue(undefined)
   event.userChoice = Promise.resolve({ outcome })
   window.dispatchEvent(event)
   return event
@@ -69,7 +76,9 @@ describe('установка приложения Murr', () => {
   it('вызывает штатную установку только после нажатия', async () => {
     renderInstallControl()
     const event = dispatchInstallPrompt('accepted')
-    const button = await screen.findByRole('button', { name: 'Установить Murr' })
+    const button = await screen.findByRole('button', {
+      name: 'Установить Murr',
+    })
 
     expect(event.defaultPrevented).toBe(true)
     expect(event.prompt).not.toHaveBeenCalled()
@@ -81,10 +90,14 @@ describe('установка приложения Murr', () => {
   it('оставляет действие доступным после отказа браузерному предложению', async () => {
     renderInstallControl()
     const event = dispatchInstallPrompt('dismissed')
-    fireEvent.click(await screen.findByRole('button', { name: 'Установить Murr' }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Установить Murr' }),
+    )
 
     await waitFor(() => expect(event.prompt).toHaveBeenCalledOnce())
-    expect(screen.getByRole('button', { name: 'Установить Murr' })).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Установить Murr' }),
+    ).toBeVisible()
   })
 
   it('не показывает кнопку в уже установленном режиме', async () => {
@@ -99,9 +112,13 @@ describe('установка приложения Murr', () => {
   })
 
   it('показывает инструкцию Safari на iPhone', async () => {
-    setBrowser({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)' })
+    setBrowser({
+      userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)',
+    })
     renderInstallControl()
-    fireEvent.click(await screen.findByRole('button', { name: 'Установить Murr' }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Установить Murr' }),
+    )
 
     expect(await screen.findByRole('dialog')).toHaveTextContent('Safari')
     expect(screen.getByRole('dialog')).toHaveTextContent('На экран Домой')
@@ -109,7 +126,9 @@ describe('установка приложения Murr', () => {
 
   it('объясняет ручную установку в браузере без штатной кнопки', async () => {
     renderInstallControl()
-    fireEvent.click(await screen.findByRole('button', { name: 'Установить Murr' }))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Установить Murr' }),
+    )
 
     expect(await screen.findByRole('dialog')).toHaveTextContent(
       'В меню браузера выберите установку приложения',

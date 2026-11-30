@@ -26,6 +26,10 @@ import {
   type RichDocument,
 } from '../contracts/rich-text.ts'
 import { withTransaction } from '../db/client.ts'
+import {
+  dispatchPushQueueAfterCommit,
+  enqueueBroadcastPush,
+} from '../push/service.ts'
 import { isUniqueViolation } from '../db/errors.ts'
 import { withMessageCounts } from '../discussions/counts.ts'
 import { ApiError } from '../http/errors.ts'
@@ -353,6 +357,7 @@ export async function savePublication(
   try {
     id = await withTransaction(deps.db, async (tx) => {
       let publicationId: string
+      let firstPublication = false
       let action: { action: string; summary: string }
       if (input.id) {
         const row = await repo.lock(tx, input.id)
@@ -370,6 +375,8 @@ export async function savePublication(
           throw new ApiError('state_conflict')
         }
         publicationId = row.id
+        firstPublication =
+          row.published_at === null && input.status === 'published'
         await repo.update(tx, row.id, {
           ...values,
           now,
@@ -396,6 +403,7 @@ export async function savePublication(
           authorId: editor.userId,
           now,
         })
+        firstPublication = input.status === 'published'
         action =
           input.status === 'published'
             ? {
@@ -417,6 +425,18 @@ export async function savePublication(
           status: input.status,
         },
       })
+      if (
+        firstPublication &&
+        (input.category === 'news' || input.category === 'announcement')
+      ) {
+        await enqueueBroadcastPush(tx, {
+          category: 'news',
+          sourceKind: 'publication',
+          sourceId: publicationId,
+          targetKind: 'publication',
+          targetId: publicationId,
+        })
+      }
       return publicationId
     })
   } catch (error) {
@@ -426,6 +446,8 @@ export async function savePublication(
     }
     throw error
   }
+
+  await dispatchPushQueueAfterCommit(deps)
 
   const kept = new Set(files.map((file) => file.path))
   await removeFiles(

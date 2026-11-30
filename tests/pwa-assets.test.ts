@@ -11,13 +11,16 @@ const iconFiles = [
 ]
 
 describe('значки Murr', () => {
-  it.each(iconFiles)('$path — квадратный PNG $size × $size', ({ path, size }) => {
-    const bytes = readFileSync(resolve(process.cwd(), path))
+  it.each(iconFiles)(
+    '$path — квадратный PNG $size × $size',
+    ({ path, size }) => {
+      const bytes = readFileSync(resolve(process.cwd(), path))
 
-    expect(bytes.subarray(0, 8)).toEqual(pngSignature)
-    expect(bytes.readUInt32BE(16)).toBe(size)
-    expect(bytes.readUInt32BE(20)).toBe(size)
-  })
+      expect(bytes.subarray(0, 8)).toEqual(pngSignature)
+      expect(bytes.readUInt32BE(16)).toBe(size)
+      expect(bytes.readUInt32BE(20)).toBe(size)
+    },
+  )
 
   it('HTML объявляет Apple Touch Icon', () => {
     const html = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8')

@@ -52,6 +52,7 @@ import { ApiError } from '../http/errors.ts'
 import { parseBody } from '../http/validation.ts'
 import { joinedOnAfterRoleChange, moscowDate } from '../membership.ts'
 import { notify } from '../notifications/service.ts'
+import { dispatchPushQueueAfterCommit } from '../push/service.ts'
 import { accountRepository, type AccountKey } from './repository.ts'
 import { characterStatHistoryRepository } from '../character-stats/repository.ts'
 
@@ -538,7 +539,7 @@ export async function setRole(
   await requireOfficerPermission(deps, manager, 'roster.reader_roles')
   const { userId, role } = parseBody(setRoleSchema, body)
 
-  return withTransaction(deps.db, async (tx) => {
+  const result = await withTransaction(deps.db, async (tx) => {
     // Сначала администраторы, затем цель: один порядок блокировок для всех.
     const admins = await accountRepository.lockAdmins(tx)
     const target = await profileRepository.findByIdForUpdate(tx, userId)
@@ -621,6 +622,8 @@ export async function setRole(
           : ROLE_AUDIT.changed,
     )
   })
+  await dispatchPushQueueAfterCommit(deps)
+  return result
 }
 
 /** Восстановление чтеца в роли члена с датой вступления — сегодня (ACL-06). */

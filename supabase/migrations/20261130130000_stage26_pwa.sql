@@ -44,12 +44,13 @@ create table app.push_deliveries (
   claim_until timestamptz,
   sent_at timestamptz,
   expired_at timestamptz,
+  failed_at timestamptz,
   last_status smallint,
   created_at timestamptz not null default now(),
   unique (outbox_id, subscription_id)
 );
 create index push_deliveries_due on app.push_deliveries (next_attempt_at, id)
-  where sent_at is null and expired_at is null and attempts < 8;
+  where sent_at is null and expired_at is null and failed_at is null and attempts < 8;
 
 alter table app.push_preferences enable row level security;
 alter table app.push_subscriptions enable row level security;

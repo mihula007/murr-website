@@ -5,17 +5,20 @@ import { PwaUpdateControl } from '@/app/pwa/update-control'
 import { registerUnsavedForm } from '@/hooks/unsaved-changes-state'
 
 function setupWaitingWorker() {
-  const waiting = { postMessage: vi.fn() }
+  const waiting = { postMessage: vi.fn<(message: string) => void>() }
   const registration = {
     waiting,
     installing: null,
-    addEventListener: vi.fn(),
+    addEventListener: vi.fn<(type: string, listener: EventListener) => void>(),
   }
   const serviceWorker = {
     controller: null,
-    register: vi.fn().mockResolvedValue(registration),
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
+    register: vi
+      .fn<() => Promise<typeof registration>>()
+      .mockResolvedValue(registration),
+    addEventListener: vi.fn<(type: string, listener: EventListener) => void>(),
+    removeEventListener:
+      vi.fn<(type: string, listener: EventListener) => void>(),
   }
   Object.defineProperty(window, 'isSecureContext', {
     configurable: true,

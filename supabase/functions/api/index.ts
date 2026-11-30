@@ -4,6 +4,7 @@ import {
   type TelegramEnv,
   type VkEnv,
 } from '../_shared/app.ts'
+import type { VapidSettings } from '../_shared/push/client.ts'
 
 function requireEnv(name: string) {
   const value = Deno.env.get(name)
@@ -65,6 +66,17 @@ function vkEnv(): VkEnv | null {
   }
 }
 
+/** VAPID private material is read only inside the existing Edge Function. */
+function pushSettings(): VapidSettings | null {
+  const publicKey = Deno.env.get('PUSH_VAPID_PUBLIC_KEY')
+  const privateKey = Deno.env.get('PUSH_VAPID_PRIVATE_KEY')
+  const subject = Deno.env.get('PUSH_VAPID_SUBJECT')
+  if (!publicKey || !privateKey || !subject) {
+    return null
+  }
+  return { publicKey, privateKey, subject }
+}
+
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void }
 
 // Переменные предоставляет платформа Supabase; секреты не хранятся в коде.
@@ -77,6 +89,7 @@ const { handler } = createApp(
     // Необязательный секрет расписания (Supabase Secrets); без него выпуск
     // постоянных событий доступен только кнопкой офицера.
     cronSecret: Deno.env.get('EVENTS_CRON_SECRET') ?? null,
+    pushSettings: pushSettings(),
     telegram: telegramEnv(),
     max: maxEnv(),
     vk: vkEnv(),

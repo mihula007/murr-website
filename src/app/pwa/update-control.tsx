@@ -3,16 +3,14 @@ import { Button } from '@/components/ui/button'
 import { usePwa } from './pwa-context'
 
 export function PwaUpdateControl() {
-  const {
-    updateAvailable,
-    updateBlocked,
-    hasUnsavedChanges,
-    activateUpdate,
-  } = usePwa()
-  if (!updateAvailable && !updateBlocked) return null
+  const { updateAvailable, updateBlocked, hasUnsavedChanges, activateUpdate } =
+    usePwa()
+  if (!updateAvailable && !updateBlocked) {
+    return null
+  }
 
   return (
-    <div className="flex flex-wrap items-center gap-2" role="status">
+    <output className="flex flex-wrap items-center gap-2">
       <Button
         variant="secondary"
         size="sm"
@@ -30,6 +28,6 @@ export function PwaUpdateControl() {
           Сначала сохраните изменения во всех открытых окнах Murr.
         </span>
       ) : null}
-    </div>
+    </output>
   )
 }

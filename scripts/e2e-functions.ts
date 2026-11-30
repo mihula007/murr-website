@@ -6,12 +6,15 @@
 // случайный при каждом запуске; тесты читают его оттуда же.
 // Запуск: npm run e2e:functions (вместо supabase:functions перед test:e2e).
 import { spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createECDH, randomBytes } from 'node:crypto'
 import { writeFileSync } from 'node:fs'
 import {
   E2E_FUNCTIONS_ENV,
   FAKE_TELEGRAM_PORT,
 } from '../e2e/telegram-config.ts'
+
+const pushKeys = createECDH('prime256v1')
+pushKeys.generateKeys()
 
 writeFileSync(
   E2E_FUNCTIONS_ENV,
@@ -34,6 +37,10 @@ writeFileSync(
     'VK_GROUP_NAME=murr_e2e',
     `VK_CALLBACK_SECRET=${randomBytes(24).toString('base64url')}`,
     `VK_API_BASE=http://host.docker.internal:${FAKE_TELEGRAM_PORT}/vk`,
+    // VAPID for local browser tests only; never uses production credentials.
+    `PUSH_VAPID_PUBLIC_KEY=${pushKeys.getPublicKey().toString('base64url')}`,
+    `PUSH_VAPID_PRIVATE_KEY=${pushKeys.getPrivateKey().toString('base64url')}`,
+    'PUSH_VAPID_SUBJECT=mailto:e2e@example.test',
     '',
   ].join('\n'),
 )

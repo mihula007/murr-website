@@ -4,6 +4,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { pushRepository } from '../../supabase/functions/_shared/push/repository.ts'
 import { pushSubscriptionSchema } from '../../supabase/functions/_shared/contracts/push.ts'
 import { resetAppData, testDb } from './support.ts'
+import { withTransaction } from '../../supabase/functions/_shared/db/client.ts'
 
 const db = testDb()
 
@@ -38,10 +39,39 @@ describe('pushRepository', () => {
         keys: { p256dh: 'bad', auth: 'bad' },
       }).success,
     ).toBe(false)
+    expect(
+      pushSubscriptionSchema.safeParse({
+        endpoint: 'https://fcm.googleapis.com/fcm/send/example',
+        keys: {
+          p256dh:
+            'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',
+          auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+        },
+      }).success,
+    ).toBe(true)
+    expect(
+      pushSubscriptionSchema.safeParse({
+        endpoint: 'https://127.0.0.1/admin',
+        keys: {
+          p256dh: 'abcdefghijklmnopqrstuvwxyz0123456789',
+          auth: 'abcdefghijklmnopqrstuv',
+        },
+      }).success,
+    ).toBe(false)
   })
 
   it('does not enqueue the same source and recipient twice', async () => {
     const recipientId = (await createRecipients(1))[0]!
+    await db
+      .updateTable('app.push_preferences')
+      .set({ news: true })
+      .where('user_id', '=', recipientId)
+      .execute()
+    await pushRepository.upsertSubscription(db, recipientId, {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/dedupe-token',
+      p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzRcx',
+      auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+    })
     const item = {
       category: 'news' as const,
       sourceKind: 'publication',
@@ -71,5 +101,62 @@ describe('pushRepository', () => {
     expect(second).toHaveLength(50)
     expect(third).toHaveLength(17)
     expect([...first, ...second, ...third].map((row) => row.id)).toEqual(ids)
+  })
+
+  it('claims each due delivery once when two dispatchers overlap', async () => {
+    const recipientId = (await createRecipients(1))[0]!
+    await db
+      .updateTable('app.push_preferences')
+      .set({ personal: true })
+      .where('user_id', '=', recipientId)
+      .execute()
+    await pushRepository.upsertSubscription(db, recipientId, {
+      endpoint: 'https://fcm.googleapis.com/fcm/send/test-token',
+      p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzRcx',
+      auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+    })
+    await pushRepository.enqueueOnce(db, {
+      category: 'personal',
+      sourceKind: 'test',
+      sourceId: randomUUID(),
+      recipientId,
+      targetKind: 'event',
+      targetId: randomUUID(),
+    })
+    const now = new Date().toISOString()
+    const claim = () =>
+      withTransaction(db, (tx) => pushRepository.claimDue(tx, now, 50))
+    const [first, second] = await Promise.all([claim(), claim()])
+    expect(first.length + second.length).toBe(1)
+  })
+
+  it('does not let a new account inherit a previous account device delivery', async () => {
+    const [formerOwner, newOwner] = await createRecipients(2)
+    const endpoint = 'https://fcm.googleapis.com/fcm/send/account-switch-token'
+    for (const userId of [formerOwner!, newOwner!]) {
+      await db
+        .updateTable('app.push_preferences')
+        .set({ personal: true })
+        .where('user_id', '=', userId)
+        .execute()
+    }
+    const sub = {
+      endpoint,
+      p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzRcx',
+      auth: 'BTBZMqHH6r4Tts7J_aSIgg',
+    }
+    await pushRepository.upsertSubscription(db, formerOwner!, sub)
+    await pushRepository.enqueueOnce(db, {
+      category: 'personal',
+      sourceKind: 'test',
+      sourceId: randomUUID(),
+      recipientId: formerOwner!,
+      targetKind: 'event',
+      targetId: randomUUID(),
+    })
+    await pushRepository.upsertSubscription(db, newOwner!, sub)
+    expect(
+      await db.selectFrom('app.push_deliveries').select('id').execute(),
+    ).toHaveLength(0)
   })
 })

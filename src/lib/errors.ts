@@ -114,6 +114,7 @@ const MESSAGES: Record<ClientErrorCode | FieldErrorCode, string> = {
   max_unavailable: 'MAX не подключён на сервере. Обратитесь к администратору.',
   vk_unavailable:
     'ВКонтакте не подключён на сервере. Обратитесь к администратору.',
+  push_unavailable: 'Push-уведомления пока не настроены на сервере.',
   internal: 'Сервер не смог выполнить действие. Попробуйте ещё раз позже.',
   // Auth
   invalid_credentials: 'Неверный email или пароль.',

@@ -28,6 +28,7 @@ import { ApiError } from '../http/errors.ts'
 import { parseBody } from '../http/validation.ts'
 import { INTERNAL_ROLES } from '../membership.ts'
 import { notify } from '../notifications/service.ts'
+import { dispatchPushQueueAfterCommit } from '../push/service.ts'
 import { discussionRepository as repo, type MessageRow } from './repository.ts'
 import { parentAccess, parentOfThread, type ParentAccess } from './parents.ts'
 
@@ -306,6 +307,7 @@ export async function sendMessage(
     })
     return messageId
   })
+  await dispatchPushQueueAfterCommit(deps)
   const [message] = await toMessages(deps, sender, [
     await repo.message(deps.db, id),
   ])

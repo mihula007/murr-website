@@ -10,11 +10,15 @@ function notify() {
 }
 
 export function registerUnsavedForm(id: symbol) {
-  if (dirtyForms.has(id)) return () => undefined
+  if (dirtyForms.has(id)) {
+    return () => undefined
+  }
   dirtyForms.add(id)
   notify()
   return () => {
-    if (dirtyForms.delete(id)) notify()
+    if (dirtyForms.delete(id)) {
+      notify()
+    }
   }
 }
 

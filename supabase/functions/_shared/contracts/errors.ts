@@ -30,6 +30,8 @@ export const API_ERRORS = {
   max_unavailable: 503,
   /** Бот ВКонтакте не настроен на сервере (этап 16). */
   vk_unavailable: 503,
+  /** Web Push не включён для проекта (PWA-15). */
+  push_unavailable: 503,
   internal: 500,
 } as const
 

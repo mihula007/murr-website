@@ -49,6 +49,10 @@ import { INTERNAL_ROLES } from '../membership.ts'
 import { groupRepository } from '../groups/repository.ts'
 import { eventRepository, type EventRow } from './repository.ts'
 import { runInBackground } from '../background.ts'
+import {
+  dispatchPushQueueAfterCommit,
+  enqueueBroadcastPush,
+} from '../push/service.ts'
 import { syncEventMessages } from '../messenger/sync.ts'
 
 /** Читают и отвечают члены, офицеры и администраторы (ACL, EVT-04). */
@@ -371,6 +375,13 @@ export async function createEvent(
       ...values,
       createdBy: manager.userId,
     })
+    await enqueueBroadcastPush(tx, {
+      category: 'events',
+      sourceKind: 'event',
+      sourceId: eventId,
+      targetKind: 'event',
+      targetId: eventId,
+    })
     await writeAudit(tx, {
       category: 'events',
       action: 'event_created',
@@ -381,6 +392,7 @@ export async function createEvent(
     })
     return eventId
   })
+  await dispatchPushQueueAfterCommit(deps)
   return loadEventDetails(deps, manager, id)
 }
 

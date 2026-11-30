@@ -23,6 +23,7 @@ import { isInternalRole } from '../membership.ts'
 import { telegramRepository } from '../telegram/repository.ts'
 import { maxRepository } from '../max/repository.ts'
 import { vkRepository } from '../vk/repository.ts'
+import { pushRepository } from '../push/repository.ts'
 
 export type { NotificationKind }
 
@@ -61,7 +62,19 @@ export async function notify(tx: Executor, notification: Notification) {
     source_kind: notification.source.kind,
     source_id: notification.source.id,
   })
-  return id ?? null
+  if (!id) {
+    return null
+  }
+  const target = notification.target ?? notification.source
+  await pushRepository.enqueueOnce(tx, {
+    category: 'personal',
+    sourceKind: notification.source.kind,
+    sourceId: notification.source.id,
+    recipientId: notification.recipientId,
+    targetKind: target.kind,
+    targetId: target.id,
+  })
+  return id
 }
 
 const iso = (value: string) => new Date(value).toISOString()

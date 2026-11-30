@@ -14,6 +14,7 @@ import { ApplicantPath } from '@/features/applications/applicant-path'
 import { useSignOut } from '@/features/auth/use-sign-out'
 import { clearDraft } from '@/features/registration/registration-draft'
 import { MessengerLinks } from '@/features/messengers/messenger-links'
+import { PushPreferencesPanel } from '@/features/push/preferences-panel'
 import { formatDate } from '@/lib/format-date'
 import { formErrorMessage } from '@/lib/errors'
 import { PasswordForm } from './password-form'
@@ -171,6 +172,8 @@ function Dashboard({ me }: { me: ReadyMe }) {
 
         {/* Мессенджеры — член, офицер и администратор (TGM-01, MAX-01, VK-01). */}
         {INTERNAL_ROLES.includes(profile.role) ? <MessengerLinks /> : null}
+
+        <PushPreferencesPanel />
 
         {profile.role === 'applicant' ? (
           <ApplicantPath

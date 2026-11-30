@@ -91,7 +91,9 @@ export function PwaProvider({ children }: PropsWithChildren) {
       }
     }
     const onControllerChange = () => {
-      if (!registered?.active) return
+      if (!registered?.active) {
+        return
+      }
       setUpdateAvailable(false)
       if (!isAnyUnsavedFormDirty()) {
         window.location.reload()
@@ -99,15 +101,16 @@ export function PwaProvider({ children }: PropsWithChildren) {
       }
       setUpdateBlocked(true)
       const unsubscribe = subscribeUnsavedFormChanges(() => {
-        if (isAnyUnsavedFormDirty()) return
+        if (isAnyUnsavedFormDirty()) {
+          return
+        }
         unsubscribe()
         window.location.reload()
       })
     }
 
-    const serviceWorker = 'serviceWorker' in navigator
-      ? navigator.serviceWorker
-      : null
+    const serviceWorker =
+      'serviceWorker' in navigator ? navigator.serviceWorker : null
     const hadController = Boolean(serviceWorker?.controller)
     serviceWorker?.addEventListener('message', onMessage)
     if (hadController) {
@@ -116,7 +119,9 @@ export function PwaProvider({ children }: PropsWithChildren) {
 
     void registerPwaServiceWorker()
       .then((nextRegistration) => {
-        if (!nextRegistration || disposed) return
+        if (!nextRegistration || disposed) {
+          return
+        }
         registered = nextRegistration
         setRegistration(nextRegistration)
         setUpdateAvailable(Boolean(nextRegistration.waiting))
@@ -152,7 +157,9 @@ export function PwaProvider({ children }: PropsWithChildren) {
       try {
         await installPrompt.prompt()
         const choice = await installPrompt.userChoice
-        if (choice.outcome === 'accepted') setInstalled(true)
+        if (choice.outcome === 'accepted') {
+          setInstalled(true)
+        }
       } catch {
         setInstallHelp(isAppleMobile() ? 'ios' : 'browser')
       }
@@ -162,8 +169,12 @@ export function PwaProvider({ children }: PropsWithChildren) {
   }, [installPrompt])
 
   const activateUpdate = useCallback(() => {
-    if (hasUnsavedChanges) return
-    if (!registration?.waiting) return
+    if (hasUnsavedChanges) {
+      return
+    }
+    if (!registration?.waiting) {
+      return
+    }
     setUpdateBlocked(false)
     registration.waiting.postMessage('CHECK_AND_SKIP_WAITING')
   }, [hasUnsavedChanges, registration])
@@ -195,6 +206,8 @@ export function PwaProvider({ children }: PropsWithChildren) {
 
 export function usePwa() {
   const value = useContext(PwaContext)
-  if (!value) throw new Error('usePwa должен использоваться внутри PwaProvider')
+  if (!value) {
+    throw new Error('usePwa должен использоваться внутри PwaProvider')
+  }
   return value
 }

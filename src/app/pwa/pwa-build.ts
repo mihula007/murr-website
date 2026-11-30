@@ -123,6 +123,45 @@ self.addEventListener('message', (event) => {
   );
 });
 
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch { payload = {}; }
+  const title = typeof payload.title === 'string' ? payload.title : 'Murr';
+  const body = typeof payload.body === 'string' ? payload.body : 'У вас новое уведомление в Murr клане.';
+  const target = payload.target && typeof payload.target === 'object' ? payload.target : {};
+  const routes = {
+    event: 'events', vote: 'votes', publication: 'publications', material: 'publications',
+    join_application: 'account', profile: 'account', account: 'account',
+  };
+  const section = routes[target.kind];
+  const path = section && typeof target.id === 'string'
+    ? new URL('./#/' + section + (section === 'account' ? '' : '/' + encodeURIComponent(target.id)), self.registration.scope).href
+    : new URL('./#/', self.registration.scope).href;
+  event.waitUntil(self.registration.showNotification(title, {
+    body,
+    icon: new URL('./icons/murr-192.png', self.registration.scope).href,
+    badge: new URL('./icons/murr-192.png', self.registration.scope).href,
+    data: { path },
+  }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const path = event.notification.data?.path;
+  const targetUrl = typeof path === 'string' && path.startsWith(self.registration.scope)
+    ? path
+    : new URL('./#/', self.registration.scope).href;
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clients) => {
+    for (const client of clients) {
+      if ('navigate' in client) {
+        await client.navigate(targetUrl);
+        return client.focus();
+      }
+    }
+    return self.clients.openWindow(targetUrl);
+  }));
+});
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;

@@ -36,16 +36,16 @@ select is(
 select is(
   (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'app'),
-  0,
-  'функций в схеме app нет'
+  1,
+  'в app есть только функция создания push-настроек профиля'
 );
 
 select is(
   (select count(*)::int from pg_trigger tg join pg_class c on c.oid = tg.tgrelid
     join pg_namespace n on n.oid = c.relnamespace
     where n.nspname = 'app' and not tg.tgisinternal),
-  0,
-  'пользовательских триггеров в app нет'
+  1,
+  'в app есть только триггер создания push-настроек профиля'
 );
 
 select is((select count(*)::int from app.character_classes), 17, '17 классов из прототипа');

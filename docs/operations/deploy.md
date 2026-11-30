@@ -18,6 +18,9 @@
 | `TELEGRAM_*`                  | Supabase Secrets; локальная копия — `.env`                              | да     |
 | `MAX_*`                       | Supabase Secrets; локальная копия — `.env`; вебхук — `max:webhook`      | да     |
 | `VK_*`                        | Supabase Secrets; локальная копия — `.env`; Callback API — `vk:webhook` | да     |
+| `PUSH_VAPID_PUBLIC_KEY`       | Supabase Secrets; локальная копия — `.env`                              | нет    |
+| `PUSH_VAPID_PRIVATE_KEY`      | Supabase Secrets; локальная копия — `.env`                              | да     |
+| `PUSH_VAPID_SUBJECT`          | Supabase Secrets; контакт `mailto:` или сайт                            | нет    |
 | Адрес функции для расписания  | Vault `events_cron_api_url`                                             | нет    |
 | Пароль SMTP (ключ Resend)     | локальный `.env` (`AUTH_SMTP_PASS`), уходит в проект `config push`      | да     |
 | Публичная конфигурация сборки | GitHub → Settings → Variables: `VITE_SUPABASE_*`, `PAGES_CUSTOM_DOMAIN` | нет    |
@@ -73,6 +76,9 @@ npx supabase link --project-ref fbhndmsmusbqntdymnaz
 
 5. Новые секреты функции — `npx supabase secrets set --env-file <файл>`
    из временного файла вне репозитория; затем файл удалить.
+   Для push подготовить все три `PUSH_VAPID_*` значения и задать их этим
+   способом до выпуска функции и клиента. Частичная настройка отключает
+   push целиком. Подробности — в [руководстве PWA](pwa.md).
 6. Клиент:
 
    ```sh

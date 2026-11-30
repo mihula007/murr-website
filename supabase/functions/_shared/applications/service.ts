@@ -30,6 +30,7 @@ import { ApiError } from '../http/errors.ts'
 import { parseBody } from '../http/validation.ts'
 import { joinedOnAfterRoleChange, moscowDate } from '../membership.ts'
 import { notify } from '../notifications/service.ts'
+import { dispatchPushQueueAfterCommit } from '../push/service.ts'
 import { voteRepository } from '../votes/repository.ts'
 import { withLeaders } from '../votes/service.ts'
 import {
@@ -369,6 +370,7 @@ async function decide(
   await withTransaction(deps.db, (tx) =>
     applyApplicationDecision(tx, deps, reviewer, input, from, decisions),
   )
+  await dispatchPushQueueAfterCommit(deps)
   return loadDetails(
     deps,
     deps.db,

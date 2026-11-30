@@ -26,6 +26,10 @@ import { withTransaction, type Executor } from '../db/client.ts'
 import { decodeCursor, splitPage } from '../http/cursor.ts'
 import { withMessageCounts } from '../discussions/counts.ts'
 import { runInBackground } from '../background.ts'
+import {
+  dispatchPushQueueAfterCommit,
+  enqueueBroadcastPush,
+} from '../push/service.ts'
 import { syncVoteMessages } from '../messenger/sync.ts'
 import { ApiError } from '../http/errors.ts'
 import { parseBody } from '../http/validation.ts'
@@ -202,6 +206,13 @@ export async function createVote(
       },
       input.options,
     )
+    await enqueueBroadcastPush(tx, {
+      category: 'votes',
+      sourceKind: 'vote',
+      sourceId: voteId,
+      targetKind: 'vote',
+      targetId: voteId,
+    })
     await writeAudit(tx, {
       category: 'votes',
       action: 'vote_created',
@@ -212,6 +223,7 @@ export async function createVote(
     })
     return voteId
   })
+  await dispatchPushQueueAfterCommit(deps)
   return loadVoteDetails(deps, deps.db, manager, id)
 }
 

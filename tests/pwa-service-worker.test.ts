@@ -24,29 +24,54 @@ class FakeMessageChannel {
 
 function makeWorker(source: string, clientSafe = true) {
   const listeners = new Map<string, (event: never) => void>()
-  const cache = { addAll: vi.fn(async () => undefined), match: vi.fn() }
+  const cache = {
+    addAll: vi.fn<(urls: string[]) => Promise<void>>(async () => undefined),
+    match: vi.fn<(request?: unknown) => Promise<unknown>>(
+      async () => undefined,
+    ),
+  }
   const client = {
-    postMessage: vi.fn((message: { type?: string }, ports?: FakePort[]) => {
+    postMessage: vi.fn<
+      (message: { type?: string }, ports?: FakePort[]) => void
+    >((message, ports) => {
       if (message.type === 'PWA_CHECK_DIRTY') {
         ports?.[0]?.postMessage({ safe: clientSafe })
       }
     }),
   }
   const caches = {
-    open: vi.fn(async () => cache),
-    keys: vi.fn(async () => ['murr-static-old', 'other-cache']),
-    delete: vi.fn(async () => true),
-    match: vi.fn(async () => ({ offline: true })),
+    open: vi.fn<() => Promise<typeof cache>>(async () => cache),
+    keys: vi.fn<() => Promise<string[]>>(async () => [
+      'murr-static-old',
+      'other-cache',
+    ]),
+    delete: vi.fn<(name: string) => Promise<boolean>>(async () => true),
+    match: vi.fn<(request: unknown) => Promise<unknown>>(async () => ({
+      offline: true,
+    })),
   }
   const self = {
-    registration: { scope: 'https://pwmurr.ru/' },
+    registration: {
+      scope: 'https://pwmurr.ru/',
+      showNotification: vi.fn<
+        (
+          title: string,
+          options: { body: string; data: { path: string } },
+        ) => Promise<void>
+      >(async () => undefined),
+    },
     location: { origin: 'https://pwmurr.ru' },
     addEventListener: (type: string, listener: (event: never) => void) =>
       listeners.set(type, listener),
-    skipWaiting: vi.fn(async () => undefined),
-    clients: { matchAll: vi.fn(async () => [client]) },
+    skipWaiting: vi.fn<() => Promise<void>>(async () => undefined),
+    clients: {
+      matchAll: vi.fn<() => Promise<unknown[]>>(async () => [client]),
+      openWindow: vi.fn<(url: string) => Promise<void>>(async () => undefined),
+    },
   }
-  const fetcher = vi.fn(async () => ({ online: true }))
+  const fetcher = vi.fn<() => Promise<{ online: boolean }>>(async () => ({
+    online: true,
+  }))
   new Function('self', 'caches', 'fetch', 'URL', 'MessageChannel', source)(
     self,
     caches,
@@ -93,7 +118,7 @@ describe('Service Worker Murr', () => {
         method: 'GET',
         mode: 'cors',
       },
-      respondWith: vi.fn(),
+      respondWith: vi.fn<(response: Promise<unknown>) => void>(),
     }
 
     worker.listeners.get('fetch')?.(event as never)
@@ -117,8 +142,7 @@ describe('Service Worker Murr', () => {
         method: 'GET',
         mode: 'navigate',
       },
-      respondWith: (promise: Promise<unknown>) =>
-        (response = promise),
+      respondWith: (promise: Promise<unknown>) => (response = promise),
     } as never)
 
     await expect(response).resolves.toBe(offlinePage)
@@ -179,5 +203,49 @@ describe('Service Worker Murr', () => {
     expect(worker.client.postMessage).toHaveBeenCalledWith({
       type: 'PWA_UPDATE_BLOCKED',
     })
+  })
+
+  it('показывает нейтральный push и ведёт к hash-странице объекта', async () => {
+    const worker = makeWorker(
+      createServiceWorkerSource('abc123', ['./index.html']),
+    )
+    let pending: Promise<void> | undefined
+    worker.listeners.get('push')?.({
+      data: {
+        json: () => ({
+          title: 'Murr',
+          body: 'Новое событие.',
+          target: { kind: 'event', id: 'event-1' },
+        }),
+      },
+      waitUntil: (promise: Promise<void>) => (pending = promise),
+    } as never)
+    await pending
+    const options = worker.self.registration.showNotification.mock.calls[0]?.[1]
+    expect(options?.body).toBe('Новое событие.')
+    expect(options?.data.path).toBe('https://pwmurr.ru/#/events/event-1')
+  })
+
+  it('не использует ссылку из данных уведомления, если она ведёт за пределы сайта', async () => {
+    const worker = makeWorker(
+      createServiceWorkerSource('abc123', ['./index.html']),
+    )
+    const navigate = vi.fn<(url: string) => Promise<unknown>>(
+      async () => undefined,
+    )
+    const focus = vi.fn<() => Promise<void>>(async () => undefined)
+    const client = { navigate, focus }
+    worker.self.clients.matchAll.mockResolvedValueOnce([client] as never)
+    let pending: Promise<void> | undefined
+    worker.listeners.get('notificationclick')?.({
+      notification: {
+        close: vi.fn<() => void>(),
+        data: { path: 'https://evil.example/' },
+      },
+      waitUntil: (promise: Promise<void>) => (pending = promise),
+    } as never)
+    await pending
+    expect(navigate).toHaveBeenCalledWith('https://pwmurr.ru/#/')
+    expect(focus).toHaveBeenCalledOnce()
   })
 })

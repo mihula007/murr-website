@@ -33,6 +33,7 @@ import { decodeCursor, splitPage } from '../http/cursor.ts'
 import { parseBody } from '../http/validation.ts'
 import { INTERNAL_ROLES } from '../membership.ts'
 import { notify } from '../notifications/service.ts'
+import { dispatchPushQueueAfterCommit } from '../push/service.ts'
 import { groupRepository } from './repository.ts'
 
 /*
@@ -237,7 +238,7 @@ export async function moveMember(
 ): Promise<EventGroupsResponse> {
   const manager = await requireOfficerPermission(deps, actor, 'groups.manage')
   const input = parseBody(moveMemberSchema, body)
-  return withTransaction(deps.db, async (tx) => {
+  const result = await withTransaction(deps.db, async (tx) => {
     const event = await lockOpen(tx, input.eventId, 'update')
     const group =
       input.groupId === null
@@ -299,6 +300,8 @@ export async function moveMember(
     }
     return groupsResponse(tx, input.eventId)
   })
+  await dispatchPushQueueAfterCommit(deps)
+  return result
 }
 
 /** Лидер из участников этой группы или «Без лидера» (GRP-08). */
@@ -309,7 +312,7 @@ export async function setGroupLeader(
 ): Promise<EventGroupsResponse> {
   const manager = await requireOfficerPermission(deps, actor, 'groups.manage')
   const input = parseBody(setLeaderSchema, body)
-  return withTransaction(deps.db, async (tx) => {
+  const result = await withTransaction(deps.db, async (tx) => {
     const { group, event } = await lockGroup(tx, input.groupId)
     requireUnlockedGroup(group)
     if (input.userId !== null) {
@@ -335,6 +338,8 @@ export async function setGroupLeader(
     }
     return groupsResponse(tx, group.event_id)
   })
+  await dispatchPushQueueAfterCommit(deps)
+  return result
 }
 
 /** Переключение общего замка группы (GRP-30), без аудита и уведомлений. */
@@ -598,7 +603,7 @@ export async function applyGroupTemplate(
 ): Promise<EventGroupsResponse> {
   const manager = await requireOfficerPermission(deps, actor, 'groups.manage')
   const input = parseBody(applyGroupTemplateSchema, body)
-  return withTransaction(deps.db, async (tx) => {
+  const result = await withTransaction(deps.db, async (tx) => {
     const event = await lockOpen(tx, input.eventId, 'update')
     if ((await groupRepository.lockedGroups(tx, input.eventId)).length > 0) {
       throw new ApiError('group_locked')
@@ -645,4 +650,6 @@ export async function applyGroupTemplate(
     }
     return groupsResponse(tx, input.eventId)
   })
+  await dispatchPushQueueAfterCommit(deps)
+  return result
 }

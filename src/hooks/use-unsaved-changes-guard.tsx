@@ -21,7 +21,9 @@ import { registerUnsavedForm } from './unsaved-changes-state'
 export function useUnsavedChangesGuard(isDirty: boolean) {
   const formId = useRef(Symbol('unsaved-form'))
   useEffect(() => {
-    if (!isDirty) return
+    if (!isDirty) {
+      return
+    }
     return registerUnsavedForm(formId.current)
   }, [isDirty])
 
