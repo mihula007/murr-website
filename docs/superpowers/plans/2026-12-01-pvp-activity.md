@@ -1,6 +1,6 @@
 # PvP-Only Activity Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Limit every activity view and count to completed PvP events while preserving all event archive data.
 
@@ -32,7 +32,8 @@
 **Files:**
 
 - Modify: `supabase/functions/_shared/activity/repository.ts`
-- Test: `tests/server/activity.test.ts`
+- Modify: `supabase/functions/_shared/roster/repository.ts`
+- Test: `tests/server/activity.test.ts`, `tests/server/roster-dynamics.test.ts`
 
 **Interfaces:**
 
@@ -40,23 +41,23 @@
 - `periodRecords(db, period)` supplies snapshots for all record-based activity queries.
 - `activityRepository.correctionBase(db, userId)` computes the attendance baseline for manual corrections.
 
-- [ ] **Step 1: Add failing server coverage**
+- [x] **Step 1: Add failing server coverage**
 
-Extend the closed-event fixture to accept `pvp`, `pve`, and `clan`; create one completed event of each type with participant records. Assert that summary counts, event count, history, selected-event options, selected-event detail, member history and stats, attendance rating, and month top contain only PvP. Assert a non-PvP event ID is unavailable from activity detail. Add a correction case proving excluded records do not affect the correction baseline.
+Extend the closed-event fixture to accept `pvp`, `pve`, and `clan`; create one completed event of each type with participant records. Assert that summary counts, event count, history, selected-event options, selected-event detail, member history and stats, attendance rating, and month top contain only PvP. Assert a non-PvP event ID is unavailable from activity detail. Add a correction case proving excluded records do not affect the correction baseline. In weekly member dynamics, mix PvP, PvE, and clan events in a week and add a week with only non-PvP events; assert counts include only PvP and the non-PvP-only week is absent.
 
-- [ ] **Step 2: Run the focused tests and verify failure**
+- [x] **Step 2: Run the focused tests and verify failure**
 
-Run: `npx vitest run --config vitest.server.config.ts tests/server/activity.test.ts`
+Run: `npx vitest run --config vitest.server.config.ts tests/server/activity.test.ts tests/server/roster-dynamics.test.ts`
 
 Expected: new assertions fail because PvE and clan events are currently included.
 
-- [ ] **Step 3: Filter shared repository inputs**
+- [x] **Step 3: Filter shared repository inputs**
 
-Add `e.event_type = 'pvp'` in both `periodRecords` and `closedEvents`. This covers aggregation, event counts, paged history, event options, event details, member stats, correction baselines, ratings, and month top while leaving event storage and groups unchanged.
+Add `e.event_type = 'pvp'` in both `periodRecords` and `closedEvents`, and in the weekly attendance query in `roster/repository.ts`. These cover aggregation, event counts, paged history, event options, event details, member stats, correction baselines, ratings, month top, and weekly dynamics while leaving event storage and groups unchanged.
 
-- [ ] **Step 4: Run focused server tests**
+- [x] **Step 4: Run focused server tests**
 
-Run: `npx vitest run --config vitest.server.config.ts tests/server/activity.test.ts`
+Run: `npx vitest run --config vitest.server.config.ts tests/server/activity.test.ts tests/server/roster-dynamics.test.ts`
 
 Expected: PASS for PvP-only and existing activity behavior.
 
@@ -71,11 +72,11 @@ Expected: PASS for PvP-only and existing activity behavior.
 - The migration updates existing rows in `app.activity_stat_adjustments`.
 - Existing correction APIs continue to store deltas against the filtered PvP baseline from Task 1.
 
-- [ ] **Step 1: Write the one-time update**
+- [x] **Step 1: Write the one-time update**
 
 Set only `visited_delta`, `missed_delta`, and `unmarked_delta` to zero for existing rows. Do not change leadership/day columns or event snapshots.
 
-- [ ] **Step 2: Apply the migration locally and inspect affected values**
+- [x] **Step 2: Apply the migration locally and inspect affected values**
 
 Run: `npx supabase migration up --local`
 
@@ -86,6 +87,7 @@ Expected: the migration succeeds; its update preserves `leader_count_delta`, `da
 **Files:**
 
 - Create: `e2e/activity-pvp-only.spec.ts`
+- Modify: `e2e/groups.spec.ts`, `e2e/activity-corrections.spec.ts`, `e2e/roster-dynamics.spec.ts`
 - Modify: `docs/requirements/11-activity.md`
 
 **Interfaces:**
@@ -93,26 +95,26 @@ Expected: the migration succeeds; its update preserves `leader_count_delta`, `da
 - The browser uses the existing `activity` page, rating page, and Excel export.
 - E2E creates and closes three event types through the existing test API helpers.
 
-- [ ] **Step 1: Add a failing Playwright scenario**
+- [x] **Step 1: Add a failing Playwright scenario**
 
-Create and close one event of each type with unique titles and a shared test participant. Sign in as an officer; assert only the PvP title appears in activity history and event selection, the rating reflects only PvP records, and the downloaded workbook contains no PvE or clan titles. Confirm the three events still exist in the event archive.
+Create and close one event of each type with unique titles and a shared test participant. Search by their shared unique title suffix; assert only the PvP title appears in activity history and event selection, the rating reflects only PvP records, and the downloaded workbook contains no PvE or clan titles. Confirm the three events still exist in the event archive. Change older E2E fixtures to PvP wherever their purpose expects an activity record or count.
 
-- [ ] **Step 2: Add ACT-24 implementation status and align acceptance notes**
+- [x] **Step 2: Add ACT-24 implementation status and align acceptance notes**
 
 Mark ACT-24 implemented and record the coverage in the existing requirements status table after the behavior is verified.
 
-- [ ] **Step 3: Run the quick checks**
+- [x] **Step 3: Run the quick checks**
 
 Run: `npm run check:quick`
 
 Expected: secret, style, architecture, formatting, lint, type, and changed-file Vitest checks pass.
 
-- [ ] **Step 4: Run backend checks**
+- [x] **Step 4: Run backend checks**
 
 Run: `npm run test:server`
 
 Expected: all server tests pass.
 
-- [ ] **Step 5: Save implementation in Conventional Commits**
+- [x] **Step 5: Save implementation in Conventional Commits**
 
 Commit the implementation, tests, migration, and verified requirement status with a `fix(activity): ...` message. Do not push; publishing happens only after the manual review and explicit acceptance.
