@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from '@tanstack/react-router'
 import { Menu } from 'lucide-react'
 import { sumCounts, type NavCategory } from '@/app/navigation'
@@ -451,11 +452,14 @@ export function MobileNav({ categories, counts }: MobileNavProps) {
           className="pointer-events-none absolute top-1.5 right-1.5 ring-2 ring-surface-header"
         />
       </SheetTrigger>
-      <div
-        aria-hidden="true"
-        className="fixed inset-y-0 left-0 z-50 w-[25px] touch-pan-y touch-pinch-zoom lg:hidden"
-        data-drawer-edge
-      />
+      {createPortal(
+        <div
+          aria-hidden="true"
+          className="fixed inset-y-0 left-0 z-50 w-[25px] touch-pan-y touch-pinch-zoom lg:hidden"
+          data-drawer-edge
+        />,
+        document.body,
+      )}
       <SheetContent
         contentRef={setDrawerElement}
         overlayRef={setOverlayElement}

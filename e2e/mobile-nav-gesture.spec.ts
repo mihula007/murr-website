@@ -43,9 +43,14 @@ test('мобильное меню следует за пальцем и сохр
 
   const menuButton = page.getByRole('button', { name: 'Открыть меню' })
   await expect(menuButton).toBeVisible()
-  await dispatchTouchPointer(page, 'pointerdown', 8, 160)
+  const edge = page.locator('[data-drawer-edge]')
+  const edgeBounds = await edge.boundingBox()
+  expect(edgeBounds?.y).toBe(0)
+  expect(edgeBounds?.height).toBe(page.viewportSize()?.height)
+  const swipeY = (page.viewportSize()?.height ?? 844) - 100
+  await dispatchTouchPointer(page, 'pointerdown', 8, swipeY)
   await page.waitForTimeout(40)
-  await dispatchTouchPointer(page, 'pointermove', 60, 162)
+  await dispatchTouchPointer(page, 'pointermove', 60, swipeY + 2)
 
   const drawer = page.getByRole('dialog')
   await expect(drawer).toBeVisible()
@@ -68,7 +73,7 @@ test('мобильное меню следует за пальцем и сохр
       element.style.getPropertyValue('--gesture-x').replace('px', ''),
     ),
   )
-  await dispatchTouchPointer(page, 'pointermove', 40, 162)
+  await dispatchTouchPointer(page, 'pointermove', 40, swipeY + 2)
   const reversedX = Number(
     await drawer.evaluate((element) =>
       element.style.getPropertyValue('--gesture-x').replace('px', ''),

@@ -105,6 +105,7 @@ describe('MobileNav drawer gestures', () => {
 
     const edge = document.querySelector('[data-drawer-edge]')
     expect(edge).toBeTruthy()
+    expect(edge?.parentElement).toBe(document.body)
     expect(edge?.classList.contains('touch-pan-y')).toBe(true)
     expect(edge?.classList.contains('touch-pinch-zoom')).toBe(true)
 
