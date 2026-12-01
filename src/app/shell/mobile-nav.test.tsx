@@ -100,6 +100,19 @@ describe('MobileNav drawer gestures', () => {
     expect(overlay?.hasAttribute('data-dragging')).toBe(true)
   })
 
+  it('reserves the opening edge for horizontal drawer gestures', () => {
+    render(<MobileNav categories={categories} />)
+
+    const edge = document.querySelector('[data-drawer-edge]')
+    expect(edge).toBeTruthy()
+    expect(edge?.classList.contains('touch-pan-y')).toBe(true)
+    expect(edge?.classList.contains('touch-pinch-zoom')).toBe(true)
+
+    pointer('pointerdown', { x: 8, y: 120 }, edge as HTMLElement)
+    pointer('pointermove', { x: 80, y: 121 })
+    expect(screen.getByRole('dialog')).toBeTruthy()
+  })
+
   it('restores a closed drawer when the pointer gesture is cancelled', async () => {
     render(<MobileNav categories={categories} />)
 

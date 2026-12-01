@@ -451,6 +451,11 @@ export function MobileNav({ categories, counts }: MobileNavProps) {
           className="pointer-events-none absolute top-1.5 right-1.5 ring-2 ring-surface-header"
         />
       </SheetTrigger>
+      <div
+        aria-hidden="true"
+        className="fixed inset-y-0 left-0 z-50 w-[25px] touch-pan-y touch-pinch-zoom lg:hidden"
+        data-drawer-edge
+      />
       <SheetContent
         contentRef={setDrawerElement}
         overlayRef={setOverlayElement}
