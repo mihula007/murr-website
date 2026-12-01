@@ -593,6 +593,17 @@ function BoardRoom() {
       </RouteGate>
     )
   }
+  if (search.invite && join.isError) {
+    return (
+      <ErrorState
+        message="Не удалось присоединиться. Проверьте ссылку и подключение."
+        onRetry={() => {
+          joined.current = false
+          join.reset()
+        }}
+      />
+    )
+  }
   if (state.isPending || (search.invite && join.isPending)) {
     return <LoadingState label="Подключаемся к доске…" />
   }
