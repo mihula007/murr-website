@@ -95,7 +95,6 @@ export function MobileNav({ categories, counts }: MobileNavProps) {
   const overlayRef = useRef<HTMLDivElement>(null)
   const gestureRef = useRef<DrawerGesture | null>(null)
   const closeTimerRef = useRef<number | null>(null)
-  const settleTimerRef = useRef<number | null>(null)
   const clickResetTimerRef = useRef<number | null>(null)
   const suppressClickRef = useRef(false)
   const openRef = useRef(false)
@@ -150,10 +149,6 @@ export function MobileNav({ categories, counts }: MobileNavProps) {
       if (closeTimerRef.current !== null) {
         window.clearTimeout(closeTimerRef.current)
         closeTimerRef.current = null
-      }
-      if (settleTimerRef.current !== null) {
-        window.clearTimeout(settleTimerRef.current)
-        settleTimerRef.current = null
       }
       gestureRef.current = null
       setDragging(false)
@@ -275,10 +270,6 @@ export function MobileNav({ categories, counts }: MobileNavProps) {
         return
       }
 
-      if (settleTimerRef.current !== null) {
-        window.clearTimeout(settleTimerRef.current)
-        settleTimerRef.current = null
-      }
       setGestureSettling(false)
       clearCloseTimer()
       if (event.cancelable) {
@@ -355,10 +346,6 @@ export function MobileNav({ categories, counts }: MobileNavProps) {
 
         if (targetOpen) {
           setOpen(true)
-          settleTimerRef.current = window.setTimeout(() => {
-            settleTimerRef.current = null
-            setGestureSettling(false)
-          }, duration)
         } else {
           clearCloseTimer()
           closeTimerRef.current = window.setTimeout(closeWhenIdle, duration)
@@ -435,10 +422,6 @@ export function MobileNav({ categories, counts }: MobileNavProps) {
       window.removeEventListener('click', handleClick, true)
       window.removeEventListener('keydown', clearClickSuppression)
       clearCloseTimer()
-      if (settleTimerRef.current !== null) {
-        window.clearTimeout(settleTimerRef.current)
-        settleTimerRef.current = null
-      }
       if (clickResetTimerRef.current !== null) {
         window.clearTimeout(clickResetTimerRef.current)
       }

@@ -100,7 +100,7 @@ describe('MobileNav drawer gestures', () => {
     expect(overlay?.hasAttribute('data-dragging')).toBe(true)
   })
 
-  it('keeps the enter animation disabled while a swipe settles open', () => {
+  it('keeps the enter animation disabled after a swipe settles open', async () => {
     render(<MobileNav categories={categories} />)
 
     const edge = document.querySelector('[data-drawer-edge]') as HTMLElement
@@ -117,6 +117,10 @@ describe('MobileNav drawer gestures', () => {
         'data-[gesture-settling]:data-[state=open]:animate-none',
       ),
     ).toBe(true)
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 320))
+    })
+    expect(drawer.hasAttribute('data-gesture-settling')).toBe(true)
   })
 
   it('reserves the opening edge for horizontal drawer gestures', () => {
