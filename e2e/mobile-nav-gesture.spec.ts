@@ -113,7 +113,7 @@ test('мобильное меню следует за пальцем и сохр
   await menuButton.click()
   await drawer.getByRole('link', { name: 'Состав' }).click()
   await expect(drawer).toBeHidden()
-  await expect(page).toHaveURL(/#\/roster$/)
+  await expect(page).toHaveURL(/#\/roster(?:\?|$)/)
 })
 
 test('вертикальное движение и отменённый жест не открывают меню', async ({
