@@ -1,4 +1,4 @@
-export type StoredFile = { size: number; head: Uint8Array }
+export type StoredFile = { size: number; head: Uint8Array; bytes?: Uint8Array }
 
 /** Операции Storage, которые сервисы выполняют от имени сервера. */
 export type StorageGateway = {
@@ -73,7 +73,7 @@ export function createStorageGateway(
         return null
       }
       const bytes = new Uint8Array(await response.arrayBuffer())
-      return { size: bytes.byteLength, head: bytes.slice(0, 16) }
+      return { size: bytes.byteLength, head: bytes.slice(0, 32), bytes }
     },
     async list(bucket, folder) {
       const response = await call(

@@ -137,6 +137,9 @@ import {
   boardClear,
   boardCreate,
   boardFinish,
+  boardBackgroundStart,
+  boardBackgroundComplete,
+  boardBackgroundRemove,
   boardHeartbeat,
   boardInviteRefresh,
   boardInviteRevoke,
@@ -327,6 +330,12 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
     'board/clear': ({ actor, body }) => boardClear(deps, actor, body),
     'board/finish': ({ actor, body }) => boardFinish(deps, actor, body),
     'board/heartbeat': ({ actor, body }) => boardHeartbeat(deps, actor, body),
+    'board/background-start': ({ actor, body }) =>
+      boardBackgroundStart(deps, actor, body),
+    'board/background-complete': ({ actor, body }) =>
+      boardBackgroundComplete(deps, actor, body),
+    'board/background-remove': ({ actor, body }) =>
+      boardBackgroundRemove(deps, actor, body),
     'board/cleanup': ({ headers }) =>
       boardCleanup(deps, headers.get('x-cron-secret')),
     'catalog/classes': () => listClasses(deps.db),

@@ -8,6 +8,7 @@ export const BOARD_EVENTS = [
   'cursor',
   'clear',
   'finished',
+  'background',
 ] as const
 export type BoardEventName = (typeof BOARD_EVENTS)[number]
 export type BoardRealtimeEvent = {

@@ -113,6 +113,79 @@ export const boardRepository = {
       .where('status', '=', 'current')
       .executeTakeFirst()
   },
+  insertPendingBackground(
+    tx: Executor,
+    input: {
+      id: string
+      sessionId: string
+      path: string
+      mimeType: string
+      sizeBytes: number
+      width: number
+      height: number
+    },
+  ) {
+    return tx
+      .insertInto('app.board_backgrounds')
+      .values({
+        id: input.id,
+        session_id: input.sessionId,
+        path: input.path,
+        mime_type: input.mimeType,
+        size_bytes: input.sizeBytes,
+        width: input.width,
+        height: input.height,
+        status: 'pending',
+      })
+      .execute()
+  },
+  pendingBackground(tx: Executor, sessionId: string, id: string) {
+    return tx
+      .selectFrom('app.board_backgrounds')
+      .selectAll()
+      .where('session_id', '=', sessionId)
+      .where('id', '=', id)
+      .where('status', '=', 'pending')
+      .forUpdate()
+      .executeTakeFirst()
+  },
+  backgroundById(db: Executor, id: string) {
+    return db
+      .selectFrom('app.board_backgrounds')
+      .selectAll()
+      .where('id', '=', id)
+      .executeTakeFirst()
+  },
+  markBackground(
+    tx: Executor,
+    id: string,
+    status: 'current' | 'delete_pending',
+  ) {
+    return tx
+      .updateTable('app.board_backgrounds')
+      .set({ status })
+      .where('id', '=', id)
+      .execute()
+  },
+  deleteBackground(db: Executor, id: string) {
+    return db.deleteFrom('app.board_backgrounds').where('id', '=', id).execute()
+  },
+  cleanupBackgrounds(db: Executor, pendingBefore: string) {
+    return db
+      .selectFrom('app.board_backgrounds')
+      .selectAll()
+      .where((eb) =>
+        eb.or([
+          eb('status', '=', 'delete_pending'),
+          eb.and([
+            eb('status', '=', 'pending'),
+            eb('created_at', '<=', pendingBefore),
+          ]),
+        ]),
+      )
+      .limit(100)
+      .execute()
+  },
   members(db: Executor, sessionId: string) {
     return db
       .selectFrom('app.board_members as m')

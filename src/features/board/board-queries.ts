@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { BoardSessionState } from '@contracts/board'
 import { boardApi } from './board-api'
+import { uploadBoardBackground } from '@/lib/supabase/board-storage'
+import type { PreparedBoardImage } from './images'
 
 export const boardKeys = {
   all: ['clan-board'] as const,
@@ -102,6 +104,53 @@ export function useFinishBoard() {
     onSuccess: async (_result, sessionId) => {
       queryClient.removeQueries({ queryKey: boardKeys.state(sessionId) })
       await queryClient.invalidateQueries({ queryKey: boardKeys.sessions() })
+    },
+  })
+}
+
+export function useBoardBackground(sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: async (image: PreparedBoardImage) => {
+      const upload = await boardApi.backgroundStart({
+        sessionId,
+        mimeType: image.mimeType,
+        sizeBytes: image.sizeBytes,
+        width: image.width,
+        height: image.height,
+      })
+      await uploadBoardBackground({
+        ...upload,
+        blob: image.blob,
+        mimeType: image.mimeType,
+      })
+      return await boardApi.backgroundComplete(sessionId, upload.backgroundId)
+    },
+    onSuccess: async (result) => {
+      queryClient.setQueryData<BoardSessionState>(
+        boardKeys.state(sessionId),
+        (state) =>
+          state ? { ...state, background: result.background } : state,
+      )
+      await queryClient.invalidateQueries({
+        queryKey: boardKeys.state(sessionId),
+      })
+    },
+  })
+}
+
+export function useRemoveBoardBackground(sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () => boardApi.backgroundRemove(sessionId),
+    onSuccess: async () => {
+      queryClient.setQueryData<BoardSessionState>(
+        boardKeys.state(sessionId),
+        (state) => (state ? { ...state, background: null } : state),
+      )
+      await queryClient.invalidateQueries({
+        queryKey: boardKeys.state(sessionId),
+      })
     },
   })
 }

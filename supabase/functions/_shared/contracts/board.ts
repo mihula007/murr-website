@@ -141,6 +141,11 @@ export const boardBackgroundStartSchema = z.object({
   width: z.number().int().min(1).max(BOARD_MAX_BACKGROUND_DIMENSION),
   height: z.number().int().min(1).max(BOARD_MAX_BACKGROUND_DIMENSION),
 })
+export const boardBackgroundCompleteSchema = z.object({
+  ...boardSessionIdSchema.shape,
+  backgroundId: uuidSchema,
+})
+export const boardBackgroundRemoveSchema = boardSessionIdSchema
 
 export type BoardSessionSummary = {
   id: string
@@ -182,6 +187,7 @@ export type BoardSessionState = {
   } | null
   operations: BoardOperationRecord[]
 }
+export type BoardBackground = NonNullable<BoardSessionState['background']>
 export type BoardPresenceMember = {
   userId: string
   nickname: string

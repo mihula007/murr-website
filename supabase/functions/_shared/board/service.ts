@@ -14,6 +14,9 @@ import {
 } from '../auth/actor.ts'
 import {
   boardCreateSchema,
+  boardBackgroundStartSchema,
+  boardBackgroundCompleteSchema,
+  boardBackgroundRemoveSchema,
   boardHeartbeatSchema,
   boardJoinSchema,
   boardOperationSchema,
@@ -31,6 +34,10 @@ import { withTransaction, type Executor } from '../db/client.ts'
 import { ApiError } from '../http/errors.ts'
 import { parseBody } from '../http/validation.ts'
 import { boardRepository } from './repository.ts'
+import {
+  inspectBoardImage,
+  assertBoardImageDimensions,
+} from '../contracts/board-image.ts'
 
 const BUCKET = 'board-backgrounds'
 const OWNER_ROLES = ['officer', 'master', 'admin'] as const
@@ -584,6 +591,147 @@ export async function boardHeartbeat(
   })
   return { ok: true }
 }
+export async function boardBackgroundStart(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const user = owner(actor)
+  const input = parseBody(boardBackgroundStartSchema, body)
+  const id = randomUUID()
+  const extension =
+    input.mimeType === 'image/png'
+      ? 'png'
+      : input.mimeType === 'image/jpeg'
+        ? 'jpg'
+        : 'webp'
+  const path = `${input.sessionId}/${id}.${extension}`
+  await withTransaction(deps.db, async (tx) => {
+    await sessionOwner(deps, tx, input.sessionId, user, true)
+    await boardRepository.insertPendingBackground(tx, {
+      id,
+      sessionId: input.sessionId,
+      path,
+      mimeType: input.mimeType,
+      sizeBytes: input.sizeBytes,
+      width: input.width,
+      height: input.height,
+    })
+  })
+  try {
+    const upload = await deps.storage.createUploadUrl(BUCKET, path)
+    return { backgroundId: id, ...upload }
+  } catch (error) {
+    await boardRepository.deleteBackground(deps.db, id)
+    throw error
+  }
+}
+export async function boardBackgroundComplete(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const user = owner(actor)
+  const input = parseBody(boardBackgroundCompleteSchema, body)
+  const pending = await boardRepository.backgroundById(
+    deps.db,
+    input.backgroundId,
+  )
+  if (
+    !pending ||
+    pending.session_id !== input.sessionId ||
+    pending.status !== 'pending'
+  ) {
+    throw new ApiError('not_found')
+  }
+  await sessionOwner(deps, deps.db, input.sessionId, user)
+  const file = await deps.storage.read(BUCKET, pending.path)
+  try {
+    if (
+      !file?.bytes ||
+      file.size !== pending.size_bytes ||
+      file.size > 1_048_576
+    ) {
+      throw new Error('board_image_invalid')
+    }
+    const info = inspectBoardImage(file.bytes)
+    assertBoardImageDimensions(info)
+    if (
+      info.mimeType !== pending.mime_type ||
+      info.width !== pending.width ||
+      info.height !== pending.height
+    ) {
+      throw new Error('board_image_invalid')
+    }
+  } catch {
+    // Keep metadata if Storage deletion fails; the scheduled cleanup retries it.
+    await deps.storage.remove(BUCKET, [pending.path])
+    await boardRepository.deleteBackground(deps.db, pending.id)
+    throw new ApiError('validation_failed')
+  }
+  const previous = await withTransaction(deps.db, async (tx) => {
+    await sessionOwner(deps, tx, input.sessionId, user, true)
+    const current = await boardRepository.currentBackground(tx, input.sessionId)
+    await boardRepository.markBackground(tx, pending.id, 'current')
+    if (current) {
+      await boardRepository.markBackground(tx, current.id, 'delete_pending')
+    }
+    await boardRepository.touchSession(
+      tx,
+      input.sessionId,
+      deps.now().toISOString(),
+    )
+    return current
+  })
+  const signedUrl = await deps.storage.signedUrl(BUCKET, pending.path, 300)
+  await writeRealtime(deps, input.sessionId, 'background', {
+    background: {
+      path: pending.path,
+      mimeType: pending.mime_type,
+      sizeBytes: pending.size_bytes,
+      width: pending.width,
+      height: pending.height,
+      signedUrl,
+    },
+  })
+  if (previous) {
+    await deps.storage.remove(BUCKET, [previous.path])
+    await boardRepository.deleteBackground(deps.db, previous.id)
+  }
+  return {
+    background: {
+      path: pending.path,
+      mimeType: pending.mime_type,
+      sizeBytes: pending.size_bytes,
+      width: pending.width,
+      height: pending.height,
+      signedUrl,
+    },
+  }
+}
+export async function boardBackgroundRemove(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const user = owner(actor)
+  const { sessionId } = parseBody(boardBackgroundRemoveSchema, body)
+  const current = await withTransaction(deps.db, async (tx) => {
+    await sessionOwner(deps, tx, sessionId, user, true)
+    const found = await boardRepository.currentBackground(tx, sessionId)
+    if (found) {
+      await boardRepository.markBackground(tx, found.id, 'delete_pending')
+    }
+    await boardRepository.touchSession(tx, sessionId, deps.now().toISOString())
+    return found
+  })
+  await writeRealtime(deps, sessionId, 'background', { background: null })
+  if (current) {
+    await deps.storage.remove(BUCKET, [current.path])
+    await boardRepository.deleteBackground(deps.db, current.id)
+  }
+  return { sessionId }
+}
 export async function boardCleanup(deps: AppDeps, secret: string | null) {
   if (!deps.cronSecret || secret !== deps.cronSecret) {
     throw new ApiError('forbidden')
@@ -594,6 +742,18 @@ export async function boardCleanup(deps: AppDeps, secret: string | null) {
     new Date(deps.now().getTime() - 30 * 60_000).toISOString(),
   )
   let removed = 0
+  const oldUploads = await boardRepository.cleanupBackgrounds(
+    deps.db,
+    new Date(deps.now().getTime() - 60 * 60_000).toISOString(),
+  )
+  for (const background of oldUploads) {
+    try {
+      await deps.storage.remove(BUCKET, [background.path])
+      await boardRepository.deleteBackground(deps.db, background.id)
+    } catch {
+      /* Retry on the next scheduled run. */
+    }
+  }
   for (const row of rows) {
     try {
       if (row.status === 'active' && new Date(row.expires_at) > deps.now()) {

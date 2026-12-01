@@ -38,4 +38,22 @@ export const boardApi = {
     callApi<{ sessionId: string }>('board/finish', { sessionId }),
   heartbeat: (sessionIds: string[]) =>
     callApi<{ ok: boolean }>('board/heartbeat', { sessionIds }),
+  backgroundStart: (input: {
+    sessionId: string
+    mimeType: string
+    sizeBytes: number
+    width: number
+    height: number
+  }) =>
+    callApi<{ backgroundId: string; path: string; token: string }>(
+      'board/background-start',
+      input,
+    ),
+  backgroundComplete: (sessionId: string, backgroundId: string) =>
+    callApi<{ background: BoardSessionState['background'] }>(
+      'board/background-complete',
+      { sessionId, backgroundId },
+    ),
+  backgroundRemove: (sessionId: string) =>
+    callApi<{ sessionId: string }>('board/background-remove', { sessionId }),
 }

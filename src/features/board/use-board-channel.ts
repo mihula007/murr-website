@@ -137,6 +137,20 @@ export function useBoardChannel({
         await channelRef.current?.close()
         return
       }
+      if (event.event === 'background') {
+        const background = event.payload.background
+        queryClient.setQueryData<BoardSessionState>(
+          boardKeys.state(sessionId),
+          {
+            ...snapshot,
+            background:
+              background && typeof background === 'object'
+                ? (background as BoardSessionState['background'])
+                : null,
+          },
+        )
+        return
+      }
       if (event.event === 'preview') {
         const authorId = event.payload.authorId
         if (
