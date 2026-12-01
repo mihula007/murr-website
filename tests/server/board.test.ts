@@ -58,6 +58,9 @@ describe('board API routes', () => {
       'board/finish',
       'board/heartbeat',
       'board/cleanup',
+      'board/background-start',
+      'board/background-complete',
+      'board/background-remove',
     ]) {
       expect(routes[operation], `${operation} is registered`).toBeTypeOf(
         'function',
@@ -95,6 +98,89 @@ describe('board API routes', () => {
     `.execute(db)
     expect(stored.rows[0]?.invite_hash).toMatch(/^[a-f0-9]{64}$/)
     expect(stored.rows[0]?.invite_hash).not.toBe(result.inviteToken)
+  })
+
+  it('creates a pending private background only for the owner and verifies actual bytes before making it current', async () => {
+    const stored: string[] = []
+    const imageBytes = Uint8Array.from([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+      0, 0x07, 0x80, 0, 0, 0x04, 0x38,
+    ])
+    const backgroundDeps: AppDeps = {
+      ...deps,
+      storage: {
+        ...deps.storage,
+        createUploadUrl: async (_bucket, path) => ({
+          path,
+          token: 'signed-once',
+        }),
+        read: async () => ({
+          size: imageBytes.length,
+          head: imageBytes.slice(0, 32),
+          bytes: imageBytes,
+        }),
+        signedUrl: async () => 'https://storage.example/signed',
+        remove: async (_bucket, paths) => {
+          stored.push(...paths)
+        },
+      },
+    }
+    const backgroundRoutes = createRoutes(backgroundDeps)
+    const { user, actor } = await roleActor('officer')
+    const { actor: member } = await roleActor('member')
+    const created = (await backgroundRoutes['board/create']!({
+      actor,
+      body: { title: 'Карта' },
+      headers: new Headers(),
+    })) as { session: { id: string } }
+    const input = {
+      sessionId: created.session.id,
+      mimeType: 'image/png',
+      sizeBytes: imageBytes.length,
+      width: 1920,
+      height: 1080,
+    }
+    await expect(
+      backgroundRoutes['board/background-start']!({
+        actor: member,
+        body: input,
+        headers: new Headers(),
+      }),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+    const upload = (await backgroundRoutes['board/background-start']!({
+      actor,
+      body: input,
+      headers: new Headers(),
+    })) as { backgroundId: string; path: string; token: string }
+    expect(upload.token).toBe('signed-once')
+    await expect(
+      backgroundRoutes['board/background-complete']!({
+        actor,
+        body: {
+          sessionId: created.session.id,
+          backgroundId: upload.backgroundId,
+        },
+        headers: new Headers(),
+      }),
+    ).resolves.toMatchObject({
+      background: { path: upload.path, mimeType: 'image/png' },
+    })
+    const result = (await backgroundRoutes['board/state']!({
+      actor,
+      body: { sessionId: created.session.id },
+      headers: new Headers(),
+    })) as { background: { path: string } }
+    expect(result.background.path).toBe(upload.path)
+    expect(stored).toEqual([])
+    await expect(
+      backgroundRoutes['board/finish']!({
+        actor,
+        body: { sessionId: created.session.id },
+        headers: new Headers(),
+      }),
+    ).resolves.toBeTruthy()
+    expect(stored).toEqual([upload.path])
+    expect(user.id).toBeTruthy()
   })
 
   it('only admits internal users using an active invite and limits sessions to joined rooms', async () => {

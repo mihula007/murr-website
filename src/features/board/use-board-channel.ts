@@ -334,6 +334,18 @@ export function useBoardChannel({
     return () => window.clearInterval(timer)
   }, [showRemoteCursors])
 
+  useEffect(() => {
+    if (!enabled || !sessionId || !userId || status !== 'connected') {
+      return
+    }
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void boardApi.heartbeat([sessionId]).catch(() => undefined)
+      }
+    }, 5 * 60_000)
+    return () => window.clearInterval(timer)
+  }, [enabled, sessionId, status, userId])
+
   const sendPreview = useCallback(
     (action: Record<string, unknown>, drawingCount: number) => {
       const channel = channelRef.current

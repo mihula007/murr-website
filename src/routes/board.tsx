@@ -517,8 +517,16 @@ function BoardRoom() {
           ? { type: tool, from, to: point, color, width }
           : null
     if (preview) {
-      channel.sendPreview(preview, 1)
+      channel.sendPreview(
+        preview,
+        Math.max(
+          1,
+          channel.presence.filter((member) => member.status === 'drawing')
+            .length,
+        ),
+      )
     }
+    channel.sendCursor(point)
   }
   const pointerUp = () => {
     if (handStart.current) {

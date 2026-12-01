@@ -314,8 +314,14 @@ export async function boardJoin(deps: AppDeps, actor: Actor, body: unknown) {
 export async function boardState(deps: AppDeps, actor: Actor, body: unknown) {
   const user = member(actor)
   const { sessionId } = parseBody(boardSessionIdSchema, body)
-  const session = await activeSession(deps, deps.db, sessionId)
-  await requireMember(deps.db, sessionId, user.userId)
+  const session = await withTransaction(deps.db, async (tx) => {
+    const row = await activeSession(deps, tx, sessionId, true)
+    await requireMember(tx, sessionId, user.userId)
+    const now = deps.now().toISOString()
+    await boardRepository.heartbeat(tx, sessionId, user.userId, now)
+    await boardRepository.touchSession(tx, sessionId, now)
+    return row
+  })
   const background = await boardRepository.currentBackground(deps.db, sessionId)
   const memberRows = await boardRepository.members(deps.db, sessionId)
   const signedUrl = background

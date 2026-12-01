@@ -3,17 +3,16 @@ export function previewIntervalMs(participants: number, activeDrawers: number) {
   if (receivers === 0) {
     return 200
   }
-  // Keep the room below roughly 90 preview deliveries per second. One send
-  // is charged once per receiving participant by the free Realtime quota.
+  // Keep room sends plus recipient deliveries near 8 messages per second so
+  // other site features retain most of the project's Realtime capacity.
   return Math.max(
-    200,
-    Math.ceil((receivers * Math.max(1, activeDrawers) * 1000) / 90),
+    250,
+    Math.ceil((participants * Math.max(1, activeDrawers) * 1000) / 8),
   )
 }
 
 export function cursorIntervalMs(participants: number) {
-  const receivers = Math.max(0, participants - 1)
-  return Math.max(500, Math.ceil((receivers * 1000) / 90))
+  return Math.max(1000, Math.ceil((participants * participants * 1000) / 2))
 }
 
 export function messageBytes(value: unknown) {

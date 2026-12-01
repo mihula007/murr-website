@@ -270,6 +270,7 @@ const APP_TABLES = [
   'broadcast_templates',
   'broadcast_drafts',
   'user_deletions',
+  'board_sessions',
   'character_stat_history',
   'kh_reward_history',
   'kh_queue_rejoin_waitlist',
@@ -453,6 +454,25 @@ const demoMember = byRole('member')[0]
 const demoOfficer = byRole('officer')[0]
 const demoAdmin = byRole('admin')[0]
 const demoMaster = byRole('master')[0]
+const demoBoardId = randomUUID()
+await insert('board_sessions', [
+  {
+    id: demoBoardId,
+    owner_id: demoOfficer!.id,
+    title: 'Учебная тактика',
+    status: 'active',
+    state: { elements: [], history: {} },
+    created_at: iso(NOW),
+    last_activity_at: iso(NOW),
+    expires_at: iso(NOW + DAY),
+  },
+])
+await insert('board_members', [
+  { session_id: demoBoardId, user_id: demoOfficer!.id },
+  { session_id: demoBoardId, user_id: demoMember!.id },
+])
+await sql`insert into public.board_realtime_memberships (session_id, user_id)
+  values (${demoBoardId}, ${demoOfficer!.id}), (${demoBoardId}, ${demoMember!.id})`
 await sql`insert into app.kh_queue_settings
   (id, max_active_queues, limited_queue_keys)
   values (true, 14, array[

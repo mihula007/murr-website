@@ -75,10 +75,17 @@ describe('board API wrapper', () => {
 
 describe('board realtime budget', () => {
   it('adapts previews and cursors to fanout size and tracks payload bytes', () => {
-    expect(previewIntervalMs(2, 1)).toBe(200)
+    expect(previewIntervalMs(2, 1)).toBe(250)
     expect(previewIntervalMs(30, 1)).toBeGreaterThan(200)
     expect(previewIntervalMs(30, 30)).toBeGreaterThan(previewIntervalMs(30, 1))
-    expect(cursorIntervalMs(30)).toBeGreaterThanOrEqual(500)
+    for (const participants of [2, 5, 10, 20, 30]) {
+      const interval = previewIntervalMs(participants, participants)
+      expect(
+        (participants * participants * 1000) / interval,
+      ).toBeLessThanOrEqual(8)
+      expect(cursorIntervalMs(participants)).toBeGreaterThanOrEqual(1000)
+    }
+    expect((30 * 30 * 1000) / cursorIntervalMs(30)).toBeLessThanOrEqual(2)
     expect(messageBytes({ x: 1 })).toBeGreaterThan(0)
   })
 })
