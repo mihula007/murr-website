@@ -1,0 +1,183 @@
+import { randomUUID } from 'node:crypto'
+import { sql } from 'kysely'
+import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import {
+  createRoutes,
+  type AppDeps,
+} from '../../supabase/functions/_shared/app.ts'
+import {
+  GUEST,
+  type Actor,
+} from '../../supabase/functions/_shared/auth/actor.ts'
+import type { AccessRole } from '../../supabase/functions/_shared/contracts/account.ts'
+import {
+  actorOf,
+  createProfiledUser,
+  resetAppData,
+  testDb,
+  testDeps,
+} from './support.ts'
+
+const db = testDb()
+const deps: AppDeps = testDeps(db)
+const routes = createRoutes(deps)
+
+beforeEach(() => resetAppData(db))
+afterAll(() => db.destroy())
+
+function callBoard(
+  operation: string,
+  actor: Actor,
+  body: unknown = {},
+  headers = new Headers(),
+) {
+  const route = routes[operation]
+  expect(route, `${operation} is registered`).toBeTypeOf('function')
+  return route!({ actor, body, headers })
+}
+
+async function roleActor(role: AccessRole) {
+  const user = await createProfiledUser(db, role)
+  return { user, actor: await actorOf(db, user.id) }
+}
+
+describe('board API routes', () => {
+  it('registers the private session lifecycle operations on the existing api', () => {
+    const routes = createRoutes(deps)
+
+    for (const operation of [
+      'board/sessions',
+      'board/create',
+      'board/join',
+      'board/leave',
+      'board/invite-refresh',
+      'board/invite-revoke',
+      'board/state',
+      'board/operation',
+      'board/clear',
+      'board/finish',
+      'board/heartbeat',
+      'board/cleanup',
+    ]) {
+      expect(routes[operation], `${operation} is registered`).toBeTypeOf(
+        'function',
+      )
+    }
+  })
+
+  it('lets managers create sessions and rejects other roles', async () => {
+    await expect(
+      callBoard('board/create', GUEST, { title: 'Осада' }),
+    ).rejects.toMatchObject({
+      code: 'not_authenticated',
+    })
+    for (const role of ['applicant', 'reader', 'member'] as const) {
+      const { actor } = await roleActor(role)
+      await expect(
+        callBoard('board/create', actor, { title: 'Осада' }),
+      ).rejects.toMatchObject({
+        code: 'forbidden',
+      })
+    }
+
+    const { actor } = await roleActor('officer')
+    await expect(
+      callBoard('board/create', actor, { title: '  Осада  ' }),
+    ).resolves.toMatchObject({
+      session: { title: 'Осада' },
+      inviteToken: expect.any(String),
+    })
+    const result = (await callBoard('board/create', actor, {
+      title: 'Крепость',
+    })) as { session: { id: string }; inviteToken: string }
+    const stored = await sql<{ invite_hash: string }>`
+      select invite_hash from app.board_sessions where id = ${result.session.id}
+    `.execute(db)
+    expect(stored.rows[0]?.invite_hash).toMatch(/^[a-f0-9]{64}$/)
+    expect(stored.rows[0]?.invite_hash).not.toBe(result.inviteToken)
+  })
+
+  it('only admits internal users using an active invite and limits sessions to joined rooms', async () => {
+    const { actor: owner } = await roleActor('officer')
+    const { actor: member } = await roleActor('member')
+    const { actor: outsider } = await roleActor('member')
+    const created = (await callBoard('board/create', owner, {
+      title: 'Атака',
+    })) as { session: { id: string }; inviteToken: string }
+
+    await expect(
+      callBoard('board/join', outsider, {
+        sessionId: created.session.id,
+        inviteToken: 'x'.repeat(48),
+      }),
+    ).rejects.toMatchObject({ code: 'not_found' })
+    const joined = await callBoard('board/join', member, {
+      sessionId: created.session.id,
+      inviteToken: created.inviteToken,
+    })
+    expect(joined).toMatchObject({ sessionId: created.session.id })
+    await expect(callBoard('board/sessions', member)).resolves.toMatchObject({
+      items: [{ id: created.session.id, title: 'Атака' }],
+    })
+    await expect(callBoard('board/sessions', outsider)).resolves.toMatchObject({
+      items: [],
+    })
+  })
+
+  it('rotates invites without removing existing members', async () => {
+    const { actor: owner } = await roleActor('officer')
+    const { actor: member } = await roleActor('member')
+    const { actor: newcomer } = await roleActor('member')
+    const created = (await callBoard('board/create', owner, {
+      title: 'Оборона',
+    })) as { session: { id: string }; inviteToken: string }
+    await callBoard('board/join', member, {
+      sessionId: created.session.id,
+      inviteToken: created.inviteToken,
+    })
+    const rotated = (await callBoard('board/invite-refresh', owner, {
+      sessionId: created.session.id,
+    })) as { inviteToken: string }
+    expect(rotated.inviteToken).not.toBe(created.inviteToken)
+    await expect(
+      callBoard('board/join', newcomer, {
+        sessionId: created.session.id,
+        inviteToken: created.inviteToken,
+      }),
+    ).rejects.toMatchObject({ code: 'not_found' })
+    await expect(
+      callBoard('board/state', member, { sessionId: created.session.id }),
+    ).resolves.toMatchObject({ sessionId: created.session.id })
+  })
+
+  it('stores completed operations once and restores the current state from PostgreSQL', async () => {
+    const { actor: owner } = await roleActor('officer')
+    const created = (await callBoard('board/create', owner, {
+      title: 'Мост',
+    })) as { session: { id: string } }
+    const operationId = randomUUID()
+    const operation = {
+      sessionId: created.session.id,
+      operationId,
+      action: {
+        type: 'stroke',
+        points: [
+          { x: 10, y: 20 },
+          { x: 30, y: 40 },
+        ],
+        color: '#ff0000',
+        width: 4,
+      },
+    }
+    const first = await callBoard('board/operation', owner, operation)
+    const duplicate = await callBoard('board/operation', owner, operation)
+    expect(duplicate).toEqual(first)
+    expect(first).toMatchObject({ version: 1, operationId })
+    await expect(
+      callBoard('board/state', owner, { sessionId: created.session.id }),
+    ).resolves.toMatchObject({
+      version: 1,
+      state: { elements: [{ id: operationId, action: { type: 'stroke' } }] },
+    })
+  })
+})

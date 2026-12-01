@@ -151,6 +151,194 @@ export type Database = {
           },
         ]
       }
+      board_backgrounds: {
+        Row: {
+          created_at: string
+          height: number
+          id: string
+          mime_type: string
+          path: string
+          session_id: string
+          size_bytes: number
+          status: string
+          width: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          height: number
+          id?: string
+          mime_type: string
+          path: string
+          session_id: string
+          size_bytes: number
+          status: string
+          width: number
+        }
+        Update: {
+          created_at?: string
+          height?: number
+          id?: string
+          mime_type?: string
+          path?: string
+          session_id?: string
+          size_bytes?: number
+          status?: string
+          width?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'board_backgrounds_session_id_fkey'
+            columns: ['session_id']
+            isOneToOne: false
+            referencedRelation: 'board_sessions'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      board_members: {
+        Row: {
+          joined_at: string
+          last_seen_at: string
+          redo_stack: NonNullable<Json>
+          session_id: string
+          undo_stack: NonNullable<Json>
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          joined_at?: string
+          last_seen_at?: string
+          redo_stack?: NonNullable<Json>
+          session_id: string
+          undo_stack?: NonNullable<Json>
+          user_id: string
+        }
+        Update: {
+          joined_at?: string
+          last_seen_at?: string
+          redo_stack?: NonNullable<Json>
+          session_id?: string
+          undo_stack?: NonNullable<Json>
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'board_members_session_id_fkey'
+            columns: ['session_id']
+            isOneToOne: false
+            referencedRelation: 'board_sessions'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'board_members_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      board_operations: {
+        Row: {
+          action: Json | null
+          author_id: string | null
+          created_at: string
+          operation_id: string
+          session_id: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          action?: Json | null
+          author_id?: string | null
+          created_at?: string
+          operation_id: string
+          session_id: string
+          version: number
+        }
+        Update: {
+          action?: Json | null
+          author_id?: string | null
+          created_at?: string
+          operation_id?: string
+          session_id?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'board_operations_author_id_fkey'
+            columns: ['author_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'board_operations_session_id_fkey'
+            columns: ['session_id']
+            isOneToOne: false
+            referencedRelation: 'board_sessions'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      board_sessions: {
+        Row: {
+          action_count: number
+          cleanup_attempts: number
+          cleanup_error: string | null
+          created_at: string
+          expires_at: string
+          id: string
+          invite_hash: string | null
+          last_activity_at: string
+          owner_id: string
+          state: NonNullable<Json>
+          status: string
+          title: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          action_count?: number
+          cleanup_attempts?: number
+          cleanup_error?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          invite_hash?: string | null
+          last_activity_at?: string
+          owner_id: string
+          state?: NonNullable<Json>
+          status?: string
+          title: string
+          version?: number
+        }
+        Update: {
+          action_count?: number
+          cleanup_attempts?: number
+          cleanup_error?: string | null
+          created_at?: string
+          expires_at?: string
+          id?: string
+          invite_hash?: string | null
+          last_activity_at?: string
+          owner_id?: string
+          state?: NonNullable<Json>
+          status?: string
+          title?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'board_sessions_owner_id_fkey'
+            columns: ['owner_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       broadcast_drafts: {
         Row: {
           author_id: string

@@ -133,6 +133,20 @@ import {
 } from './roster/service.ts'
 import { listForgeCatalog } from './forge/service.ts'
 import {
+  boardCleanup,
+  boardClear,
+  boardCreate,
+  boardFinish,
+  boardHeartbeat,
+  boardInviteRefresh,
+  boardInviteRevoke,
+  boardJoin,
+  boardLeave,
+  boardOperation,
+  boardSessions,
+  boardState,
+} from './board/service.ts'
+import {
   issueKhReward,
   joinKhQueue,
   leaveKhQueue,
@@ -279,6 +293,11 @@ export type Background = (task: () => Promise<void>) => Promise<void>
 export type AppDeps = {
   db: Db
   storage: StorageGateway
+  realtimeSend?: (input: {
+    topic: string
+    event: string
+    payload: Record<string, string>
+  }) => Promise<void>
   authAdmin: AuthAdminGateway
   now: () => Date
   /** null — выпуск по расписанию не принимается. */
@@ -295,6 +314,21 @@ export type AppDeps = {
 
 export function createRoutes(deps: AppDeps): Record<string, Route> {
   return {
+    'board/sessions': ({ actor }) => boardSessions(deps, actor),
+    'board/create': ({ actor, body }) => boardCreate(deps, actor, body),
+    'board/join': ({ actor, body }) => boardJoin(deps, actor, body),
+    'board/leave': ({ actor, body }) => boardLeave(deps, actor, body),
+    'board/invite-refresh': ({ actor, body }) =>
+      boardInviteRefresh(deps, actor, body),
+    'board/invite-revoke': ({ actor, body }) =>
+      boardInviteRevoke(deps, actor, body),
+    'board/state': ({ actor, body }) => boardState(deps, actor, body),
+    'board/operation': ({ actor, body }) => boardOperation(deps, actor, body),
+    'board/clear': ({ actor, body }) => boardClear(deps, actor, body),
+    'board/finish': ({ actor, body }) => boardFinish(deps, actor, body),
+    'board/heartbeat': ({ actor, body }) => boardHeartbeat(deps, actor, body),
+    'board/cleanup': ({ headers }) =>
+      boardCleanup(deps, headers.get('x-cron-secret')),
     'catalog/classes': () => listClasses(deps.db),
     'account/check-nickname': ({ body }) => checkNickname(deps, body),
     'account/me': ({ actor }) => getMe(deps, actor),
@@ -495,6 +529,23 @@ export function createApp(
   const deps: AppDeps = {
     db: createDb(env.dbUrl),
     storage: createStorageGateway(env.supabaseUrl, env.serviceKey),
+    realtimeSend: async ({ topic, event, payload }) => {
+      const response = await fetch(
+        `${env.supabaseUrl}/realtime/v1/api/broadcast`,
+        {
+          method: 'POST',
+          headers: {
+            apikey: env.serviceKey,
+            Authorization: `Bearer ${env.serviceKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            messages: [{ topic, event, payload, private: true }],
+          }),
+        },
+      )
+      if (!response.ok) throw new Error(`Realtime broadcast ${response.status}`)
+    },
     authAdmin: createAuthAdminGateway(env.supabaseUrl, env.serviceKey),
     now: () => new Date(),
     cronSecret: env.cronSecret || null,

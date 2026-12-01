@@ -12,6 +12,7 @@ export const AUDIT_CATEGORIES = [
   'market',
   'broadcast',
   'officer_permissions',
+  'boards',
 ] as const
 export type AuditCategory = (typeof AUDIT_CATEGORIES)[number]
 
@@ -25,6 +26,7 @@ export const AUDIT_CATEGORY_LABELS: Record<AuditCategory, string> = {
   market: 'Рынок',
   broadcast: 'Рассылка',
   officer_permissions: 'Права офицеров',
+  boards: 'Доски',
 }
 
 /** Журнал — большой список (Q-68): курсор по убыванию, фильтры на сервере. */

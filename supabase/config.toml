@@ -51,6 +51,12 @@ public = false
 file_size_limit = "1MiB"
 allowed_mime_types = ["image/jpeg", "image/png", "image/webp"]
 
+# Временные приватные игровые карты досок (DSK-17–20).
+[storage.buckets.board-backgrounds]
+public = false
+file_size_limit = "1MiB"
+allowed_mime_types = ["image/jpeg", "image/png", "image/webp"]
+
 [storage.analytics]
 enabled = false
 

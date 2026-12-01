@@ -1,6 +1,7 @@
 import { profileRepository } from '../account/repository.ts'
 import { AVATAR_BUCKET } from '../account/avatars.ts'
 import { accountRepository } from '../accounts/repository.ts'
+import { cleanupOwnedBoardSessions } from '../board/service.ts'
 import type { AppDeps } from '../app.ts'
 import { auditPerson, writeAudit } from '../audit/service.ts'
 import { requireRole, type Actor, type ProfiledActor } from '../auth/actor.ts'
@@ -84,6 +85,7 @@ async function startDeletion(
 
 /** Этап 1: личные файлы через Storage API до транзакции БД. */
 async function deleteFiles(deps: AppDeps, userId: string) {
+  await cleanupOwnedBoardSessions(deps, userId)
   await emptyFolder(deps.storage, AVATAR_BUCKET, userId)
   await emptyFolder(deps.storage, PUBLICATION_BUCKET, uploadFolder(userId))
   await withTransaction(deps.db, async (tx) => {

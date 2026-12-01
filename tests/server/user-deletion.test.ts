@@ -782,9 +782,10 @@ describe('user deletion: failures and retry (Q-74, Q-75)', () => {
     // Транзакция этапа БД выполняет все изменения и падает до фиксации.
     let transactions = 0
     const failingDb = new Proxy(db, {
-      get(real, key, receiver) {
+      get(real, key) {
         if (key !== 'transaction') {
-          return Reflect.get(real, key, receiver)
+          const value = Reflect.get(real, key, real)
+          return typeof value === 'function' ? value.bind(real) : value
         }
         return () => {
           transactions += 1
