@@ -94,10 +94,8 @@ export async function prepareBoardImage(
       context.clearRect(0, 0, width, height)
       context.drawImage(bitmap, 0, 0, width, height)
       for (const type of ['image/webp', 'image/jpeg'] as const) {
-        let supported = false
         for (const quality of QUALITIES) {
           const blob = await canvasBlob(canvas, type, quality)
-          supported ||= blob.type === type
           if (blob.type !== type) {
             break
           }
@@ -114,9 +112,6 @@ export async function prepareBoardImage(
               filename: `map.${suffix(type)}`,
             }
           }
-        }
-        if (type === 'image/webp' && supported) {
-          break
         }
       }
       if (Math.max(width, height) <= MIN_OPTIMIZED_DIMENSION) {
