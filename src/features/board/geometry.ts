@@ -118,3 +118,22 @@ export function simplifyPoints(
   const right = simplifyPoints(points.slice(farthestIndex), tolerance)
   return [...left.slice(0, -1), ...right]
 }
+
+/** Enforces the wire limit while retaining the first and final pointer sample. */
+export function limitPoints(
+  points: readonly BoardPoint[],
+  maximum: number,
+): BoardPoint[] {
+  if (points.length <= maximum) {
+    return [...points]
+  }
+  if (maximum < 2) {
+    return points.length ? [points[0]!] : []
+  }
+  return Array.from({ length: maximum }, (_, index) => {
+    const sourceIndex = Math.round(
+      (index * (points.length - 1)) / (maximum - 1),
+    )
+    return points[sourceIndex]!
+  })
+}

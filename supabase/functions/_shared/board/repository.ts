@@ -344,13 +344,6 @@ export const boardRepository = {
       .where('session_id', '=', sessionId)
       .execute()
   },
-  backgroundPaths(db: Executor, sessionId: string) {
-    return db
-      .selectFrom('app.board_backgrounds')
-      .select('path')
-      .where('session_id', '=', sessionId)
-      .execute()
-  },
   ownerSessions(db: Executor, ownerId: string) {
     return db
       .selectFrom('app.board_sessions')
@@ -359,11 +352,25 @@ export const boardRepository = {
       .execute()
   },
   markClosing(db: Executor, sessionId: string) {
-    return db
-      .updateTable('app.board_sessions')
-      .set({ status: 'closing', invite_hash: null })
-      .where('id', '=', sessionId)
-      .execute()
+    return sql`
+      update app.board_sessions
+      set status = 'closing', invite_hash = null,
+          state = '{"elements":[],"history":{}}'::jsonb
+      where id = ${sessionId}::uuid
+    `.execute(db)
+  },
+  clearClosingData(db: Executor, sessionId: string) {
+    return (async () => {
+      await sql`delete from app.board_operations where session_id = ${sessionId}::uuid`.execute(
+        db,
+      )
+      await sql`delete from app.board_members where session_id = ${sessionId}::uuid`.execute(
+        db,
+      )
+      await sql`delete from public.board_realtime_memberships where session_id = ${sessionId}::uuid`.execute(
+        db,
+      )
+    })()
   },
   deleteSession(db: Executor, sessionId: string) {
     return db

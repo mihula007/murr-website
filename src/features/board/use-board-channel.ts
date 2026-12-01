@@ -125,6 +125,14 @@ export function useBoardChannel({
 
   const applyIncoming = useCallback(
     async (event: BoardRealtimeEvent) => {
+      if (event.event === 'access-revoked') {
+        if (event.payload.userId === userId) {
+          setStatus('disconnected')
+          queryClient.removeQueries({ queryKey: boardKeys.state(sessionId) })
+          await channelRef.current?.close()
+        }
+        return
+      }
       let snapshot = queryClient.getQueryData<BoardSessionState>(
         boardKeys.state(sessionId),
       )
@@ -242,7 +250,7 @@ export function useBoardChannel({
         state: nextState,
       })
     },
-    [queryClient, refreshState, sessionId],
+    [queryClient, refreshState, sessionId, userId],
   )
 
   const enqueueEvent = useCallback(

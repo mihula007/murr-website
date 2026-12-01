@@ -102,6 +102,7 @@ describe('board API routes', () => {
 
   it('creates a pending private background only for the owner and verifies actual bytes before making it current', async () => {
     const stored: string[] = []
+    const files = new Set<string>()
     const imageBytes = Uint8Array.from([
       0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0, 0,
       0, 0x07, 0x80, 0, 0, 0x04, 0x38,
@@ -110,18 +111,19 @@ describe('board API routes', () => {
       ...deps,
       storage: {
         ...deps.storage,
-        createUploadUrl: async (_bucket, path) => ({
-          path,
-          token: 'signed-once',
-        }),
         read: async () => ({
           size: imageBytes.length,
           head: imageBytes.slice(0, 32),
           bytes: imageBytes,
         }),
         signedUrl: async () => 'https://storage.example/signed',
+        list: async (_bucket, folder) =>
+          [...files].filter((path) => path.startsWith(`${folder}/`)),
         remove: async (_bucket, paths) => {
           stored.push(...paths)
+          for (const path of paths) {
+            files.delete(path)
+          }
         },
       },
     }
@@ -151,8 +153,7 @@ describe('board API routes', () => {
       actor,
       body: input,
       headers: new Headers(),
-    })) as { backgroundId: string; path: string; token: string }
-    expect(upload.token).toBe('signed-once')
+    })) as { backgroundId: string; path: string }
     await expect(
       backgroundRoutes['board/background-complete']!({
         actor,
@@ -165,6 +166,7 @@ describe('board API routes', () => {
     ).resolves.toMatchObject({
       background: { path: upload.path, mimeType: 'image/png' },
     })
+    files.add(upload.path)
     const result = (await backgroundRoutes['board/state']!({
       actor,
       body: { sessionId: created.session.id },
@@ -180,6 +182,18 @@ describe('board API routes', () => {
       }),
     ).resolves.toBeTruthy()
     expect(stored).toEqual([upload.path])
+    const closed = await sql<{ id: string }>`
+      select id
+      from app.board_sessions where id = ${created.session.id}
+    `.execute(db)
+    expect(closed.rows).toEqual([])
+    await expect(
+      backgroundRoutes['board/state']!({
+        actor,
+        body: { sessionId: created.session.id },
+        headers: new Headers(),
+      }),
+    ).rejects.toMatchObject({ code: 'not_found' })
     expect(user.id).toBeTruthy()
   })
 
@@ -265,5 +279,63 @@ describe('board API routes', () => {
       version: 1,
       state: { elements: [{ id: operationId, action: { type: 'stroke' } }] },
     })
+  })
+
+  it('retries closed-session Storage cleanup after a partial failure', async () => {
+    const { actor: owner } = await roleActor('officer')
+    const created = (await callBoard('board/create', owner, {
+      title: 'Временная карта',
+    })) as { session: { id: string } }
+    await sql`
+      update app.board_sessions
+      set status = 'closing', invite_hash = null
+      where id = ${created.session.id}
+    `.execute(db)
+
+    let objectExists = true
+    let failedOnce = false
+    const cleanupDeps: AppDeps = {
+      ...deps,
+      cronSecret: 'board-cron-test',
+      storage: {
+        ...deps.storage,
+        list: async () => (objectExists ? ['map/file.png'] : []),
+        remove: async () => {
+          if (!failedOnce) {
+            failedOnce = true
+            throw new Error('temporary_storage_failure')
+          }
+          objectExists = false
+        },
+      },
+    }
+    const cleanup = createRoutes(cleanupDeps)['board/cleanup']!
+    const first = (await cleanup({
+      headers: new Headers({ 'x-cron-secret': 'board-cron-test' }),
+      body: {},
+      actor: GUEST,
+    })) as { removed: number }
+    expect(first.removed).toBe(0)
+    await expect(
+      db
+        .selectFrom('app.board_sessions')
+        .select('id')
+        .where('id', '=', created.session.id)
+        .executeTakeFirst(),
+    ).resolves.toBeTruthy()
+
+    const second = (await cleanup({
+      headers: new Headers({ 'x-cron-secret': 'board-cron-test' }),
+      body: {},
+      actor: GUEST,
+    })) as { removed: number }
+    expect(second.removed).toBe(1)
+    await expect(
+      db
+        .selectFrom('app.board_sessions')
+        .select('id')
+        .where('id', '=', created.session.id)
+        .executeTakeFirst(),
+    ).resolves.toBeUndefined()
   })
 })

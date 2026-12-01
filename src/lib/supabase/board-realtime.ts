@@ -9,6 +9,7 @@ export const BOARD_EVENTS = [
   'clear',
   'finished',
   'background',
+  'access-revoked',
 ] as const
 export type BoardEventName = (typeof BOARD_EVENTS)[number]
 export type BoardRealtimeEvent = {

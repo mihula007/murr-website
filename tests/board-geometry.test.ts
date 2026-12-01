@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   arrowHead,
   elementBounds,
+  limitPoints,
   simplifyPoints,
   toBoardPoint,
 } from '../src/features/board/geometry.ts'
@@ -73,5 +74,13 @@ describe('board geometry', () => {
       { x: 0, y: 0 },
       { x: 20, y: 0 },
     ])
+  })
+
+  it('caps a long stroke without dropping its last pointer position', () => {
+    const points = Array.from({ length: 1_000 }, (_, x) => ({ x, y: x % 7 }))
+    const limited = limitPoints(points, 256)
+    expect(limited).toHaveLength(256)
+    expect(limited[0]).toEqual(points[0])
+    expect(limited.at(-1)).toEqual(points.at(-1))
   })
 })

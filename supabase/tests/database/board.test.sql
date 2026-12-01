@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(5);
+select plan(8);
 
 select is(
   (select count(*)::int from pg_tables
@@ -50,6 +50,39 @@ select ok(
       and with_check ilike '%cursor%'
   ),
   'браузер может рассылать только временные предпросмотры и курсоры'
+);
+
+select ok(
+  exists (
+    select 1 from pg_proc
+    where oid = 'public.can_access_board_realtime()'::regprocedure
+      and prosecdef
+      and prosrc ilike '%status = ''active''%'
+      and prosrc ilike '%access_role%'
+  ),
+  'приватный канал проверяет действующий сеанс и текущую роль участника'
+);
+
+select ok(
+  exists (
+    select 1 from pg_proc
+    where oid = 'public.can_upload_board_background(text)'::regprocedure
+      and prosecdef
+      and prosrc ilike '%status = ''active''%'
+      and prosrc ilike '%status = ''pending''%'
+      and prosrc ilike '%owner_id%'
+  ),
+  'загрузка фона имеет отдельную серверную проверку владельца'
+);
+
+select ok(
+  exists (
+    select 1 from pg_trigger
+    where tgname = 'board_access_revoked_after_role_change'
+      and tgrelid = 'app.profiles'::regclass
+      and not tgisinternal
+  ),
+  'смена роли уведомляет уже подключённые комнаты доски'
 );
 
 select * from finish();

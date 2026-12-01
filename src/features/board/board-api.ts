@@ -45,7 +45,7 @@ export const boardApi = {
     width: number
     height: number
   }) =>
-    callApi<{ backgroundId: string; path: string; token: string }>(
+    callApi<{ backgroundId: string; path: string }>(
       'board/background-start',
       input,
     ),

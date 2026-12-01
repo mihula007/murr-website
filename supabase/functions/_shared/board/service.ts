@@ -536,13 +536,14 @@ export async function boardClear(deps: AppDeps, actor: Actor, body: unknown) {
   return result
 }
 async function removeSessionFiles(deps: AppDeps, sessionId: string) {
-  const rows = await boardRepository.backgroundPaths(deps.db, sessionId)
-  if (rows.length) {
-    await deps.storage.remove(
-      BUCKET,
-      rows.map((r) => r.path),
-    )
+  for (let pass = 0; pass < 20; pass += 1) {
+    const paths = await deps.storage.list(BUCKET, sessionId)
+    if (paths.length === 0) {
+      return
+    }
+    await deps.storage.remove(BUCKET, paths)
   }
+  throw new Error('board_storage_folder_not_empty')
 }
 /** Account removal calls this before deleting the profile; a failed Storage
  * request leaves the session metadata in place so the deletion can be retried. */
@@ -552,7 +553,10 @@ export async function cleanupOwnedBoardSessions(
 ) {
   const rows = await boardRepository.ownerSessions(deps.db, ownerId)
   for (const row of rows) {
-    await boardRepository.markClosing(deps.db, row.id)
+    await withTransaction(deps.db, async (tx) => {
+      await boardRepository.markClosing(tx, row.id)
+      await boardRepository.clearClosingData(tx, row.id)
+    })
     await removeSessionFiles(deps, row.id)
     await boardRepository.deleteSession(deps.db, row.id)
   }
@@ -563,10 +567,7 @@ export async function boardFinish(deps: AppDeps, actor: Actor, body: unknown) {
   await withTransaction(deps.db, async (tx) => {
     await sessionOwner(deps, tx, sessionId, user, true)
     await boardRepository.markClosing(tx, sessionId)
-  })
-  await writeRealtime(deps, sessionId, 'finished', { sessionId })
-  await removeSessionFiles(deps, sessionId)
-  await withTransaction(deps.db, async (tx) => {
+    await boardRepository.clearClosingData(tx, sessionId)
     await writeAudit(tx, {
       category: 'boards',
       action: 'board_finished',
@@ -574,8 +575,10 @@ export async function boardFinish(deps: AppDeps, actor: Actor, body: unknown) {
       actor: auditPerson(user),
       target: { kind: 'board', id: sessionId },
     })
-    await boardRepository.deleteSession(tx, sessionId)
   })
+  await writeRealtime(deps, sessionId, 'finished', { sessionId })
+  await removeSessionFiles(deps, sessionId)
+  await boardRepository.deleteSession(deps.db, sessionId)
   return { sessionId }
 }
 export async function boardHeartbeat(
@@ -624,13 +627,7 @@ export async function boardBackgroundStart(
       height: input.height,
     })
   })
-  try {
-    const upload = await deps.storage.createUploadUrl(BUCKET, path)
-    return { backgroundId: id, ...upload }
-  } catch (error) {
-    await boardRepository.deleteBackground(deps.db, id)
-    throw error
-  }
+  return { backgroundId: id, path }
 }
 export async function boardBackgroundComplete(
   deps: AppDeps,
@@ -675,10 +672,21 @@ export async function boardBackgroundComplete(
     await boardRepository.deleteBackground(deps.db, pending.id)
     throw new ApiError('validation_failed')
   }
-  const previous = await withTransaction(deps.db, async (tx) => {
+  const result = await withTransaction(deps.db, async (tx) => {
     await sessionOwner(deps, tx, input.sessionId, user, true)
+    const lockedPending = await boardRepository.pendingBackground(
+      tx,
+      input.sessionId,
+      input.backgroundId,
+    )
     const current = await boardRepository.currentBackground(tx, input.sessionId)
-    await boardRepository.markBackground(tx, pending.id, 'current')
+    if (!lockedPending) {
+      if (current?.id === input.backgroundId) {
+        return { current, previous: null, changed: false }
+      }
+      throw new ApiError('not_found')
+    }
+    await boardRepository.markBackground(tx, lockedPending.id, 'current')
     if (current) {
       await boardRepository.markBackground(tx, current.id, 'delete_pending')
     }
@@ -687,30 +695,36 @@ export async function boardBackgroundComplete(
       input.sessionId,
       deps.now().toISOString(),
     )
-    return current
+    return { current: lockedPending, previous: current, changed: true }
   })
-  const signedUrl = await deps.storage.signedUrl(BUCKET, pending.path, 300)
-  await writeRealtime(deps, input.sessionId, 'background', {
-    background: {
-      path: pending.path,
-      mimeType: pending.mime_type,
-      sizeBytes: pending.size_bytes,
-      width: pending.width,
-      height: pending.height,
-      signedUrl,
-    },
-  })
-  if (previous) {
-    await deps.storage.remove(BUCKET, [previous.path])
-    await boardRepository.deleteBackground(deps.db, previous.id)
+  const signedUrl = await deps.storage.signedUrl(
+    BUCKET,
+    result.current.path,
+    300,
+  )
+  if (result.changed) {
+    await writeRealtime(deps, input.sessionId, 'background', {
+      background: {
+        path: result.current.path,
+        mimeType: result.current.mime_type,
+        sizeBytes: result.current.size_bytes,
+        width: result.current.width,
+        height: result.current.height,
+        signedUrl,
+      },
+    })
+  }
+  if (result.previous) {
+    await deps.storage.remove(BUCKET, [result.previous.path])
+    await boardRepository.deleteBackground(deps.db, result.previous.id)
   }
   return {
     background: {
-      path: pending.path,
-      mimeType: pending.mime_type,
-      sizeBytes: pending.size_bytes,
-      width: pending.width,
-      height: pending.height,
+      path: result.current.path,
+      mimeType: result.current.mime_type,
+      sizeBytes: result.current.size_bytes,
+      width: result.current.width,
+      height: result.current.height,
       signedUrl,
     },
   }
@@ -772,7 +786,13 @@ export async function boardCleanup(deps: AppDeps, secret: string | null) {
           continue
         }
       }
-      await boardRepository.markClosing(deps.db, row.id)
+      if (row.status === 'active') {
+        await withTransaction(deps.db, async (tx) => {
+          await boardRepository.markClosing(tx, row.id)
+          await boardRepository.clearClosingData(tx, row.id)
+        })
+        await writeRealtime(deps, row.id, 'finished', { sessionId: row.id })
+      }
       await removeSessionFiles(deps, row.id)
       await boardRepository.deleteSession(deps.db, row.id)
       removed += 1

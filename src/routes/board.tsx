@@ -30,7 +30,12 @@ import {
 import { useBoardChannel } from '@/features/board/use-board-channel'
 import { boardApi } from '@/features/board/board-api'
 import { drawBoard, drawBoardBackground } from '@/features/board/render'
-import { toBoardPoint, type BoardViewport } from '@/features/board/geometry'
+import {
+  simplifyPoints,
+  limitPoints,
+  toBoardPoint,
+  type BoardViewport,
+} from '@/features/board/geometry'
 import { elementBounds } from '@/features/board/geometry'
 import {
   exportBoardPng,
@@ -45,6 +50,7 @@ import {
 } from '@/features/board/board-queries'
 import {
   boardDrawActionSchema,
+  BOARD_MAX_POINTS,
   type BoardAction,
   type BoardDrawAction,
 } from '@contracts/board'
@@ -198,6 +204,7 @@ function BoardRoom() {
     showRemoteCursors: showCursors,
   })
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  const backgroundCanvasRef = useRef<HTMLCanvasElement>(null)
   const previewCanvasRef = useRef<HTMLCanvasElement>(null)
   const shellRef = useRef<HTMLElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -266,15 +273,18 @@ function BoardRoom() {
   }, [auth.status, id, join, navigate, router.history, search.invite])
   useEffect(() => {
     const canvas = canvasRef.current
+    const backgroundCanvas = backgroundCanvasRef.current
     const previewCanvas = previewCanvasRef.current
     const snapshot = state.data
-    if (!canvas || !previewCanvas || !snapshot) {
+    if (!canvas || !backgroundCanvas || !previewCanvas || !snapshot) {
       return
     }
     const box = canvas.getBoundingClientRect()
     const ratio = window.devicePixelRatio || 1
     canvas.width = Math.max(1, Math.round(box.width * ratio))
     canvas.height = Math.max(1, Math.round(box.height * ratio))
+    backgroundCanvas.width = canvas.width
+    backgroundCanvas.height = canvas.height
     previewCanvas.width = canvas.width
     previewCanvas.height = canvas.height
     const ctx = canvas.getContext('2d')
@@ -296,13 +306,15 @@ function BoardRoom() {
       panX: viewport.panX * ratio,
       panY: viewport.panY * ratio,
     }
-    ctx.fillStyle = '#ebe9e3'
-    ctx.fillRect(0, 0, box.width, box.height)
+    const backgroundContext = backgroundCanvas.getContext('2d')
+    if (!backgroundContext) {
+      return
+    }
     const image = new Image()
     const render = () => {
-      ctx.fillStyle = '#ebe9e3'
-      ctx.fillRect(0, 0, box.width * ratio, box.height * ratio)
-      drawBoardBackground(ctx, image, renderViewport)
+      backgroundContext.fillStyle = '#ebe9e3'
+      backgroundContext.fillRect(0, 0, box.width * ratio, box.height * ratio)
+      drawBoardBackground(backgroundContext, image, renderViewport)
       drawBoard(ctx, snapshot.state, renderViewport)
     }
     image.onload = render
@@ -586,7 +598,13 @@ function BoardRoom() {
     if (tool === 'stroke') {
       void act({
         type: 'stroke',
-        points: active.points.length > 1 ? active.points : [active.from, to],
+        points: limitPoints(
+          simplifyPoints(
+            active.points.length > 1 ? active.points : [active.from, to],
+            1.5,
+          ),
+          BOARD_MAX_POINTS,
+        ),
         color,
         width,
       })
@@ -930,6 +948,11 @@ function BoardRoom() {
           )}
         </div>
         <div className="relative min-h-0 flex-1 overflow-hidden rounded-md bg-surface-inset">
+          <canvas
+            ref={backgroundCanvasRef}
+            className="absolute inset-0 size-full"
+            aria-hidden="true"
+          />
           <canvas
             ref={canvasRef}
             className="absolute inset-0 size-full"
