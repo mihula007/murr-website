@@ -38,7 +38,7 @@
 **Файлы:**
 
 - Создать: `supabase/functions/_shared/contracts/board.ts`, `supabase/functions/_shared/board/{service,repository,crypto,cleanup}.ts`, `supabase/migrations/<timestamp>_collaborative_board.sql`, `supabase/tests/board.sql`, `tests/server/board.test.ts`.
-- Изменить: `supabase/functions/_shared/app.ts`, `supabase/functions/_shared/db/{schema,database.types}.ts`, `supabase/functions/api/index.ts`, `supabase/config.toml`, `supabase/migrations/` по образцу текущего Cron.
+- Изменить: `supabase/functions/_shared/app.ts`, `supabase/functions/_shared/db/{schema,database.types}.ts`, `supabase/functions/_shared/deletion/service.ts`, `supabase/functions/api/index.ts`, `supabase/config.toml`, `supabase/migrations/` по образцу текущего Cron.
 
 **Интерфейсы:**
 
@@ -54,6 +54,7 @@
 - [ ] Настроить приватный Broadcast по `sessionId`; RLS `realtime.messages` проверяет активного участника. Presence содержит только ID, имя, цвет и статус.
 - [ ] Реализовать heartbeat пачкой и Cron `board-cleanup` каждые 15 минут через существующий `api` и секрет из Vault.
 - [ ] Реализовать повторяемую очистку: блокировать сеанс, удалить объекты через Storage API, затем метаданные и сеанс; частичная ошибка оставляет задачу на повтор.
+- [ ] Встроить очистку досок владельца в этап удаления аккаунта до удаления профиля; сбой очистки сохраняет штатный шаг удаления для повтора. Проверить `tests/server/user-deletion.test.ts`.
 - [ ] Запустить `npm run test:server -- tests/server/board.test.ts` и `npm run supabase:test`; ожидать зелёные серверные тесты и pgTAP.
 - [ ] Сгенерировать типы базы `npm run supabase:types`, затем проверить типы и формат изменённых файлов.
 - [ ] Сохранить результат коммитом `feat(board): add private session backend`.
