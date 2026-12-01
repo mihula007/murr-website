@@ -210,6 +210,7 @@ function BoardRoom() {
     | 'line'
     | 'rectangle'
     | 'ellipse'
+    | 'circle'
     | 'text'
     | 'eraser'
     | 'hand'
@@ -350,6 +351,23 @@ function BoardRoom() {
           action = { type: 'rectangle', from: active.from, to, color, width }
         } else if (tool === 'ellipse') {
           action = { type: 'ellipse', from: active.from, to, color, width }
+        } else if (tool === 'circle') {
+          const diameter = Math.max(
+            Math.abs(to.x - active.from.x),
+            Math.abs(to.y - active.from.y),
+          )
+          action = {
+            type: 'ellipse',
+            from: active.from,
+            to: {
+              x:
+                active.from.x + Math.sign(to.x - active.from.x || 1) * diameter,
+              y:
+                active.from.y + Math.sign(to.y - active.from.y || 1) * diameter,
+            },
+            color,
+            width,
+          }
         }
         if (action) {
           elements.push({
@@ -454,6 +472,7 @@ function BoardRoom() {
         l: 'line',
         r: 'rectangle',
         e: 'ellipse',
+        c: 'circle',
         t: 'text',
         x: 'eraser',
         h: 'hand',
@@ -507,15 +526,37 @@ function BoardRoom() {
     window.requestAnimationFrame(() => paintPreview.current())
     const active = drawing.current
     const from = active.from
-    const preview =
-      tool === 'stroke'
-        ? { type: 'stroke', points: active.points.slice(-8), color, width }
-        : tool === 'arrow' ||
-            tool === 'line' ||
-            tool === 'rectangle' ||
-            tool === 'ellipse'
-          ? { type: tool, from, to: point, color, width }
-          : null
+    let preview: Record<string, unknown> | null = null
+    if (tool === 'stroke') {
+      preview = {
+        type: 'stroke',
+        points: active.points.slice(-8),
+        color,
+        width,
+      }
+    } else if (tool === 'circle') {
+      const diameter = Math.max(
+        Math.abs(point.x - from.x),
+        Math.abs(point.y - from.y),
+      )
+      preview = {
+        type: 'ellipse',
+        from,
+        to: {
+          x: from.x + Math.sign(point.x - from.x || 1) * diameter,
+          y: from.y + Math.sign(point.y - from.y || 1) * diameter,
+        },
+        color,
+        width,
+      }
+    } else if (
+      tool === 'arrow' ||
+      tool === 'line' ||
+      tool === 'rectangle' ||
+      tool === 'ellipse'
+    ) {
+      preview = { type: tool, from, to: point, color, width }
+    }
     if (preview) {
       channel.sendPreview(
         preview,
@@ -557,6 +598,21 @@ function BoardRoom() {
       void act({ type: 'rectangle', ...common })
     } else if (tool === 'ellipse') {
       void act({ type: 'ellipse', ...common })
+    } else if (tool === 'circle') {
+      const diameter = Math.max(
+        Math.abs(to.x - active.from.x),
+        Math.abs(to.y - active.from.y),
+      )
+      void act({
+        type: 'ellipse',
+        from: active.from,
+        to: {
+          x: active.from.x + Math.sign(to.x - active.from.x || 1) * diameter,
+          y: active.from.y + Math.sign(to.y - active.from.y || 1) * diameter,
+        },
+        color,
+        width,
+      })
     } else if (tool === 'text') {
       const text = window.prompt('Текст на доске')?.trim()
       if (text) {
@@ -626,6 +682,7 @@ function BoardRoom() {
     ['line', 'Линия'],
     ['rectangle', 'Прямоугольник'],
     ['ellipse', 'Эллипс'],
+    ['circle', 'Окружность'],
     ['text', 'Текст'],
     ['eraser', 'Ластик'],
     ['hand', 'Рука'],
