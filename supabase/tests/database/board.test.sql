@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(4);
+select plan(5);
 
 select is(
   (select count(*)::int from pg_tables
@@ -37,6 +37,19 @@ select ok(
     where id = 'board-backgrounds' and not public
       and file_size_limit = 1048576),
   'фон доски лежит в приватном Storage bucket с лимитом 1 МБ'
+);
+
+select ok(
+  exists (
+    select 1 from pg_policies
+    where schemaname = 'realtime'
+      and tablename = 'messages'
+      and policyname = 'board_private_send'
+      and with_check ilike '%payload%'
+      and with_check ilike '%preview%'
+      and with_check ilike '%cursor%'
+  ),
+  'браузер может рассылать только временные предпросмотры и курсоры'
 );
 
 select * from finish();

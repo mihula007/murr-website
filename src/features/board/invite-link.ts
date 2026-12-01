@@ -27,12 +27,19 @@ export function removeInviteFromHash(urlText: string) {
 
 /** Return paths accepted after login are limited to this board's invite route. */
 export function safeBoardReturn(value: string) {
-  if (value.length > 700 || !value.startsWith('/clan/board/')) return null
-  if (value.startsWith('//') || value.includes('..') || value.includes('\\'))
+  if (value.length > 700 || !value.startsWith('/clan/board/')) {
     return null
+  }
+  if (value.startsWith('//') || value.includes('..') || value.includes('\\')) {
+    return null
+  }
   const [path, query] = value.split('?')
-  if (!path || !/^\/clan\/board\/[0-9a-f-]{36}$/i.test(path)) return null
+  if (!path || !/^\/clan\/board\/[0-9a-f-]{36}$/i.test(path)) {
+    return null
+  }
   const invite = new URLSearchParams(query ?? '').get('invite')
-  if (!invite || invite.length < 32 || invite.length > 128) return null
+  if (!invite || invite.length < 32 || invite.length > 128) {
+    return null
+  }
   return value
 }

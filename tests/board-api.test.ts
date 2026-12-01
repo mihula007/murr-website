@@ -1,13 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { boardApi } from '../src/features/board/board-api.ts'
 import {
+  cursorIntervalMs,
+  messageBytes,
+  previewIntervalMs,
+} from '../src/features/board/realtime-activity.ts'
+import {
   buildInviteUrl,
   inviteFromHash,
   removeInviteFromHash,
   safeBoardReturn,
 } from '../src/features/board/invite-link.ts'
 
-const { callApi } = vi.hoisted(() => ({ callApi: vi.fn() }))
+const { callApi } = vi.hoisted(() => ({
+  callApi: vi.fn<(route: string, body?: object) => Promise<unknown>>(),
+}))
 vi.mock('@/lib/supabase/api', () => ({ callApi }))
 
 describe('board invite links', () => {
@@ -63,5 +70,15 @@ describe('board API wrapper', () => {
       ['board/invite-refresh', { sessionId: 'session-id' }],
       ['board/invite-revoke', { sessionId: 'session-id' }],
     ])
+  })
+})
+
+describe('board realtime budget', () => {
+  it('adapts previews and cursors to fanout size and tracks payload bytes', () => {
+    expect(previewIntervalMs(2, 1)).toBe(200)
+    expect(previewIntervalMs(30, 1)).toBeGreaterThan(200)
+    expect(previewIntervalMs(30, 30)).toBeGreaterThan(previewIntervalMs(30, 1))
+    expect(cursorIntervalMs(30)).toBeGreaterThanOrEqual(500)
+    expect(messageBytes({ x: 1 })).toBeGreaterThan(0)
   })
 })

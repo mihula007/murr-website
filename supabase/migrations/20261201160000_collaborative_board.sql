@@ -110,7 +110,7 @@ create policy board_private_send
     select 1 from public.board_realtime_memberships m
     where m.session_id::text = realtime.topic()
       and m.user_id = (select auth.uid())
-  ));
+  ) and realtime.messages.payload->>'event' in ('preview', 'cursor'));
 
 -- Серверный API выдаёт короткоживущие signed URLs после проверки членства.
 -- Обычные клиентские Storage-запросы закрыты; service key остаётся на сервере.

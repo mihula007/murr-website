@@ -7,7 +7,9 @@ function pathFromPoints(
   points: readonly { x: number; y: number }[],
 ) {
   const first = points[0]
-  if (!first) return
+  if (!first) {
+    return
+  }
   ctx.beginPath()
   ctx.moveTo(first.x, first.y)
   if (points.length === 2) {
@@ -29,9 +31,13 @@ function pathFromPoints(
 }
 
 function drawElement(ctx: CanvasRenderingContext2D, element: BoardElement) {
-  if (element.erasedBy.length > 0) return
+  if (element.erasedBy.length > 0) {
+    return
+  }
   const action = element.action
-  if (action.type === 'erase') return
+  if (action.type === 'erase') {
+    return
+  }
   ctx.strokeStyle = action.color
   ctx.fillStyle = action.color
   ctx.lineWidth = 'width' in action ? action.width : 2
@@ -96,7 +102,9 @@ export function drawBoard(
     viewport.panX,
     viewport.panY,
   )
-  for (const element of state.elements) drawElement(ctx, element)
+  for (const element of state.elements) {
+    drawElement(ctx, element)
+  }
   ctx.restore()
 }
 

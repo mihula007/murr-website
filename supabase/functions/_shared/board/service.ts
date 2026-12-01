@@ -4,7 +4,6 @@ import {
   randomUUID,
   timingSafeEqual,
 } from 'node:crypto'
-import { sql } from 'kysely'
 import type { AppDeps } from '../app.ts'
 import { auditPerson, writeAudit } from '../audit/service.ts'
 import {
@@ -21,6 +20,7 @@ import {
   boardSessionIdSchema,
   boardStateSchema,
   BOARD_MAX_ELEMENTS,
+  BOARD_MAX_MEMBERS,
   BOARD_MAX_OPERATIONS,
   BOARD_OPERATION_LOG_SIZE,
   type BoardAction,
@@ -30,25 +30,30 @@ import {
 import { withTransaction, type Executor } from '../db/client.ts'
 import { ApiError } from '../http/errors.ts'
 import { parseBody } from '../http/validation.ts'
+import { boardRepository } from './repository.ts'
 
 const BUCKET = 'board-backgrounds'
 const OWNER_ROLES = ['officer', 'master', 'admin'] as const
-type SessionRow = {
-  id: string
-  owner_id: string
-  title: string
-  invite_hash: string | null
-  status: string
-  state: unknown
-  version: number
-  action_count: number
-  created_at: string
-  expires_at: string
-}
+const PRESENCE_COLORS = [
+  '#d86b5d',
+  '#dd9b47',
+  '#d2bd50',
+  '#73a968',
+  '#46a99c',
+  '#568ec1',
+  '#786bc3',
+  '#ad69ba',
+  '#d36d9a',
+  '#8a795f',
+  '#4c9a75',
+  '#6378a8',
+] as const
 const tokenHash = (token: string) =>
   createHash('sha256').update(token).digest('hex')
 const matchesInvite = (token: string, expected: string | null) => {
-  if (!expected || !/^[a-f0-9]{64}$/i.test(expected)) return false
+  if (!expected || !/^[a-f0-9]{64}$/i.test(expected)) {
+    return false
+  }
   return timingSafeEqual(
     Buffer.from(tokenHash(token), 'hex'),
     Buffer.from(expected, 'hex'),
@@ -58,57 +63,53 @@ const inviteToken = () => randomBytes(32).toString('base64url')
 const asState = (value: unknown): BoardState => boardStateSchema.parse(value)
 
 async function activeSession(
+  deps: AppDeps,
   db: Executor,
   id: string,
   lock = false,
-): Promise<SessionRow> {
-  let query = db
-    .selectFrom('app.board_sessions')
-    .selectAll()
-    .where('id', '=', id)
-    .where('status', '=', 'active')
-    .where('expires_at', '>', new Date().toISOString())
-  if (lock) query = query.forUpdate() as typeof query
-  const row = await query.executeTakeFirst()
-  if (!row) throw new ApiError('not_found')
-  return row as SessionRow
+) {
+  const row = await boardRepository.activeSession(
+    db,
+    id,
+    deps.now().toISOString(),
+    lock,
+  )
+  if (!row) {
+    throw new ApiError('not_found')
+  }
+  return row
 }
 async function requireMember(db: Executor, id: string, userId: string) {
-  const row = await db
-    .selectFrom('app.board_members')
-    .select('user_id')
-    .where('session_id', '=', id)
-    .where('user_id', '=', userId)
-    .executeTakeFirst()
-  if (!row) throw new ApiError('not_found')
+  const row = await boardRepository.hasMember(db, id, userId)
+  if (!row) {
+    throw new ApiError('not_found')
+  }
 }
 async function addMembership(tx: Executor, sessionId: string, userId: string) {
-  await tx
-    .insertInto('app.board_members')
-    .values({ session_id: sessionId, user_id: userId })
-    .onConflict((c) => c.columns(['session_id', 'user_id']).doNothing())
-    .execute()
-  await sql`insert into public.board_realtime_memberships (session_id, user_id) values (${sessionId}::uuid, ${userId}::uuid) on conflict do nothing`.execute(
-    tx,
-  )
+  await boardRepository.addMember(tx, sessionId, userId)
+  await boardRepository.addRealtimeMembership(tx, sessionId, userId)
 }
 function member(actor: Actor): ProfiledActor {
   const user = requireProfile(actor)
-  if (!['member', ...OWNER_ROLES].includes(user.profile.access_role as never))
+  if (!['member', ...OWNER_ROLES].includes(user.profile.access_role as never)) {
     throw new ApiError('forbidden')
+  }
   return user
 }
 function owner(actor: Actor) {
   return requireRole(actor, OWNER_ROLES)
 }
 async function sessionOwner(
+  deps: AppDeps,
   db: Executor,
   id: string,
   actor: ProfiledActor,
   lock = false,
 ) {
-  const row = await activeSession(db, id, lock)
-  if (row.owner_id !== actor.userId) throw new ApiError('forbidden')
+  const row = await activeSession(deps, db, id, lock)
+  if (row.owner_id !== actor.userId) {
+    throw new ApiError('forbidden')
+  }
   return row
 }
 async function writeRealtime(
@@ -160,7 +161,9 @@ function applyAction(
         if (target.action.type === 'erase') {
           for (const id of target.targetIds ?? []) {
             const affected = elements.find((item) => item.id === id)
-            if (!affected) continue
+            if (!affected) {
+              continue
+            }
             affected.erasedBy =
               action.type === 'undo'
                 ? affected.erasedBy.filter((marker) => marker !== targetId)
@@ -190,12 +193,15 @@ function applyAction(
     )
     for (const id of eligible) {
       const el = elements.find((item) => item.id === id)
-      if (el) el.erasedBy.push(operationId)
+      if (el) {
+        el.erasedBy.push(operationId)
+      }
     }
     history[operationId] = { authorId, action, targetIds: eligible, version }
   } else {
-    if (elements.length >= BOARD_MAX_ELEMENTS)
+    if (elements.length >= BOARD_MAX_ELEMENTS) {
       throw new ApiError('state_conflict')
+    }
     const element: BoardElement = {
       id: operationId,
       authorId,
@@ -207,32 +213,20 @@ function applyAction(
     history[operationId] = { authorId, action, version }
   }
   undo.push(operationId)
-  if (undo.length > 100) undo.shift()
+  if (undo.length > 100) {
+    undo.shift()
+  }
   redo.length = 0
   return { state: { elements, history }, undo, redo }
 }
 
 export async function boardSessions(deps: AppDeps, actor: Actor) {
   const user = member(actor)
-  const rows = await deps.db
-    .selectFrom('app.board_sessions as s')
-    .innerJoin('app.board_members as m', (j) =>
-      j.onRef('m.session_id', '=', 's.id').on('m.user_id', '=', user.userId),
-    )
-    .innerJoin('app.profiles as p', 'p.id', 's.owner_id')
-    .select([
-      's.id',
-      's.title',
-      's.created_at',
-      's.expires_at',
-      's.owner_id',
-      'p.game_nickname',
-    ])
-    .where('s.status', '=', 'active')
-    .where('s.expires_at', '>', deps.now().toISOString())
-    .orderBy('s.last_activity_at', 'desc')
-    .limit(50)
-    .execute()
+  const rows = await boardRepository.listSessions(
+    deps.db,
+    user.userId,
+    deps.now().toISOString(),
+  )
   return {
     items: rows.map((r) => ({
       id: r.id,
@@ -250,24 +244,20 @@ export async function boardCreate(deps: AppDeps, actor: Actor, body: unknown) {
   const token = inviteToken()
   const id = randomUUID()
   const result = await withTransaction(deps.db, async (tx) => {
-    const current = await tx
-      .selectFrom('app.board_sessions')
-      .select('id')
-      .where('owner_id', '=', user.userId)
-      .where('status', '=', 'active')
-      .where('expires_at', '>', deps.now().toISOString())
-      .execute()
-    if (current.length >= 50) throw new ApiError('state_conflict')
-    const row = await tx
-      .insertInto('app.board_sessions')
-      .values({
-        id,
-        owner_id: user.userId,
-        title: input.title,
-        invite_hash: tokenHash(token),
-      })
-      .returning(['id', 'title', 'created_at', 'expires_at'])
-      .executeTakeFirstOrThrow()
+    const current = await boardRepository.ownedActiveSessions(
+      tx,
+      user.userId,
+      deps.now().toISOString(),
+    )
+    if (current.length >= 50) {
+      throw new ApiError('state_conflict')
+    }
+    const row = await boardRepository.createSession(tx, {
+      id,
+      ownerId: user.userId,
+      title: input.title,
+      inviteHash: tokenHash(token),
+    })
     await addMembership(tx, id, user.userId)
     await writeAudit(tx, {
       category: 'boards',
@@ -294,29 +284,33 @@ export async function boardJoin(deps: AppDeps, actor: Actor, body: unknown) {
   const user = member(actor)
   const input = parseBody(boardJoinSchema, body)
   return withTransaction(deps.db, async (tx) => {
-    const session = await activeSession(tx, input.sessionId, true)
-    if (!matchesInvite(input.inviteToken, session.invite_hash))
+    const session = await activeSession(deps, tx, input.sessionId, true)
+    if (!matchesInvite(input.inviteToken, session.invite_hash)) {
       throw new ApiError('not_found')
+    }
+    const alreadyJoined = await boardRepository.hasMember(
+      tx,
+      session.id,
+      user.userId,
+    )
+    if (!alreadyJoined) {
+      const count = await boardRepository.countMembers(tx, session.id)
+      if (Number(count.count) >= BOARD_MAX_MEMBERS) {
+        throw new ApiError('state_conflict')
+      }
+    }
     await addMembership(tx, session.id, user.userId)
-    await tx
-      .updateTable('app.board_sessions')
-      .set({ last_activity_at: deps.now().toISOString() })
-      .where('id', '=', session.id)
-      .execute()
+    await boardRepository.touchSession(tx, session.id, deps.now().toISOString())
     return { sessionId: session.id }
   })
 }
 export async function boardState(deps: AppDeps, actor: Actor, body: unknown) {
   const user = member(actor)
   const { sessionId } = parseBody(boardSessionIdSchema, body)
-  const session = await activeSession(deps.db, sessionId)
+  const session = await activeSession(deps, deps.db, sessionId)
   await requireMember(deps.db, sessionId, user.userId)
-  const background = await deps.db
-    .selectFrom('app.board_backgrounds')
-    .selectAll()
-    .where('session_id', '=', sessionId)
-    .where('status', '=', 'current')
-    .executeTakeFirst()
+  const background = await boardRepository.currentBackground(deps.db, sessionId)
+  const memberRows = await boardRepository.members(deps.db, sessionId)
   const signedUrl = background
     ? await deps.storage.signedUrl(BUCKET, background.path, 300)
     : null
@@ -327,6 +321,14 @@ export async function boardState(deps: AppDeps, actor: Actor, body: unknown) {
     expiresAt: session.expires_at,
     version: Number(session.version),
     state: asState(session.state),
+    members: memberRows.map((item) => ({
+      userId: item.user_id,
+      nickname: item.game_nickname,
+      color:
+        PRESENCE_COLORS[
+          Number.parseInt(item.user_id.slice(0, 8), 16) % PRESENCE_COLORS.length
+        ]!,
+    })),
     background:
       background && signedUrl
         ? {
@@ -338,18 +340,12 @@ export async function boardState(deps: AppDeps, actor: Actor, body: unknown) {
             signedUrl,
           }
         : null,
-    operations: await deps.db
-      .selectFrom('app.board_operations')
-      .select(['operation_id', 'version', 'author_id', 'action'])
-      .where('session_id', '=', sessionId)
-      .where(
-        'version',
-        '>',
+    operations: await boardRepository
+      .operations(
+        deps.db,
+        sessionId,
         Math.max(0, Number(session.version) - BOARD_OPERATION_LOG_SIZE),
       )
-      .where('action', 'is not', null)
-      .orderBy('version')
-      .execute()
       .then((rows) =>
         rows.map((r) => ({
           operationId: r.operation_id,
@@ -367,32 +363,32 @@ export async function boardOperation(
 ) {
   const user = member(actor)
   const input = parseBody(boardOperationSchema, body)
-  if (Buffer.byteLength(JSON.stringify(input.action)) > 8192)
+  if (Buffer.byteLength(JSON.stringify(input.action)) > 8192) {
     throw new ApiError('validation_failed')
+  }
   const result = await withTransaction(deps.db, async (tx) => {
+    const session = await activeSession(deps, tx, input.sessionId, true)
     await requireMember(tx, input.sessionId, user.userId)
-    const session = await activeSession(tx, input.sessionId, true)
-    const prior = await tx
-      .selectFrom('app.board_operations')
-      .select(['operation_id', 'version'])
-      .where('session_id', '=', input.sessionId)
-      .where('operation_id', '=', input.operationId)
-      .executeTakeFirst()
-    if (prior)
+    const prior = await boardRepository.operation(
+      tx,
+      input.sessionId,
+      input.operationId,
+    )
+    if (prior) {
       return {
         operationId: input.operationId,
         version: Number(prior.version),
         duplicate: true,
       }
-    if (Number(session.action_count) >= BOARD_MAX_OPERATIONS)
+    }
+    if (Number(session.action_count) >= BOARD_MAX_OPERATIONS) {
       throw new ApiError('state_conflict')
-    const memberRow = await tx
-      .selectFrom('app.board_members')
-      .select(['undo_stack', 'redo_stack'])
-      .where('session_id', '=', input.sessionId)
-      .where('user_id', '=', user.userId)
-      .forUpdate()
-      .executeTakeFirstOrThrow()
+    }
+    const memberRow = await boardRepository.memberStacks(
+      tx,
+      input.sessionId,
+      user.userId,
+    )
     const version = Number(session.version) + 1
     const changed = applyAction(
       asState(session.state),
@@ -404,64 +400,53 @@ export async function boardOperation(
       memberRow.redo_stack as string[],
     )
     const stateJson = JSON.stringify(changed.state)
-    if (Buffer.byteLength(stateJson) > 1_048_576)
+    if (Buffer.byteLength(stateJson) > 1_048_576) {
       throw new ApiError('state_conflict')
-    await tx
-      .updateTable('app.board_sessions')
-      .set({
-        state: JSON.parse(stateJson),
-        version,
-        action_count: Number(session.action_count) + 1,
-        last_activity_at: deps.now().toISOString(),
-      })
-      .where('id', '=', input.sessionId)
-      .execute()
-    await tx
-      .updateTable('app.board_members')
-      .set({
-        undo_stack: changed.undo,
-        redo_stack: changed.redo,
-        last_seen_at: deps.now().toISOString(),
-      })
-      .where('session_id', '=', input.sessionId)
-      .where('user_id', '=', user.userId)
-      .execute()
-    await tx
-      .insertInto('app.board_operations')
-      .values({
-        session_id: input.sessionId,
-        operation_id: input.operationId,
-        version,
-        author_id: user.userId,
-        action: input.action,
-      })
-      .execute()
-    const old = await tx
-      .selectFrom('app.board_operations')
-      .select('operation_id')
-      .where('session_id', '=', input.sessionId)
-      .orderBy('version', 'desc')
-      .offset(BOARD_OPERATION_LOG_SIZE)
-      .execute()
-    if (old.length)
-      await tx
-        .updateTable('app.board_operations')
-        .set({ action: null })
-        .where('session_id', '=', input.sessionId)
-        .where(
-          'operation_id',
-          'in',
-          old.map((r) => r.operation_id),
-        )
-        .execute()
+    }
+    await boardRepository.saveState(
+      tx,
+      input.sessionId,
+      changed.state,
+      version,
+      Number(session.action_count) + 1,
+      deps.now().toISOString(),
+    )
+    await boardRepository.saveMemberStacks(
+      tx,
+      input.sessionId,
+      user.userId,
+      changed.undo,
+      changed.redo,
+      deps.now().toISOString(),
+    )
+    await boardRepository.insertOperation(tx, {
+      sessionId: input.sessionId,
+      operationId: input.operationId,
+      version,
+      authorId: user.userId,
+      action: input.action,
+    })
+    const old = await boardRepository.oldOperations(
+      tx,
+      input.sessionId,
+      BOARD_OPERATION_LOG_SIZE,
+    )
+    if (old.length) {
+      await boardRepository.compactOperations(
+        tx,
+        input.sessionId,
+        old.map((r) => r.operation_id),
+      )
+    }
     return { operationId: input.operationId, version, duplicate: false }
   })
-  if (!result.duplicate)
+  if (!result.duplicate) {
     await writeRealtime(deps, input.sessionId, 'operation', {
       ...result,
       authorId: user.userId,
       action: input.action,
     })
+  }
   return { operationId: result.operationId, version: result.version }
 }
 export async function boardInviteRefresh(
@@ -473,12 +458,8 @@ export async function boardInviteRefresh(
   const { sessionId } = parseBody(boardSessionIdSchema, body)
   const token = inviteToken()
   await withTransaction(deps.db, async (tx) => {
-    await sessionOwner(tx, sessionId, user, true)
-    await tx
-      .updateTable('app.board_sessions')
-      .set({ invite_hash: tokenHash(token) })
-      .where('id', '=', sessionId)
-      .execute()
+    await sessionOwner(deps, tx, sessionId, user, true)
+    await boardRepository.setInvite(tx, sessionId, tokenHash(token))
   })
   return { inviteToken: token }
 }
@@ -490,12 +471,8 @@ export async function boardInviteRevoke(
   const user = owner(actor)
   const { sessionId } = parseBody(boardSessionIdSchema, body)
   await withTransaction(deps.db, async (tx) => {
-    await sessionOwner(tx, sessionId, user, true)
-    await tx
-      .updateTable('app.board_sessions')
-      .set({ invite_hash: null })
-      .where('id', '=', sessionId)
-      .execute()
+    await sessionOwner(deps, tx, sessionId, user, true)
+    await boardRepository.setInvite(tx, sessionId, null)
   })
   return { sessionId }
 }
@@ -503,15 +480,10 @@ export async function boardLeave(deps: AppDeps, actor: Actor, body: unknown) {
   const user = member(actor)
   const { sessionId } = parseBody(boardSessionIdSchema, body)
   await withTransaction(deps.db, async (tx) => {
+    await activeSession(deps, tx, sessionId, true)
     await requireMember(tx, sessionId, user.userId)
-    await tx
-      .deleteFrom('app.board_members')
-      .where('session_id', '=', sessionId)
-      .where('user_id', '=', user.userId)
-      .execute()
-    await sql`delete from public.board_realtime_memberships where session_id = ${sessionId}::uuid and user_id = ${user.userId}::uuid`.execute(
-      tx,
-    )
+    await boardRepository.deleteMember(tx, sessionId, user.userId)
+    await boardRepository.removeRealtimeMembership(tx, sessionId, user.userId)
   })
   return { sessionId }
 }
@@ -519,43 +491,25 @@ export async function boardClear(deps: AppDeps, actor: Actor, body: unknown) {
   const user = owner(actor)
   const { sessionId } = parseBody(boardSessionIdSchema, body)
   const result = await withTransaction(deps.db, async (tx) => {
-    await sessionOwner(tx, sessionId, user, true)
-    const row = await tx
-      .selectFrom('app.board_sessions')
-      .select('version')
-      .where('id', '=', sessionId)
-      .executeTakeFirstOrThrow()
+    await sessionOwner(deps, tx, sessionId, user, true)
+    const row = await boardRepository.sessionVersion(tx, sessionId)
     const version = Number(row.version) + 1
     const operationId = randomUUID()
-    await tx
-      .updateTable('app.board_sessions')
-      .set({
-        state: { elements: [], history: {} },
-        version,
-        last_activity_at: deps.now().toISOString(),
-      })
-      .where('id', '=', sessionId)
-      .execute()
-    await tx
-      .insertInto('app.board_operations')
-      .values({
-        session_id: sessionId,
-        operation_id: operationId,
-        version,
-        author_id: user.userId,
-        action: null,
-      })
-      .execute()
-    await tx
-      .updateTable('app.board_sessions')
-      .set((eb) => ({ action_count: eb('action_count', '+', 1) }))
-      .where('id', '=', sessionId)
-      .execute()
-    await tx
-      .updateTable('app.board_members')
-      .set({ undo_stack: [], redo_stack: [] })
-      .where('session_id', '=', sessionId)
-      .execute()
+    await boardRepository.clearSession(
+      tx,
+      sessionId,
+      version,
+      deps.now().toISOString(),
+    )
+    await boardRepository.insertOperation(tx, {
+      sessionId,
+      operationId,
+      version,
+      authorId: user.userId,
+      action: null,
+    })
+    await boardRepository.countClear(tx, sessionId)
+    await boardRepository.resetMemberStacks(tx, sessionId)
     await writeAudit(tx, {
       category: 'boards',
       action: 'board_cleared',
@@ -569,16 +523,13 @@ export async function boardClear(deps: AppDeps, actor: Actor, body: unknown) {
   return result
 }
 async function removeSessionFiles(deps: AppDeps, sessionId: string) {
-  const rows = await deps.db
-    .selectFrom('app.board_backgrounds')
-    .select('path')
-    .where('session_id', '=', sessionId)
-    .execute()
-  if (rows.length)
+  const rows = await boardRepository.backgroundPaths(deps.db, sessionId)
+  if (rows.length) {
     await deps.storage.remove(
       BUCKET,
       rows.map((r) => r.path),
     )
+  }
 }
 /** Account removal calls this before deleting the profile; a failed Storage
  * request leaves the session metadata in place so the deletion can be retried. */
@@ -586,38 +537,19 @@ export async function cleanupOwnedBoardSessions(
   deps: AppDeps,
   ownerId: string,
 ) {
-  const rows = await deps.db
-    .selectFrom('app.board_sessions')
-    .select('id')
-    .where('owner_id', '=', ownerId)
-    .execute()
+  const rows = await boardRepository.ownerSessions(deps.db, ownerId)
   for (const row of rows) {
-    await deps.db
-      .updateTable('app.board_sessions')
-      .set({ status: 'closing', invite_hash: null })
-      .where('id', '=', row.id)
-      .execute()
+    await boardRepository.markClosing(deps.db, row.id)
     await removeSessionFiles(deps, row.id)
-    await deps.db
-      .deleteFrom('app.board_sessions')
-      .where('id', '=', row.id)
-      .execute()
+    await boardRepository.deleteSession(deps.db, row.id)
   }
 }
 export async function boardFinish(deps: AppDeps, actor: Actor, body: unknown) {
   const user = owner(actor)
   const { sessionId } = parseBody(boardSessionIdSchema, body)
-  const row = await withTransaction(deps.db, async (tx) => {
-    const session = await sessionOwner(tx, sessionId, user, true)
-    await tx
-      .updateTable('app.board_sessions')
-      .set({
-        status: 'closing',
-        invite_hash: null,
-      })
-      .where('id', '=', sessionId)
-      .execute()
-    return session
+  await withTransaction(deps.db, async (tx) => {
+    await sessionOwner(deps, tx, sessionId, user, true)
+    await boardRepository.markClosing(tx, sessionId)
   })
   await writeRealtime(deps, sessionId, 'finished', { sessionId })
   await removeSessionFiles(deps, sessionId)
@@ -629,12 +561,8 @@ export async function boardFinish(deps: AppDeps, actor: Actor, body: unknown) {
       actor: auditPerson(user),
       target: { kind: 'board', id: sessionId },
     })
-    await tx
-      .deleteFrom('app.board_sessions')
-      .where('id', '=', sessionId)
-      .execute()
+    await boardRepository.deleteSession(tx, sessionId)
   })
-  void row
   return { sessionId }
 }
 export async function boardHeartbeat(
@@ -646,73 +574,45 @@ export async function boardHeartbeat(
   const { sessionIds } = parseBody(boardHeartbeatSchema, body)
   await withTransaction(deps.db, async (tx) => {
     for (const id of sessionIds) {
-      await tx
-        .updateTable('app.board_members')
-        .set({ last_seen_at: deps.now().toISOString() })
-        .where('session_id', '=', id)
-        .where('user_id', '=', user.userId)
-        .execute()
+      await boardRepository.heartbeat(
+        tx,
+        id,
+        user.userId,
+        deps.now().toISOString(),
+      )
     }
   })
   return { ok: true }
 }
 export async function boardCleanup(deps: AppDeps, secret: string | null) {
-  if (!deps.cronSecret || secret !== deps.cronSecret)
+  if (!deps.cronSecret || secret !== deps.cronSecret) {
     throw new ApiError('forbidden')
-  const rows = await deps.db
-    .selectFrom('app.board_sessions')
-    .select(['id', 'status', 'owner_id', 'expires_at'])
-    .where((eb) =>
-      eb.or([
-        eb('status', '=', 'closing'),
-        eb('expires_at', '<=', deps.now().toISOString()),
-        eb(
-          'last_activity_at',
-          '<=',
-          new Date(deps.now().getTime() - 30 * 60_000).toISOString(),
-        ),
-      ]),
-    )
-    .limit(50)
-    .execute()
+  }
+  const rows = await boardRepository.cleanupCandidates(
+    deps.db,
+    deps.now().toISOString(),
+    new Date(deps.now().getTime() - 30 * 60_000).toISOString(),
+  )
   let removed = 0
   for (const row of rows) {
     try {
       if (row.status === 'active' && new Date(row.expires_at) > deps.now()) {
-        const activeMember = await deps.db
-          .selectFrom('app.board_members')
-          .select('user_id')
-          .where('session_id', '=', row.id)
-          .where(
-            'last_seen_at',
-            '>',
-            new Date(deps.now().getTime() - 30 * 60_000).toISOString(),
-          )
-          .executeTakeFirst()
-        if (activeMember) continue
+        const activeMember = await boardRepository.recentlyActiveMember(
+          deps.db,
+          row.id,
+          new Date(deps.now().getTime() - 30 * 60_000).toISOString(),
+        )
+        if (activeMember) {
+          continue
+        }
       }
-      await withTransaction(deps.db, async (tx) => {
-        await tx
-          .updateTable('app.board_sessions')
-          .set({ status: 'closing', invite_hash: null })
-          .where('id', '=', row.id)
-          .execute()
-      })
+      await boardRepository.markClosing(deps.db, row.id)
       await removeSessionFiles(deps, row.id)
-      await deps.db
-        .deleteFrom('app.board_sessions')
-        .where('id', '=', row.id)
-        .execute()
+      await boardRepository.deleteSession(deps.db, row.id)
       removed += 1
     } catch {
-      await deps.db
-        .updateTable('app.board_sessions')
-        .set((eb) => ({
-          cleanup_attempts: eb('cleanup_attempts', '+', 1),
-          cleanup_error: 'storage_cleanup_failed',
-        }))
-        .where('id', '=', row.id)
-        .execute()
+      await boardRepository
+        .recordCleanupFailure(deps.db, row.id)
         .catch(() => undefined)
     }
   }

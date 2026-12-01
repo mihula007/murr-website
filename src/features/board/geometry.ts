@@ -80,7 +80,9 @@ export function simplifyPoints(
   points: readonly BoardPoint[],
   tolerance = 1.5,
 ): BoardPoint[] {
-  if (points.length <= 2) return [...points]
+  if (points.length <= 2) {
+    return [...points]
+  }
   const first = points[0]!
   const last = points.at(-1)!
   const dx = last.x - first.x
@@ -109,7 +111,9 @@ export function simplifyPoints(
       farthestIndex = index
     }
   }
-  if (farthestDistance <= tolerance) return [first, last]
+  if (farthestDistance <= tolerance) {
+    return [first, last]
+  }
   const left = simplifyPoints(points.slice(0, farthestIndex + 1), tolerance)
   const right = simplifyPoints(points.slice(farthestIndex), tolerance)
   return [...left.slice(0, -1), ...right]

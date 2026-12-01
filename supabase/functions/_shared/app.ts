@@ -544,7 +544,9 @@ export function createApp(
           }),
         },
       )
-      if (!response.ok) throw new Error(`Realtime broadcast ${response.status}`)
+      if (!response.ok) {
+        throw new Error(`Realtime broadcast ${response.status}`)
+      }
     },
     authAdmin: createAuthAdminGateway(env.supabaseUrl, env.serviceKey),
     now: () => new Date(),

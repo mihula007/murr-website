@@ -57,8 +57,11 @@ export function LoginPage({
           await navigate({ to: '/register/complete' })
         } else {
           const destination = returnTo ? safeBoardReturn(returnTo) : null
-          if (destination) router.history.push(destination)
-          else await navigate({ to: '/' })
+          if (destination) {
+            router.history.push(destination)
+          } else {
+            await navigate({ to: '/' })
+          }
         }
       } catch (error) {
         if ((error as AppError).code === 'email_not_confirmed') {

@@ -171,6 +171,7 @@ export type BoardSessionState = {
   expiresAt: string
   version: number
   state: BoardState
+  members: BoardPresenceMember[]
   background: {
     path: string
     mimeType: string
