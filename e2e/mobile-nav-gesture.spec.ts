@@ -23,6 +23,7 @@ async function dispatchTouchPointer(
           cancelable: true,
           pointerId: 7,
           pointerType: 'touch',
+          isPrimary: true,
           clientX,
           clientY,
         }),
