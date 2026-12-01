@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import type { ComponentProps, Ref } from 'react'
 import * as SheetPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -17,16 +17,42 @@ export function SheetContent({
   className,
   children,
   closeLabel = 'Закрыть',
+  gestureEnabled = false,
+  isDragging = false,
+  contentRef,
+  overlayRef,
   ...props
-}: ComponentProps<typeof SheetPrimitive.Content> & { closeLabel?: string }) {
+}: ComponentProps<typeof SheetPrimitive.Content> & {
+  closeLabel?: string
+  gestureEnabled?: boolean
+  isDragging?: boolean
+  contentRef?: Ref<HTMLDivElement>
+  overlayRef?: Ref<HTMLDivElement>
+}) {
   return (
     <SheetPrimitive.Portal>
-      <SheetPrimitive.Overlay className={overlayClass} />
-      <SheetPrimitive.Content
+      <SheetPrimitive.Overlay
+        ref={overlayRef}
         className={cn(
-          'fixed inset-y-0 left-0 z-60 flex w-[min(88vw,360px)] flex-col gap-4 overflow-y-auto border-r border-border-strong bg-surface-header px-4 py-5 text-foreground shadow-sheet duration-220 ease-out data-[state=open]:animate-in data-[state=open]:slide-in-from-left motion-reduce:animate-none',
+          overlayClass,
+          'transition-opacity duration-[var(--gesture-duration,220ms)] ease-out opacity-[var(--gesture-opacity,1)] motion-reduce:transition-none',
+          'data-[dragging]:animate-none data-[dragging]:transition-none',
+          isDragging &&
+            'animate-none transition-none data-[state=open]:animate-none',
+        )}
+        data-dragging={isDragging ? '' : undefined}
+      />
+      <SheetPrimitive.Content
+        ref={contentRef}
+        className={cn(
+          'fixed inset-y-0 left-0 z-60 flex w-[min(88vw,360px)] flex-col gap-4 overflow-y-auto border-r border-border-strong bg-surface-header px-4 py-5 text-foreground shadow-sheet transition-[transform] duration-[var(--gesture-duration,220ms)] ease-out [transform:translateX(var(--gesture-x,0px))] data-[state=open]:animate-in data-[state=open]:slide-in-from-left motion-reduce:animate-none motion-reduce:transition-none',
+          gestureEnabled && 'touch-pan-y',
+          'data-[dragging]:animate-none data-[dragging]:transition-none',
+          isDragging &&
+            'animate-none transition-none data-[state=open]:animate-none',
           className,
         )}
+        data-dragging={isDragging ? '' : undefined}
         {...props}
       >
         {children}
