@@ -13,6 +13,7 @@ export const BOARD_MAX_OPERATIONS = 50_000
 export const BOARD_OPERATION_LOG_SIZE = 200
 export const BOARD_MAX_BACKGROUND_BYTES = 1_048_576
 export const BOARD_MAX_BACKGROUND_DIMENSION = 8_192
+export type BoardPoint = { x: number; y: number }
 
 const uuidSchema = z.uuid()
 const coordinateSchema = z.number().finite().min(-100_000).max(100_000)
