@@ -1,0 +1,67 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { boardApi } from '../src/features/board/board-api.ts'
+import {
+  buildInviteUrl,
+  inviteFromHash,
+  removeInviteFromHash,
+  safeBoardReturn,
+} from '../src/features/board/invite-link.ts'
+
+const { callApi } = vi.hoisted(() => ({ callApi: vi.fn() }))
+vi.mock('@/lib/supabase/api', () => ({ callApi }))
+
+describe('board invite links', () => {
+  it('creates a hash-history invitation URL without putting the secret in origin query', () => {
+    const url = new URL(
+      buildInviteUrl('11111111-1111-4111-8111-111111111111', 'secret-value'),
+    )
+    expect(url.hash).toContain(
+      '/clan/board/11111111-1111-4111-8111-111111111111',
+    )
+    expect(url.hash).toContain('invite=secret-value')
+    expect(url.search).toBe('')
+  })
+
+  it('reads an invite from hash routing and strips it after successful join', () => {
+    const withInvite = 'https://murr.test/#/clan/board/id?invite=secret-value'
+    expect(inviteFromHash(withInvite)).toBe('secret-value')
+    expect(removeInviteFromHash(withInvite)).toBe(
+      'https://murr.test/#/clan/board/id',
+    )
+  })
+
+  it('keeps auth return destinations local to an invited board', () => {
+    expect(
+      safeBoardReturn(
+        '/clan/board/11111111-1111-4111-8111-111111111111?invite=secret-value-0000000000000000000000000000',
+      ),
+    ).toBe(
+      '/clan/board/11111111-1111-4111-8111-111111111111?invite=secret-value-0000000000000000000000000000',
+    )
+    expect(safeBoardReturn('https://evil.example/steal')).toBeNull()
+    expect(safeBoardReturn('//evil.example/steal')).toBeNull()
+  })
+})
+
+describe('board API wrapper', () => {
+  beforeEach(() => callApi.mockReset())
+
+  it('uses the existing api for listing, joining, leaving, and invite control', async () => {
+    callApi.mockResolvedValue({ items: [] })
+    await boardApi.sessions()
+    await boardApi.join('session-id', 'a-valid-invite-token')
+    await boardApi.leave('session-id')
+    await boardApi.inviteRefresh('session-id')
+    await boardApi.inviteRevoke('session-id')
+    expect(callApi.mock.calls).toEqual([
+      ['board/sessions'],
+      [
+        'board/join',
+        { sessionId: 'session-id', inviteToken: 'a-valid-invite-token' },
+      ],
+      ['board/leave', { sessionId: 'session-id' }],
+      ['board/invite-refresh', { sessionId: 'session-id' }],
+      ['board/invite-revoke', { sessionId: 'session-id' }],
+    ])
+  })
+})

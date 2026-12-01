@@ -1,4 +1,4 @@
-import { Link, useNavigate } from '@tanstack/react-router'
+import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { useForm } from '@tanstack/react-form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { z } from 'zod'
@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input'
 import { meQueryKey } from '@/features/account/use-me'
 import { formErrorMessage, type AppError } from '@/lib/errors'
 import { callApi } from '@/lib/supabase/api'
+import { safeBoardReturn } from '@/features/board/invite-link'
 import { signIn, type Credentials } from './auth-api'
 import { AuthPage } from './auth-page'
 import { emailSchema } from './schemas'
@@ -22,8 +23,15 @@ const loginSchema = z.object({
   password: z.string().min(1, 'required'),
 })
 
-export function LoginPage({ email = '' }: { email?: string }) {
+export function LoginPage({
+  email = '',
+  returnTo,
+}: {
+  email?: string
+  returnTo?: string
+}) {
   const navigate = useNavigate()
+  const router = useRouter()
   const queryClient = useQueryClient()
   const session = useSession()
 
@@ -45,9 +53,13 @@ export function LoginPage({ email = '' }: { email?: string }) {
       const input = loginSchema.parse(value)
       try {
         const { me } = await login.mutateAsync(input)
-        await navigate({
-          to: me.state === 'incomplete' ? '/register/complete' : '/',
-        })
+        if (me.state === 'incomplete') {
+          await navigate({ to: '/register/complete' })
+        } else {
+          const destination = returnTo ? safeBoardReturn(returnTo) : null
+          if (destination) router.history.push(destination)
+          else await navigate({ to: '/' })
+        }
       } catch (error) {
         if ((error as AppError).code === 'email_not_confirmed') {
           await navigate({

@@ -150,6 +150,14 @@ export type BoardSessionSummary = {
   createdAt: string
   isOwner: boolean
 }
+export type BoardCreatedSession = {
+  id: string
+  title: string
+  createdAt: string
+  expiresAt: string
+  isOwner: true
+}
+export type BoardSessionsResponse = { items: BoardSessionSummary[] }
 export type BoardOperationRecord = {
   operationId: string
   version: number

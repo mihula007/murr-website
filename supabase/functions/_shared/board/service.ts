@@ -279,7 +279,16 @@ export async function boardCreate(deps: AppDeps, actor: Actor, body: unknown) {
     })
     return row
   })
-  return { session: result, inviteToken: token }
+  return {
+    session: {
+      id: result.id,
+      title: result.title,
+      createdAt: result.created_at,
+      expiresAt: result.expires_at,
+      isOwner: true,
+    },
+    inviteToken: token,
+  }
 }
 export async function boardJoin(deps: AppDeps, actor: Actor, body: unknown) {
   const user = member(actor)

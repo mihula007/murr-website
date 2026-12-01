@@ -4,15 +4,21 @@ import { ResetPasswordPage } from '@/features/auth/reset-password-page'
 import { CompleteRegistrationPage } from '@/features/registration/complete-page'
 import { RegisterPage } from '@/features/registration/register-page'
 import { VerifyPage } from '@/features/registration/verify-page'
+import { safeBoardReturn } from '@/features/board/invite-link'
 import { rootRoute } from './root'
 
-type EmailSearch = { email?: string }
+type EmailSearch = { email?: string; returnTo?: string }
 
 /** Email в адресе — только подстановка в поле, не секрет и не доказательство входа. */
 function validateEmailSearch(search: Record<string, unknown>): EmailSearch {
-  return typeof search.email === 'string' && search.email.length <= 320
-    ? { email: search.email }
-    : {}
+  return {
+    ...(typeof search.email === 'string' && search.email.length <= 320
+      ? { email: search.email }
+      : {}),
+    ...(typeof search.returnTo === 'string' && safeBoardReturn(search.returnTo)
+      ? { returnTo: safeBoardReturn(search.returnTo)! }
+      : {}),
+  }
 }
 
 export const loginRoute = createRoute({
@@ -20,8 +26,13 @@ export const loginRoute = createRoute({
   path: '/login',
   validateSearch: validateEmailSearch,
   component: function LoginRoute() {
-    const { email } = loginRoute.useSearch()
-    return <LoginPage {...(email ? { email } : {})} />
+    const { email, returnTo } = loginRoute.useSearch()
+    return (
+      <LoginPage
+        {...(email ? { email } : {})}
+        {...(returnTo ? { returnTo } : {})}
+      />
+    )
   },
 })
 
