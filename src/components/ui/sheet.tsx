@@ -19,6 +19,7 @@ export function SheetContent({
   closeLabel = 'Закрыть',
   gestureEnabled = false,
   isDragging = false,
+  isGestureSettling = false,
   contentRef,
   overlayRef,
   ...props
@@ -26,6 +27,7 @@ export function SheetContent({
   closeLabel?: string
   gestureEnabled?: boolean
   isDragging?: boolean
+  isGestureSettling?: boolean
   contentRef?: Ref<HTMLDivElement>
   overlayRef?: Ref<HTMLDivElement>
 }) {
@@ -37,10 +39,12 @@ export function SheetContent({
           overlayClass,
           'transition-opacity duration-[var(--gesture-duration,220ms)] ease-out opacity-[var(--gesture-opacity,1)] motion-reduce:transition-none',
           'data-[dragging]:animate-none data-[dragging]:transition-none',
+          'data-[gesture-settling]:animate-none data-[gesture-settling]:data-[state=open]:animate-none',
           isDragging &&
             'animate-none transition-none data-[state=open]:animate-none',
         )}
         data-dragging={isDragging ? '' : undefined}
+        data-gesture-settling={isGestureSettling ? '' : undefined}
       />
       <SheetPrimitive.Content
         ref={contentRef}
@@ -48,11 +52,13 @@ export function SheetContent({
           'fixed inset-y-0 left-0 z-60 flex w-[min(88vw,360px)] flex-col gap-4 overflow-y-auto border-r border-border-strong bg-surface-header px-4 py-5 text-foreground shadow-sheet transition-[transform] duration-[var(--gesture-duration,220ms)] ease-out [transform:translateX(var(--gesture-x,0px))] data-[state=open]:animate-in data-[state=open]:slide-in-from-left motion-reduce:animate-none motion-reduce:transition-none',
           gestureEnabled && 'touch-pan-y',
           'data-[dragging]:animate-none data-[dragging]:transition-none',
+          'data-[gesture-settling]:animate-none data-[gesture-settling]:data-[state=open]:animate-none',
           isDragging &&
             'animate-none transition-none data-[state=open]:animate-none',
           className,
         )}
         data-dragging={isDragging ? '' : undefined}
+        data-gesture-settling={isGestureSettling ? '' : undefined}
         {...props}
       >
         {children}

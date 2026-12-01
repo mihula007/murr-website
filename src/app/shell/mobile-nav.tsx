@@ -90,10 +90,12 @@ export function MobileNav({ categories, counts }: MobileNavProps) {
   const [openedAt, setOpenedAt] = useState<string | null>(null)
   const { pathname, section: active } = useActiveSection()
   const [dragging, setDragging] = useState(false)
+  const [gestureSettling, setGestureSettling] = useState(false)
   const drawerRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<HTMLDivElement>(null)
   const gestureRef = useRef<DrawerGesture | null>(null)
   const closeTimerRef = useRef<number | null>(null)
+  const settleTimerRef = useRef<number | null>(null)
   const clickResetTimerRef = useRef<number | null>(null)
   const suppressClickRef = useRef(false)
   const openRef = useRef(false)
@@ -149,8 +151,13 @@ export function MobileNav({ categories, counts }: MobileNavProps) {
         window.clearTimeout(closeTimerRef.current)
         closeTimerRef.current = null
       }
+      if (settleTimerRef.current !== null) {
+        window.clearTimeout(settleTimerRef.current)
+        settleTimerRef.current = null
+      }
       gestureRef.current = null
       setDragging(false)
+      setGestureSettling(false)
       draggingRef.current = false
       setOpen(next)
     },
@@ -268,6 +275,11 @@ export function MobileNav({ categories, counts }: MobileNavProps) {
         return
       }
 
+      if (settleTimerRef.current !== null) {
+        window.clearTimeout(settleTimerRef.current)
+        settleTimerRef.current = null
+      }
+      setGestureSettling(false)
       clearCloseTimer()
       if (event.cancelable) {
         event.preventDefault()
@@ -314,6 +326,7 @@ export function MobileNav({ categories, counts }: MobileNavProps) {
         Math.abs((targetOpen ? 1 : 0) - gesture.progress) * gesture.width
       const duration = resolveDrawerDuration(remaining, velocityX)
       setDragging(false)
+      setGestureSettling(true)
       draggingRef.current = false
       if (drawerRef.current) {
         drawerRef.current.removeAttribute('data-dragging')
@@ -326,6 +339,7 @@ export function MobileNav({ categories, counts }: MobileNavProps) {
           closeTimerRef.current = window.setTimeout(closeWhenIdle, 50)
           return
         }
+        setGestureSettling(false)
         setOpen(false)
       }
 
@@ -341,6 +355,10 @@ export function MobileNav({ categories, counts }: MobileNavProps) {
 
         if (targetOpen) {
           setOpen(true)
+          settleTimerRef.current = window.setTimeout(() => {
+            settleTimerRef.current = null
+            setGestureSettling(false)
+          }, duration)
         } else {
           clearCloseTimer()
           closeTimerRef.current = window.setTimeout(closeWhenIdle, duration)
@@ -417,6 +435,10 @@ export function MobileNav({ categories, counts }: MobileNavProps) {
       window.removeEventListener('click', handleClick, true)
       window.removeEventListener('keydown', clearClickSuppression)
       clearCloseTimer()
+      if (settleTimerRef.current !== null) {
+        window.clearTimeout(settleTimerRef.current)
+        settleTimerRef.current = null
+      }
       if (clickResetTimerRef.current !== null) {
         window.clearTimeout(clickResetTimerRef.current)
       }
@@ -465,6 +487,7 @@ export function MobileNav({ categories, counts }: MobileNavProps) {
         overlayRef={setOverlayElement}
         gestureEnabled
         isDragging={dragging}
+        isGestureSettling={gestureSettling}
         closeLabel="Закрыть меню"
       >
         <SheetTitle className="uppercase">Murr клан</SheetTitle>
