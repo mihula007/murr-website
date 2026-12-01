@@ -155,6 +155,24 @@ describe('классы в компонентах', () => {
     ])
   })
 
+  it('разрешает переменные --gesture-* в любом файле', () => {
+    const inspect = (source: string) =>
+      inspectComponentSource(source, 'src/features/any/swipe.tsx').findings
+    expect(
+      inspect(
+        `<div style={{ '--gesture-x': x, '--gesture-dim': dim } as CSSProperties} />`,
+      ),
+    ).toEqual([])
+    for (const source of [
+      `<div style={{ '--gesture-x': x, transform: t }} />`,
+      `<div style={{ '--virtual-before': top }} />`,
+      `<div style={{}} />`,
+      `<div style={gestureStyle} />`,
+    ]) {
+      expect(inspect(source)).toEqual([expect.stringContaining('inline-стиль')])
+    }
+  })
+
   it('разрешает только переменные --virtual-* в файле виртуализации', () => {
     const inspect = (source: string, file: string) =>
       inspectComponentSource(source, file).findings

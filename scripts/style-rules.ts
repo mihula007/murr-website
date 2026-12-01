@@ -35,15 +35,19 @@ const TOP_LEVEL_ALLOWED = [
   /^@layer\s+base$/,
 ]
 /**
- * Единственное исключение для `style` (решение владельца 11.11.2026):
- * геометрия виртуализированных списков вычисляется во время работы и
- * передаётся CSS-переменными `--virtual-*` только из этого файла.
+ * Исключения для `style` — только объект из CSS-переменных, значения которых
+ * вычисляются во время работы и читаются утилитами Tailwind:
+ * - `--virtual-*` — геометрия виртуализированных списков, только из этого
+ *   файла (решение владельца 11.11.2026);
+ * - `--gesture-*` — положение и прозрачность во время жестов (смахивание,
+ *   перетаскивание за пальцем), в любом файле (решение владельца 01.12.2026).
  */
 export const VIRTUAL_GEOMETRY_FILE = 'src/components/virtual-list.tsx'
 const VIRTUAL_VARIABLE = /^--virtual-[a-z-]+$/
+const GESTURE_VARIABLE = /^--gesture-[a-z-]+$/
 
-/** `style={{ '--virtual-…': … }}` (возможно, с `as CSSProperties`). */
-function isVirtualGeometryStyle(attribute: AstNode) {
+/** `style={{ '--…': … }}` (возможно, с `as CSSProperties`) только из переменных `pattern`. */
+function isVariableStyle(attribute: AstNode, pattern: RegExp) {
   let expression = child(child(attribute, 'value'), 'expression')
   while (expression?.type === 'TSAsExpression') {
     expression = child(expression, 'expression')
@@ -57,8 +61,16 @@ function isVirtualGeometryStyle(attribute: AstNode) {
     properties.every(
       (property) =>
         property.type === 'Property' &&
-        VIRTUAL_VARIABLE.test(keyName(child(property, 'key')) ?? ''),
+        pattern.test(keyName(child(property, 'key')) ?? ''),
     )
+  )
+}
+
+function isAllowedStyle(attribute: AstNode, file: string) {
+  return (
+    isVariableStyle(attribute, GESTURE_VARIABLE) ||
+    (file === VIRTUAL_GEOMETRY_FILE &&
+      isVariableStyle(attribute, VIRTUAL_VARIABLE))
   )
 }
 
@@ -271,10 +283,7 @@ export function inspectComponentSource(
   walk(program, (node) => {
     if (node.type === 'JSXAttribute') {
       const name = keyName(child(node, 'name'))
-      if (
-        name === 'style' &&
-        !(file === VIRTUAL_GEOMETRY_FILE && isVirtualGeometryStyle(node))
-      ) {
+      if (name === 'style' && !isAllowedStyle(node, file)) {
         findings.push(
           `${file}:${lineAt(source, node.start)}: inline-стиль — используйте утилиты Tailwind`,
         )
