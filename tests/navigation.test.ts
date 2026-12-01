@@ -11,6 +11,7 @@ const MEMBER_SECTIONS = [
   'kh',
   'votes',
   'roster',
+  'board',
   'publications',
   'market',
   'rating',

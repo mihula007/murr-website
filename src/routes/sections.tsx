@@ -31,6 +31,7 @@ function createSectionRoute<const TSection extends NavSectionConfig>(
 const IMPLEMENTED: readonly string[] = [
   'applications',
   'roster',
+  'board',
   'admin',
   'votes',
   'events',

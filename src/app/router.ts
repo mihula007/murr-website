@@ -31,6 +31,7 @@ import { rosterRoute } from '@/routes/roster'
 import { forgeRoute } from '@/routes/forge'
 import { khRoute } from '@/routes/kh'
 import { sectionRoutes } from '@/routes/sections'
+import { boardRoute, boardRoomRoute } from '@/routes/board'
 import { createVoteRoute, voteRoute, votesRoute } from '@/routes/votes'
 import {
   createEventRoute,
@@ -69,6 +70,8 @@ export const routeTree = rootRoute.addChildren([
   createVoteRoute,
   voteRoute,
   eventsRoute,
+  boardRoute,
+  boardRoomRoute,
   createEventRoute,
   eventRoute,
   editEventRoute,

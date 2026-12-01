@@ -122,6 +122,13 @@ export const NAV_SECTIONS = [
     roles: INTERNAL_ROLES,
   },
   {
+    id: 'board',
+    path: '/clan/board',
+    label: 'Доска',
+    category: 'clan',
+    roles: INTERNAL_ROLES,
+  },
+  {
     id: 'publications',
     path: '/publications',
     label: 'Публикации',
