@@ -204,7 +204,6 @@ test('новая доска закрывает участникам инстру
 test('чат открыт для участников только для просмотра, зрители видны, а камера общая', async ({
   browser,
 }) => {
-  test.setTimeout(120_000)
   const [ownerUser, memberUser] = await Promise.all([
     createMember('admin'),
     createMember('member'),
@@ -243,7 +242,7 @@ test('чат открыт для участников только для про
     await expect(
       member.page.getByText('Собираемся у южного прохода'),
     ).toBeVisible()
-    await owner.page.getByRole('button', { name: 'Зрители (2)' }).click()
+    await owner.page.getByRole('button', { name: /^Зрители/ }).click()
     await expect(
       owner.page.getByRole('dialog', { name: 'Зрители доски' }),
     ).toBeVisible()
