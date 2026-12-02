@@ -14,6 +14,10 @@ import {
 } from '../auth/actor.ts'
 import {
   boardCreateSchema,
+  boardDrawingPermissionSchema,
+  boardCameraSchema,
+  boardChatListSchema,
+  boardChatSendSchema,
   boardBackgroundStartSchema,
   boardBackgroundCompleteSchema,
   boardBackgroundRemoveSchema,
@@ -34,6 +38,7 @@ import { withTransaction, type Executor } from '../db/client.ts'
 import { ApiError } from '../http/errors.ts'
 import { parseBody } from '../http/validation.ts'
 import { boardRepository } from './repository.ts'
+import { requireOfficerPermission } from '../officer-permissions/service.ts'
 import {
   inspectBoardImage,
   assertBoardImageDimensions,
@@ -57,14 +62,20 @@ const PRESENCE_COLORS = [
 ] as const
 const tokenHash = (token: string) =>
   createHash('sha256').update(token).digest('hex')
+const hexBytes = (hex: string) => {
+  const bytes = new Uint8Array(hex.length / 2)
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] = Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16)
+  }
+  return bytes
+}
+const utf8ByteLength = (value: string) =>
+  new TextEncoder().encode(value).byteLength
 const matchesInvite = (token: string, expected: string | null) => {
   if (!expected || !/^[a-f0-9]{64}$/i.test(expected)) {
     return false
   }
-  return timingSafeEqual(
-    Buffer.from(tokenHash(token), 'hex'),
-    Buffer.from(expected, 'hex'),
-  )
+  return timingSafeEqual(hexBytes(tokenHash(token)), hexBytes(expected))
 }
 const inviteToken = () => randomBytes(32).toString('base64url')
 const asState = (value: unknown): BoardState => boardStateSchema.parse(value)
@@ -165,7 +176,7 @@ function applyAction(
       const target = history[targetId]
       if (target?.authorId === authorId) {
         const element = elements.find((item) => item.id === targetId)
-        if (target.action.type === 'erase') {
+        if (target.action.type === 'erase' && target.action.targetIds) {
           for (const id of target.targetIds ?? []) {
             const affected = elements.find((item) => item.id === id)
             if (!affected) {
@@ -194,7 +205,7 @@ function applyAction(
     }
     return { state: { elements, history }, undo, redo }
   }
-  if (action.type === 'erase') {
+  if (action.type === 'erase' && action.targetIds) {
     const eligible = action.targetIds.filter((id) =>
       elements.some((el) => el.id === id && !el.erasedBy.includes(operationId)),
     )
@@ -228,7 +239,7 @@ function applyAction(
 }
 
 export async function boardSessions(deps: AppDeps, actor: Actor) {
-  const user = member(actor)
+  const user = requireRole(actor, OWNER_ROLES)
   const rows = await boardRepository.listSessions(
     deps.db,
     user.userId,
@@ -246,7 +257,7 @@ export async function boardSessions(deps: AppDeps, actor: Actor) {
   }
 }
 export async function boardCreate(deps: AppDeps, actor: Actor, body: unknown) {
-  const user = owner(actor)
+  const user = await requireOfficerPermission(deps, actor, 'board.create')
   const input = parseBody(boardCreateSchema, body)
   const token = inviteToken()
   const id = randomUUID()
@@ -264,6 +275,7 @@ export async function boardCreate(deps: AppDeps, actor: Actor, body: unknown) {
       ownerId: user.userId,
       title: input.title,
       inviteHash: tokenHash(token),
+      allowMemberDrawing: input.allowMemberDrawing,
     })
     await addMembership(tx, id, user.userId)
     await writeAudit(tx, {
@@ -332,6 +344,12 @@ export async function boardState(deps: AppDeps, actor: Actor, body: unknown) {
     title: session.title,
     ownerId: session.owner_id,
     expiresAt: session.expires_at,
+    allowMemberDrawing: session.allow_member_drawing,
+    camera: {
+      zoom: Number(session.camera_zoom),
+      x: Number(session.camera_x),
+      y: Number(session.camera_y),
+    },
     version: Number(session.version),
     state: asState(session.state),
     members: memberRows.map((item) => ({
@@ -369,6 +387,86 @@ export async function boardState(deps: AppDeps, actor: Actor, body: unknown) {
       ),
   }
 }
+
+export async function boardCamera(deps: AppDeps, actor: Actor, body: unknown) {
+  const user = member(actor)
+  const input = parseBody(boardCameraSchema, body)
+  await withTransaction(deps.db, async (tx) => {
+    await activeSession(deps, tx, input.sessionId, true)
+    await requireMember(tx, input.sessionId, user.userId)
+    await boardRepository.saveCamera(tx, input.sessionId, input)
+  })
+  const camera = { zoom: input.zoom, x: input.x, y: input.y }
+  await writeRealtime(deps, input.sessionId, 'camera', {
+    authorId: user.userId,
+    camera,
+  })
+  return { sessionId: input.sessionId, camera }
+}
+
+export async function boardChatList(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const user = member(actor)
+  const { sessionId } = parseBody(boardChatListSchema, body)
+  await activeSession(deps, deps.db, sessionId)
+  await requireMember(deps.db, sessionId, user.userId)
+  const rows = await boardRepository.chatMessages(deps.db, sessionId)
+  return {
+    items: rows.reverse().map((row) => ({
+      id: row.id,
+      authorId: row.author_id ?? '',
+      authorNickname: row.author_nickname,
+      message: row.message,
+      createdAt: row.created_at,
+    })),
+  }
+}
+
+export async function boardChatSend(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const user = member(actor)
+  const input = parseBody(boardChatSendSchema, body)
+  const now = deps.now()
+  const row = await withTransaction(deps.db, async (tx) => {
+    const session = await activeSession(deps, tx, input.sessionId, true)
+    await requireMember(tx, input.sessionId, user.userId)
+    const recent = await boardRepository.recentChatCount(
+      tx,
+      input.sessionId,
+      user.userId,
+      new Date(now.getTime() - 1000).toISOString(),
+    )
+    if (Number(recent.count) > 0) {
+      throw new ApiError('state_conflict')
+    }
+    const created = await boardRepository.insertChatMessage(tx, {
+      id: randomUUID(),
+      sessionId: input.sessionId,
+      authorId: user.userId,
+      authorNickname: user.profile.game_nickname,
+      message: input.message,
+      createdAt: now.toISOString(),
+    })
+    await boardRepository.trimChatMessages(tx, input.sessionId)
+    await boardRepository.touchSession(tx, session.id, now.toISOString())
+    return created
+  })
+  const message = {
+    id: row.id,
+    authorId: row.author_id ?? user.userId,
+    authorNickname: row.author_nickname,
+    message: row.message,
+    createdAt: row.created_at,
+  }
+  await writeRealtime(deps, input.sessionId, 'chat-message', { message })
+  return { message }
+}
 export async function boardOperation(
   deps: AppDeps,
   actor: Actor,
@@ -376,12 +474,15 @@ export async function boardOperation(
 ) {
   const user = member(actor)
   const input = parseBody(boardOperationSchema, body)
-  if (Buffer.byteLength(JSON.stringify(input.action)) > 8192) {
+  if (utf8ByteLength(JSON.stringify(input.action)) > 8192) {
     throw new ApiError('validation_failed')
   }
   const result = await withTransaction(deps.db, async (tx) => {
     const session = await activeSession(deps, tx, input.sessionId, true)
     await requireMember(tx, input.sessionId, user.userId)
+    if (session.owner_id !== user.userId && !session.allow_member_drawing) {
+      throw new ApiError('forbidden')
+    }
     const prior = await boardRepository.operation(
       tx,
       input.sessionId,
@@ -413,7 +514,7 @@ export async function boardOperation(
       memberRow.redo_stack as string[],
     )
     const stateJson = JSON.stringify(changed.state)
-    if (Buffer.byteLength(stateJson) > 1_048_576) {
+    if (utf8ByteLength(stateJson) > 1_048_576) {
       throw new ApiError('state_conflict')
     }
     await boardRepository.saveState(
@@ -461,6 +562,34 @@ export async function boardOperation(
     })
   }
   return { operationId: result.operationId, version: result.version }
+}
+export async function boardDrawingPermission(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const user = owner(actor)
+  const input = parseBody(boardDrawingPermissionSchema, body)
+  await withTransaction(deps.db, async (tx) => {
+    await sessionOwner(deps, tx, input.sessionId, user, true)
+    await boardRepository.setMemberDrawing(
+      tx,
+      input.sessionId,
+      input.allowMemberDrawing,
+    )
+    await boardRepository.touchSession(
+      tx,
+      input.sessionId,
+      deps.now().toISOString(),
+    )
+  })
+  await writeRealtime(deps, input.sessionId, 'drawing-permission', {
+    allowMemberDrawing: input.allowMemberDrawing,
+  })
+  return {
+    sessionId: input.sessionId,
+    allowMemberDrawing: input.allowMemberDrawing,
+  }
 }
 export async function boardInviteRefresh(
   deps: AppDeps,
@@ -686,10 +815,10 @@ export async function boardBackgroundComplete(
       }
       throw new ApiError('not_found')
     }
-    await boardRepository.markBackground(tx, lockedPending.id, 'current')
     if (current) {
       await boardRepository.markBackground(tx, current.id, 'delete_pending')
     }
+    await boardRepository.markBackground(tx, lockedPending.id, 'current')
     await boardRepository.touchSession(
       tx,
       input.sessionId,

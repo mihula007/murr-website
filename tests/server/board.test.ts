@@ -36,8 +36,11 @@ function callBoard(
   return route!({ actor, body, headers })
 }
 
-async function roleActor(role: AccessRole) {
-  const user = await createProfiledUser(db, role)
+async function roleActor(
+  role: AccessRole,
+  options: { officerPermissions?: readonly string[] } = {},
+) {
+  const user = await createProfiledUser(db, role, options)
   return { user, actor: await actorOf(db, user.id) }
 }
 
@@ -54,6 +57,10 @@ describe('board API routes', () => {
       'board/invite-revoke',
       'board/state',
       'board/operation',
+      'board/drawing-permission',
+      'board/camera',
+      'board/chat-list',
+      'board/chat-send',
       'board/clear',
       'board/finish',
       'board/heartbeat',
@@ -68,7 +75,7 @@ describe('board API routes', () => {
     }
   })
 
-  it('lets managers create sessions and rejects other roles', async () => {
+  it('allows only managers and officers with the board permission to create sessions', async () => {
     await expect(
       callBoard('board/create', GUEST, { title: 'Осада' }),
     ).rejects.toMatchObject({
@@ -83,7 +90,17 @@ describe('board API routes', () => {
       })
     }
 
-    const { actor } = await roleActor('officer')
+    const { user, actor } = await roleActor('officer', {
+      officerPermissions: [],
+    })
+    await expect(
+      callBoard('board/create', actor, { title: '  Осада  ' }),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+    const { actor: master } = await roleActor('master')
+    await callBoard('officer-permissions/save', master, {
+      officerId: user.id,
+      permissions: ['board.create'],
+    })
     await expect(
       callBoard('board/create', actor, { title: '  Осада  ' }),
     ).resolves.toMatchObject({
@@ -98,6 +115,85 @@ describe('board API routes', () => {
     `.execute(db)
     expect(stored.rows[0]?.invite_hash).toMatch(/^[a-f0-9]{64}$/)
     expect(stored.rows[0]?.invite_hash).not.toBe(result.inviteToken)
+  })
+
+  it('requires an officer permission to create boards while members can still join invited boards', async () => {
+    const { user: officer, actor: officerActor } = await roleActor('officer', {
+      officerPermissions: [],
+    })
+    const { actor: master } = await roleActor('master')
+    const { actor: member } = await roleActor('member')
+
+    await expect(
+      callBoard('board/create', officerActor, { title: 'Без права' }),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+
+    await expect(
+      callBoard('officer-permissions/save', master, {
+        officerId: officer.id,
+        permissions: ['board.create'],
+      }),
+    ).resolves.toMatchObject({ permissions: ['board.create'] })
+
+    const created = (await callBoard('board/create', officerActor, {
+      title: 'Доска офицера',
+    })) as { session: { id: string }; inviteToken: string }
+    await expect(
+      callBoard('board/join', member, {
+        sessionId: created.session.id,
+        inviteToken: created.inviteToken,
+      }),
+    ).resolves.toMatchObject({ sessionId: created.session.id })
+    await callBoard('board/finish', officerActor, {
+      sessionId: created.session.id,
+    })
+  })
+
+  it('shares camera and lets read-only members use the temporary room chat', async () => {
+    const { actor: owner } = await roleActor('admin')
+    const { actor: participant } = await roleActor('member')
+    const { actor: outsider } = await roleActor('member')
+    const created = (await callBoard('board/create', owner, {
+      title: 'Тактика',
+      allowMemberDrawing: false,
+    })) as { session: { id: string }; inviteToken: string }
+    const sessionId = created.session.id
+    await callBoard('board/join', participant, {
+      sessionId,
+      inviteToken: created.inviteToken,
+    })
+    const camera = { sessionId, zoom: 1.75, x: -220, y: 135 }
+    await expect(
+      callBoard('board/camera', participant, camera),
+    ).resolves.toMatchObject({
+      camera: { zoom: 1.75, x: -220, y: 135 },
+    })
+    await expect(
+      callBoard('board/state', participant, { sessionId }),
+    ).resolves.toMatchObject({ camera: { zoom: 1.75, x: -220, y: 135 } })
+    await expect(
+      callBoard('board/camera', outsider, camera),
+    ).rejects.toMatchObject({ code: 'not_found' })
+
+    await expect(
+      callBoard('board/chat-send', participant, {
+        sessionId,
+        message: 'Идём через южный проход',
+      }),
+    ).resolves.toMatchObject({
+      message: {
+        authorNickname: expect.any(String),
+        message: 'Идём через южный проход',
+      },
+    })
+    await expect(
+      callBoard('board/chat-list', owner, { sessionId }),
+    ).resolves.toMatchObject({
+      items: [{ message: 'Идём через южный проход' }],
+    })
+    await expect(
+      callBoard('board/chat-list', outsider, { sessionId }),
+    ).rejects.toMatchObject({ code: 'not_found' })
   })
 
   it('creates a pending private background only for the owner and verifies actual bytes before making it current', async () => {
@@ -128,7 +224,7 @@ describe('board API routes', () => {
       },
     }
     const backgroundRoutes = createRoutes(backgroundDeps)
-    const { user, actor } = await roleActor('officer')
+    const { user, actor } = await roleActor('admin')
     const { actor: member } = await roleActor('member')
     const created = (await backgroundRoutes['board/create']!({
       actor,
@@ -173,7 +269,31 @@ describe('board API routes', () => {
       headers: new Headers(),
     })) as { background: { path: string } }
     expect(result.background.path).toBe(upload.path)
-    expect(stored).toEqual([])
+    const replacement = (await backgroundRoutes['board/background-start']!({
+      actor,
+      body: input,
+      headers: new Headers(),
+    })) as { backgroundId: string; path: string }
+    files.add(replacement.path)
+    await expect(
+      backgroundRoutes['board/background-complete']!({
+        actor,
+        body: {
+          sessionId: created.session.id,
+          backgroundId: replacement.backgroundId,
+        },
+        headers: new Headers(),
+      }),
+    ).resolves.toMatchObject({
+      background: { path: replacement.path, mimeType: 'image/png' },
+    })
+    expect(stored).toEqual([upload.path])
+    const replaced = (await backgroundRoutes['board/state']!({
+      actor,
+      body: { sessionId: created.session.id },
+      headers: new Headers(),
+    })) as { background: { path: string } }
+    expect(replaced.background.path).toBe(replacement.path)
     await expect(
       backgroundRoutes['board/finish']!({
         actor,
@@ -181,7 +301,7 @@ describe('board API routes', () => {
         headers: new Headers(),
       }),
     ).resolves.toBeTruthy()
-    expect(stored).toEqual([upload.path])
+    expect(stored).toEqual([upload.path, replacement.path])
     const closed = await sql<{ id: string }>`
       select id
       from app.board_sessions where id = ${created.session.id}
@@ -197,8 +317,8 @@ describe('board API routes', () => {
     expect(user.id).toBeTruthy()
   })
 
-  it('only admits internal users using an active invite and limits sessions to joined rooms', async () => {
-    const { actor: owner } = await roleActor('officer')
+  it('admits internal users by invite and hides the session list from members', async () => {
+    const { actor: owner } = await roleActor('admin')
     const { actor: member } = await roleActor('member')
     const { actor: outsider } = await roleActor('member')
     const created = (await callBoard('board/create', owner, {
@@ -216,16 +336,16 @@ describe('board API routes', () => {
       inviteToken: created.inviteToken,
     })
     expect(joined).toMatchObject({ sessionId: created.session.id })
-    await expect(callBoard('board/sessions', member)).resolves.toMatchObject({
-      items: [{ id: created.session.id, title: 'Атака' }],
+    await expect(callBoard('board/sessions', member)).rejects.toMatchObject({
+      code: 'forbidden',
     })
-    await expect(callBoard('board/sessions', outsider)).resolves.toMatchObject({
-      items: [],
+    await expect(callBoard('board/sessions', outsider)).rejects.toMatchObject({
+      code: 'forbidden',
     })
   })
 
   it('rotates invites without removing existing members', async () => {
-    const { actor: owner } = await roleActor('officer')
+    const { actor: owner } = await roleActor('admin')
     const { actor: member } = await roleActor('member')
     const { actor: newcomer } = await roleActor('member')
     const created = (await callBoard('board/create', owner, {
@@ -251,7 +371,7 @@ describe('board API routes', () => {
   })
 
   it('stores completed operations once and restores the current state from PostgreSQL', async () => {
-    const { actor: owner } = await roleActor('officer')
+    const { actor: owner } = await roleActor('admin')
     const created = (await callBoard('board/create', owner, {
       title: 'Мост',
     })) as { session: { id: string } }
@@ -281,8 +401,65 @@ describe('board API routes', () => {
     })
   })
 
+  it('defaults new sessions to view-only, lets only the owner enable drawing, and enforces the setting on the server', async () => {
+    const { actor: owner } = await roleActor('admin')
+    const { actor: participant } = await roleActor('member')
+    const created = (await callBoard('board/create', owner, {
+      title: 'План обороны',
+    })) as { session: { id: string }; inviteToken: string }
+    await callBoard('board/join', participant, {
+      sessionId: created.session.id,
+      inviteToken: created.inviteToken,
+    })
+    await expect(
+      callBoard('board/state', participant, { sessionId: created.session.id }),
+    ).resolves.toMatchObject({ allowMemberDrawing: false })
+
+    const action = {
+      sessionId: created.session.id,
+      operationId: randomUUID(),
+      action: {
+        type: 'line',
+        from: { x: 10, y: 10 },
+        to: { x: 100, y: 100 },
+        color: '#e84b3c',
+        width: 4,
+      },
+    }
+    await expect(
+      callBoard('board/operation', participant, action),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+    await expect(
+      callBoard('board/drawing-permission', participant, {
+        sessionId: created.session.id,
+        allowMemberDrawing: true,
+      }),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+
+    await expect(
+      callBoard('board/drawing-permission', owner, {
+        sessionId: created.session.id,
+        allowMemberDrawing: true,
+      }),
+    ).resolves.toMatchObject({ allowMemberDrawing: true })
+    await expect(
+      callBoard('board/operation', participant, action),
+    ).resolves.toMatchObject({ operationId: action.operationId, version: 1 })
+
+    await callBoard('board/drawing-permission', owner, {
+      sessionId: created.session.id,
+      allowMemberDrawing: false,
+    })
+    await expect(
+      callBoard('board/operation', participant, {
+        ...action,
+        operationId: randomUUID(),
+      }),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+  })
+
   it('retries closed-session Storage cleanup after a partial failure', async () => {
-    const { actor: owner } = await roleActor('officer')
+    const { actor: owner } = await roleActor('admin')
     const created = (await callBoard('board/create', owner, {
       title: 'Временная карта',
     })) as { session: { id: string } }

@@ -12,6 +12,8 @@ const makeSnapshot = (sessionId: string, version = 0): BoardSessionState => ({
   title: 'Осада',
   ownerId: authorId,
   expiresAt: '2026-12-03T00:00:00.000Z',
+  allowMemberDrawing: true,
+  camera: { zoom: 1, x: 0, y: 0 },
   version,
   state: { elements: [], history: {} },
   members: [{ userId: authorId, nickname: 'Мурр', color: '#d86b5d' }],

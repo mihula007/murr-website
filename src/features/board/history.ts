@@ -56,7 +56,7 @@ function apply(
     if (!targetId || !target || target.authorId !== authorId) {
       return state
     }
-    if (target.action.type === 'erase') {
+    if (target.action.type === 'erase' && target.action.targetIds) {
       for (const id of target.targetIds ?? []) {
         const element = elements.find((item) => item.id === id)
         if (!element) {
@@ -85,7 +85,7 @@ function apply(
     return { elements, history }
   }
 
-  if (action.type === 'erase') {
+  if (action.type === 'erase' && action.targetIds) {
     const targetIds = action.targetIds.filter((id) =>
       elements.some((item) => item.id === id),
     )

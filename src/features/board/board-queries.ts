@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { BoardSessionState } from '@contracts/board'
+import type { BoardChatMessage, BoardSessionState } from '@contracts/board'
 import { boardApi } from './board-api'
 import { uploadBoardBackground } from '@/lib/supabase/board-storage'
 import type { PreparedBoardImage } from './images'
@@ -8,6 +8,7 @@ export const boardKeys = {
   all: ['clan-board'] as const,
   sessions: () => [...boardKeys.all, 'sessions'] as const,
   state: (sessionId: string) => [...boardKeys.all, 'state', sessionId] as const,
+  chat: (sessionId: string) => [...boardKeys.all, 'chat', sessionId] as const,
 }
 
 export function useBoardSessions(enabled = true) {
@@ -26,12 +27,69 @@ export function useBoardState(sessionId: string, enabled = true) {
   })
 }
 
+export function useBoardChat(sessionId: string, enabled = true) {
+  return useQuery({
+    queryKey: boardKeys.chat(sessionId),
+    queryFn: () => boardApi.chatList(sessionId),
+    enabled: enabled && Boolean(sessionId),
+  })
+}
+
+export function useSendBoardChatMessage(sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (message: string) => boardApi.chatSend(sessionId, message),
+    onSuccess: ({ message }) => {
+      queryClient.setQueryData<{ items: BoardChatMessage[] }>(
+        boardKeys.chat(sessionId),
+        (current) => ({
+          items: [
+            ...(current?.items ?? []).filter((item) => item.id !== message.id),
+            message,
+          ].slice(-100),
+        }),
+      )
+    },
+  })
+}
+
+export function useSaveBoardCamera(sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (camera: { zoom: number; x: number; y: number }) =>
+      boardApi.camera(sessionId, camera),
+    onSuccess: ({ camera }) => {
+      queryClient.setQueryData<BoardSessionState>(
+        boardKeys.state(sessionId),
+        (state) => (state ? { ...state, camera } : state),
+      )
+    },
+  })
+}
+
 export function useCreateBoardSession() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: boardApi.create,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: boardKeys.sessions() })
+    },
+  })
+}
+
+export function useBoardDrawingPermission(sessionId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (allowed: boolean) =>
+      boardApi.drawingPermission(sessionId, allowed),
+    onSuccess: async (result) => {
+      queryClient.setQueryData<BoardSessionState>(
+        boardKeys.state(sessionId),
+        (state) =>
+          state
+            ? { ...state, allowMemberDrawing: result.allowMemberDrawing }
+            : state,
+      )
     },
   })
 }

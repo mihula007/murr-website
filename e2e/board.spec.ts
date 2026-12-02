@@ -1,20 +1,39 @@
 import { randomUUID } from 'node:crypto'
-import { expect, test } from '@playwright/test'
-import { accessToken, callApi } from './supabase'
+import { expect, test, type Browser } from '@playwright/test'
+import { skipSplash } from './helpers'
+import { accessToken, callApi, expectSignedIn, signInUi } from './supabase'
+
+async function signedBoardPage(
+  browser: Browser,
+  email: string,
+  sessionId: string,
+  inviteToken?: string,
+) {
+  const context = await browser.newContext({ ...test.info().project.use })
+  const page = await context.newPage()
+  await skipSplash(page)
+  await signInUi(page, email)
+  await expectSignedIn(page)
+  const invite = inviteToken ? `?invite=${encodeURIComponent(inviteToken)}` : ''
+  await page.goto(`/#/clan/board/${sessionId}${invite}`)
+  await expect(page.getByRole('heading', { name: 'Обсуждение' })).toBeVisible()
+  return { context, page }
+}
 
 test('приватная доска принимает только приглашённых и синхронизирует готовое действие', async () => {
-  const owner = await accessToken('seed-officer-1@example.test')
+  const owner = await accessToken('seed-admin@example.test')
   const member = await accessToken('seed-member-1@example.test')
   const otherMember = await accessToken('seed-member-2@example.test')
   const candidate = await accessToken('seed-applicant-1@example.test')
-  const created = await callApi('board/create', owner, { title: 'E2E тактика' })
+  const created = await callApi('board/create', owner, {
+    title: 'E2E тактика',
+    allowMemberDrawing: true,
+  })
   expect(created.status).toBe(200)
   const session = created.body.session as { id: string }
   const token = created.body.inviteToken as string
   try {
-    expect((await callApi('board/sessions', otherMember)).body.items).toEqual(
-      [],
-    )
+    expect((await callApi('board/sessions', otherMember)).status).toBe(403)
     expect(
       (await callApi('board/state', otherMember, { sessionId: session.id }))
         .status,
@@ -96,5 +115,123 @@ test('приватная доска принимает только пригла
     })
   } finally {
     await callApi('board/finish', owner, { sessionId: session.id })
+  }
+})
+
+test('новая доска закрывает участникам инструменты до разрешения владельца', async () => {
+  const owner = await accessToken('seed-admin@example.test')
+  const member = await accessToken('seed-member-1@example.test')
+  const created = await callApi('board/create', owner, {
+    title: 'E2E просмотр',
+  })
+  expect(created.status).toBe(200)
+  const session = created.body.session as { id: string }
+  const token = created.body.inviteToken as string
+  const action = () => ({
+    sessionId: session.id,
+    operationId: randomUUID(),
+    action: {
+      type: 'line',
+      from: { x: 10, y: 10 },
+      to: { x: 100, y: 100 },
+      color: '#e84b3c',
+      width: 4,
+    },
+  })
+  try {
+    await callApi('board/join', member, {
+      sessionId: session.id,
+      inviteToken: token,
+    })
+    expect(
+      (await callApi('board/state', member, { sessionId: session.id })).body,
+    ).toMatchObject({ allowMemberDrawing: false })
+    expect((await callApi('board/operation', member, action())).status).toBe(
+      403,
+    )
+    expect(
+      (
+        await callApi('board/drawing-permission', member, {
+          sessionId: session.id,
+          allowMemberDrawing: true,
+        })
+      ).status,
+    ).toBe(403)
+    expect(
+      (
+        await callApi('board/drawing-permission', owner, {
+          sessionId: session.id,
+          allowMemberDrawing: true,
+        })
+      ).status,
+    ).toBe(200)
+    expect((await callApi('board/operation', member, action())).status).toBe(
+      200,
+    )
+    await callApi('board/drawing-permission', owner, {
+      sessionId: session.id,
+      allowMemberDrawing: false,
+    })
+    expect((await callApi('board/operation', member, action())).status).toBe(
+      403,
+    )
+  } finally {
+    await callApi('board/finish', owner, { sessionId: session.id })
+  }
+})
+
+test('чат открыт для участников только для просмотра, зрители видны, а камера общая', async ({
+  browser,
+}) => {
+  const ownerEmail = 'seed-admin@example.test'
+  const memberEmail = 'seed-member-1@example.test'
+  const ownerToken = await accessToken(ownerEmail)
+  const memberToken = await accessToken(memberEmail)
+  const created = await callApi('board/create', ownerToken, {
+    title: 'E2E чат и общая камера',
+  })
+  expect(created.status).toBe(200)
+  const sessionId = (created.body.session as { id: string }).id
+  const inviteToken = created.body.inviteToken as string
+  const contexts: Awaited<ReturnType<typeof browser.newContext>>[] = []
+  try {
+    const owner = await signedBoardPage(browser, ownerEmail, sessionId)
+    contexts.push(owner.context)
+    const member = await signedBoardPage(
+      browser,
+      memberEmail,
+      sessionId,
+      inviteToken,
+    )
+    contexts.push(member.context)
+    await expect(
+      member.page.getByRole('button', { name: 'Управление' }),
+    ).toHaveCount(0)
+    await expect(
+      member.page.getByText('Автор разрешил только просмотр доски.'),
+    ).toBeVisible()
+    await owner.page
+      .getByLabel('Сообщение в чат')
+      .fill('Собираемся у южного прохода')
+    await owner.page.getByRole('button', { name: 'Отправить' }).click()
+    await expect(
+      member.page.getByText('Собираемся у южного прохода'),
+    ).toBeVisible()
+    await owner.page.getByRole('button', { name: 'Зрители (2)' }).click()
+    await expect(
+      owner.page.getByRole('dialog', { name: 'Зрители доски' }),
+    ).toBeVisible()
+    await owner.page.keyboard.press('Escape')
+
+    await owner.page.getByRole('button', { name: '+', exact: true }).click()
+    await expect
+      .poll(async () => {
+        const state = await callApi('board/state', memberToken, { sessionId })
+        return (state.body.camera as { zoom: number }).zoom
+      })
+      .toBeGreaterThan(1)
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()))
+    await callApi('board/finish', ownerToken, { sessionId })
   }
 })

@@ -106,6 +106,10 @@ const PERMISSION_GROUPS: ReadonlyArray<{
     title: 'Публикации и рынок',
     permissions: ['publications.manage_own'],
   },
+  {
+    title: 'Доски',
+    permissions: ['board.create'],
+  },
 ]
 
 const emptyPermissions: OfficerPermissionCode[] = []

@@ -36,6 +36,26 @@ function drawElement(ctx: CanvasRenderingContext2D, element: BoardElement) {
   }
   const action = element.action
   if (action.type === 'erase') {
+    if (!action.points || action.width === undefined) {
+      return
+    }
+    ctx.save()
+    ctx.globalCompositeOperation = 'destination-out'
+    ctx.strokeStyle = '#000000'
+    ctx.fillStyle = '#000000'
+    ctx.lineWidth = action.width
+    ctx.lineCap = 'round'
+    ctx.lineJoin = 'round'
+    if (action.points.length === 1) {
+      const point = action.points[0]!
+      ctx.beginPath()
+      ctx.arc(point.x, point.y, action.width / 2, 0, Math.PI * 2)
+      ctx.fill()
+    } else {
+      pathFromPoints(ctx, action.points)
+      ctx.stroke()
+    }
+    ctx.restore()
     return
   }
   ctx.strokeStyle = action.color
@@ -52,11 +72,10 @@ function drawElement(ctx: CanvasRenderingContext2D, element: BoardElement) {
     if (action.type === 'arrow') {
       const head = arrowHead(action.from, action.to, action.width)
       ctx.beginPath()
-      ctx.moveTo(head[0].x, head[0].y)
-      ctx.lineTo(head[1].x, head[1].y)
+      ctx.moveTo(head[1].x, head[1].y)
+      ctx.lineTo(head[0].x, head[0].y)
       ctx.lineTo(head[2].x, head[2].y)
-      ctx.closePath()
-      ctx.fill()
+      ctx.stroke()
     }
   } else if (action.type === 'rectangle') {
     ctx.strokeRect(
@@ -84,6 +103,43 @@ function drawElement(ctx: CanvasRenderingContext2D, element: BoardElement) {
     ctx.textBaseline = 'alphabetic'
     ctx.fillText(action.text, action.at.x, action.at.y)
   }
+}
+
+export function drawEraserPreview(
+  ctx: CanvasRenderingContext2D,
+  points: readonly { x: number; y: number }[],
+  width: number,
+  color: string,
+  viewport: Pick<BoardViewport, 'width' | 'height' | 'scale' | 'panX' | 'panY'>,
+) {
+  if (!points.length) {
+    return
+  }
+  ctx.save()
+  ctx.setTransform(
+    viewport.scale,
+    0,
+    0,
+    viewport.scale,
+    viewport.panX,
+    viewport.panY,
+  )
+  ctx.globalAlpha = 0.75
+  ctx.strokeStyle = color
+  ctx.lineWidth = Math.max(2, width)
+  ctx.lineCap = 'round'
+  ctx.lineJoin = 'round'
+  ctx.setLineDash([6, 5])
+  if (points.length === 1) {
+    const point = points[0]!
+    ctx.beginPath()
+    ctx.arc(point.x, point.y, width / 2, 0, Math.PI * 2)
+    ctx.stroke()
+  } else {
+    pathFromPoints(ctx, points)
+    ctx.stroke()
+  }
+  ctx.restore()
 }
 
 export function drawBoard(

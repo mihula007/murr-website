@@ -68,6 +68,7 @@ export type DB = {
   'app.broadcast_drafts': KyselyTable<Generated['broadcast_drafts']>
   'app.broadcast_templates': KyselyTable<Generated['broadcast_templates']>
   'app.board_sessions': KyselyTable<Generated['board_sessions']>
+  'app.board_chat_messages': KyselyTable<Generated['board_chat_messages']>
   'app.board_members': KyselyTable<Generated['board_members']>
   'app.board_operations': KyselyTable<Generated['board_operations']>
   'app.board_backgrounds': KyselyTable<Generated['board_backgrounds']>

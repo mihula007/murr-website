@@ -285,6 +285,10 @@ export type Database = {
       board_sessions: {
         Row: {
           action_count: number
+          allow_member_drawing: boolean
+          camera_zoom: number
+          camera_x: number
+          camera_y: number
           cleanup_attempts: number
           cleanup_error: string | null
           created_at: string
@@ -301,6 +305,10 @@ export type Database = {
         ComputedFields: never
         Insert: {
           action_count?: number
+          allow_member_drawing?: boolean
+          camera_zoom?: number
+          camera_x?: number
+          camera_y?: number
           cleanup_attempts?: number
           cleanup_error?: string | null
           created_at?: string
@@ -316,6 +324,10 @@ export type Database = {
         }
         Update: {
           action_count?: number
+          allow_member_drawing?: boolean
+          camera_zoom?: number
+          camera_x?: number
+          camera_y?: number
           cleanup_attempts?: number
           cleanup_error?: string | null
           created_at?: string
@@ -333,6 +345,49 @@ export type Database = {
           {
             foreignKeyName: 'board_sessions_owner_id_fkey'
             columns: ['owner_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      board_chat_messages: {
+        Row: {
+          id: string
+          session_id: string
+          author_id: string | null
+          author_nickname: string
+          message: string
+          created_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          id: string
+          session_id: string
+          author_id?: string | null
+          author_nickname: string
+          message: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          session_id?: string
+          author_id?: string | null
+          author_nickname?: string
+          message?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'board_chat_messages_session_id_fkey'
+            columns: ['session_id']
+            isOneToOne: false
+            referencedRelation: 'board_sessions'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'board_chat_messages_author_id_fkey'
+            columns: ['author_id']
             isOneToOne: false
             referencedRelation: 'profiles'
             referencedColumns: ['id']

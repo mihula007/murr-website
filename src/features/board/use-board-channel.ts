@@ -3,6 +3,8 @@ import { useQueryClient } from '@tanstack/react-query'
 import {
   boardActionSchema,
   type BoardSessionState,
+  type BoardCamera,
+  type BoardChatMessage,
   type BoardPoint,
 } from '@contracts/board'
 import {
@@ -24,6 +26,7 @@ type Preview = {
   userId: string
   action: Record<string, unknown>
   updatedAt: number
+  sticky: boolean
 }
 type Cursor = { userId: string; point: BoardPoint; updatedAt: number }
 type DiagnosticStats = {
@@ -51,12 +54,14 @@ export function useBoardChannel({
   nickname,
   enabled = true,
   showRemoteCursors = true,
+  onDrawingDisabled,
 }: {
   sessionId: string
   userId: string
   nickname: string
   enabled?: boolean
   showRemoteCursors?: boolean
+  onDrawingDisabled?: () => void
 }) {
   const queryClient = useQueryClient()
   const [status, setStatus] = useState<BoardRealtimeStatus>('connecting')
@@ -64,12 +69,14 @@ export function useBoardChannel({
   const [previews, setPreviews] = useState<Record<string, Preview>>({})
   const [cursors, setCursors] = useState<Record<string, Cursor>>({})
   const [stats, setStats] = useState(emptyStats)
+  const [camera, setCamera] = useState<BoardCamera>({ zoom: 1, x: 0, y: 0 })
   const channelRef = useRef<ReturnType<typeof openBoardRealtime> | null>(null)
   const eventQueue = useRef(Promise.resolve())
   const sentTimes = useRef<number[]>([])
   const receivedTimes = useRef<number[]>([])
   const lastPreviewAt = useRef(0)
   const lastCursorAt = useRef(0)
+  const connectedOnce = useRef(false)
   const lastPreviewSignature = useRef('')
   const showCursorsRef = useRef(showRemoteCursors)
   useEffect(() => {
@@ -120,6 +127,7 @@ export function useBoardChannel({
       staleTime: 0,
     })
     queryClient.setQueryData(boardKeys.state(sessionId), snapshot)
+    setCamera(snapshot.camera)
     return snapshot
   }, [queryClient, sessionId])
 
@@ -139,6 +147,10 @@ export function useBoardChannel({
       if (!snapshot) {
         snapshot = await refreshState()
       }
+      if (!snapshot) {
+        return
+      }
+      const activeSnapshot = snapshot
       if (event.event === 'finished') {
         setStatus('disconnected')
         queryClient.removeQueries({ queryKey: boardKeys.state(sessionId) })
@@ -159,8 +171,97 @@ export function useBoardChannel({
         )
         return
       }
+      if (event.event === 'drawing-permission') {
+        if (typeof event.payload.allowMemberDrawing !== 'boolean') {
+          return
+        }
+        queryClient.setQueryData<BoardSessionState>(
+          boardKeys.state(sessionId),
+          {
+            ...snapshot,
+            allowMemberDrawing: event.payload.allowMemberDrawing,
+          },
+        )
+        if (!event.payload.allowMemberDrawing) {
+          onDrawingDisabled?.()
+          setPreviews((current) =>
+            Object.fromEntries(
+              Object.entries(current).filter(
+                ([authorId]) => authorId === activeSnapshot.ownerId,
+              ),
+            ),
+          )
+        }
+        return
+      }
+      if (event.event === 'camera') {
+        const authorId = event.payload.authorId
+        const value = event.payload.camera
+        if (
+          typeof authorId === 'string' &&
+          snapshot.members.some((item) => item.userId === authorId) &&
+          objectValue(value) &&
+          typeof value.zoom === 'number' &&
+          value.zoom >= 0.25 &&
+          value.zoom <= 3 &&
+          typeof value.x === 'number' &&
+          Number.isFinite(value.x) &&
+          Math.abs(value.x) <= 100_000 &&
+          typeof value.y === 'number' &&
+          Number.isFinite(value.y) &&
+          Math.abs(value.y) <= 100_000
+        ) {
+          const nextCamera = { zoom: value.zoom, x: value.x, y: value.y }
+          setCamera(nextCamera)
+          queryClient.setQueryData<BoardSessionState>(
+            boardKeys.state(sessionId),
+            {
+              ...snapshot,
+              camera: nextCamera,
+            },
+          )
+        }
+        return
+      }
+      if (event.event === 'chat-message') {
+        const value = event.payload.message
+        if (!objectValue(value)) {
+          return
+        }
+        const message = value as unknown as BoardChatMessage
+        if (
+          typeof message.id !== 'string' ||
+          typeof message.authorId !== 'string' ||
+          typeof message.authorNickname !== 'string' ||
+          typeof message.message !== 'string' ||
+          typeof message.createdAt !== 'string' ||
+          !snapshot.members.some((item) => item.userId === message.authorId)
+        ) {
+          return
+        }
+        queryClient.setQueryData<{ items: BoardChatMessage[] }>(
+          boardKeys.chat(sessionId),
+          (current) => ({
+            items: [
+              ...(current?.items ?? []).filter(
+                (item) => item.id !== message.id,
+              ),
+              message,
+            ].slice(-100),
+          }),
+        )
+        return
+      }
       if (event.event === 'preview') {
         const authorId = event.payload.authorId
+        if (typeof authorId === 'string' && event.payload.action === null) {
+          setPreviews((current) => {
+            const next = { ...current }
+            delete next[authorId]
+            return next
+          })
+          return
+        }
         if (
           typeof authorId === 'string' &&
           snapshot.members.some((item) => item.userId === authorId) &&
@@ -172,6 +273,7 @@ export function useBoardChannel({
               userId: authorId,
               action: event.payload.action as Record<string, unknown>,
               updatedAt: Date.now(),
+              sticky: event.payload.sticky === true,
             },
           }))
         }
@@ -250,7 +352,7 @@ export function useBoardChannel({
         state: nextState,
       })
     },
-    [queryClient, refreshState, sessionId, userId],
+    [onDrawingDisabled, queryClient, refreshState, sessionId, userId],
   )
 
   const enqueueEvent = useCallback(
@@ -279,6 +381,11 @@ export function useBoardChannel({
           participants: Object.keys(state).length,
         })
         presenceState = state
+        setPreviews((current) =>
+          Object.fromEntries(
+            Object.entries(current).filter(([userId]) => userId in state),
+          ),
+        )
         const snapshot = queryClient.getQueryData<BoardSessionState>(
           boardKeys.state(sessionId),
         )
@@ -289,6 +396,8 @@ export function useBoardChannel({
       onStatus: (nextStatus) => {
         setStatus(nextStatus)
         if (nextStatus === 'connected') {
+          const reconnect = connectedOnce.current
+          connectedOnce.current = true
           updateStats('sent', { event: 'presence', status: 'online' })
           void channel.track({ nickname, status: 'online' })
           eventQueue.current = eventQueue.current
@@ -296,6 +405,12 @@ export function useBoardChannel({
               const snapshot = await refreshState()
               if (alive) {
                 publishPresence(presenceState, snapshot.members)
+                if (reconnect) {
+                  const chat = await boardApi.chatList(sessionId)
+                  if (alive) {
+                    queryClient.setQueryData(boardKeys.chat(sessionId), chat)
+                  }
+                }
               }
             })
             .catch(() => undefined)
@@ -327,7 +442,7 @@ export function useBoardChannel({
       setPreviews((current) =>
         Object.fromEntries(
           Object.entries(current).filter(
-            ([, value]) => value.updatedAt > staleAt,
+            ([, value]) => value.sticky || value.updatedAt > staleAt,
           ),
         ),
       )
@@ -355,12 +470,16 @@ export function useBoardChannel({
   }, [enabled, sessionId, status, userId])
 
   const sendPreview = useCallback(
-    (action: Record<string, unknown>, drawingCount: number) => {
+    (
+      action: Record<string, unknown> | null,
+      drawingCount: number,
+      options: { sticky?: boolean; force?: boolean } = {},
+    ) => {
       const channel = channelRef.current
       if (!channel || status !== 'connected') {
         return false
       }
-      const signature = JSON.stringify(action)
+      const signature = JSON.stringify({ action, sticky: options.sticky })
       if (signature === lastPreviewSignature.current) {
         return false
       }
@@ -371,14 +490,19 @@ export function useBoardChannel({
         return false
       }
       if (
+        !options.force &&
         Date.now() - lastPreviewAt.current <
-        previewIntervalMs(current.members.length, drawingCount)
+          previewIntervalMs(current.members.length, drawingCount)
       ) {
         return false
       }
       lastPreviewAt.current = Date.now()
       lastPreviewSignature.current = signature
-      const payload = { authorId: userId, action }
+      const payload = {
+        authorId: userId,
+        action,
+        sticky: options.sticky === true,
+      }
       updateStats('sent', payload)
       void channel.send('preview', payload)
       return true
@@ -413,6 +537,45 @@ export function useBoardChannel({
     [queryClient, sessionId, showRemoteCursors, status, updateStats, userId],
   )
 
+  const sendCamera = useCallback(
+    (value: BoardCamera) => {
+      const current = queryClient.getQueryData<BoardSessionState>(
+        boardKeys.state(sessionId),
+      )
+      const channel = channelRef.current
+      if (!current || !channel || status !== 'connected') {
+        return false
+      }
+      const movers = Math.max(
+        1,
+        presence.filter(
+          (member) => member.status === 'moving' || member.status === 'drawing',
+        ).length,
+      )
+      const interval = previewIntervalMs(current.members.length, movers)
+      if (Date.now() - lastPreviewAt.current < interval) {
+        return false
+      }
+      lastPreviewAt.current = Date.now()
+      updateStats('sent', { event: 'camera', camera: value })
+      void channel.send('camera', { authorId: userId, camera: value })
+      return true
+    },
+    [presence, queryClient, sessionId, status, updateStats, userId],
+  )
+
+  const updateCamera = useCallback(
+    (value: BoardCamera) => {
+      setCamera(value)
+      queryClient.setQueryData<BoardSessionState>(
+        boardKeys.state(sessionId),
+        (state) => (state ? { ...state, camera: value } : state),
+      )
+      sendCamera(value)
+    },
+    [queryClient, sendCamera, sessionId],
+  )
+
   const setDrawing = useCallback(
     (drawing: boolean) => {
       const channel = channelRef.current
@@ -430,14 +593,32 @@ export function useBoardChannel({
     [nickname, status, updateStats],
   )
 
+  const setCameraMoving = useCallback(
+    (moving: boolean) => {
+      const channel = channelRef.current
+      if (channel && status === 'connected') {
+        updateStats('sent', {
+          event: 'presence',
+          status: moving ? 'moving' : 'online',
+        })
+        void channel.track({ nickname, status: moving ? 'moving' : 'online' })
+      }
+    },
+    [nickname, status, updateStats],
+  )
+
   return {
     status,
+    camera,
     presence,
     previews,
     cursors: showRemoteCursors ? cursors : {},
     stats,
     sendPreview,
     sendCursor,
+    sendCamera,
+    updateCamera,
     setDrawing,
+    setCameraMoving,
   }
 }

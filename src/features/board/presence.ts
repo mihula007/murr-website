@@ -1,7 +1,7 @@
 import type { BoardPresenceMember } from '@contracts/board'
 
 export type OnlineBoardMember = BoardPresenceMember & {
-  status: 'online' | 'drawing'
+  status: 'online' | 'drawing' | 'moving'
 }
 const objectValue = (value: unknown): value is Record<string, unknown> =>
   Boolean(value && typeof value === 'object' && !Array.isArray(value))
@@ -22,7 +22,11 @@ export function resolveBoardPresence(
         (entry) => objectValue(entry) && entry.status === 'drawing',
       )
         ? 'drawing'
-        : 'online'
+        : entries.some(
+              (entry) => objectValue(entry) && entry.status === 'moving',
+            )
+          ? 'moving'
+          : 'online'
       return [{ ...member, status }]
     })
     .sort((a, b) => a.nickname.localeCompare(b.nickname, 'ru'))

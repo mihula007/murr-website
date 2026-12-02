@@ -78,7 +78,13 @@ export const boardRepository = {
   },
   createSession(
     tx: Executor,
-    input: { id: string; ownerId: string; title: string; inviteHash: string },
+    input: {
+      id: string
+      ownerId: string
+      title: string
+      inviteHash: string
+      allowMemberDrawing: boolean
+    },
   ) {
     return tx
       .insertInto('app.board_sessions')
@@ -87,9 +93,87 @@ export const boardRepository = {
         owner_id: input.ownerId,
         title: input.title,
         invite_hash: input.inviteHash,
+        allow_member_drawing: input.allowMemberDrawing,
       })
       .returning(['id', 'title', 'created_at', 'expires_at'])
       .executeTakeFirstOrThrow()
+  },
+  setMemberDrawing(tx: Executor, sessionId: string, allowed: boolean) {
+    return tx
+      .updateTable('app.board_sessions')
+      .set({ allow_member_drawing: allowed })
+      .where('id', '=', sessionId)
+      .returning('allow_member_drawing')
+      .executeTakeFirstOrThrow()
+  },
+  saveCamera(
+    tx: Executor,
+    sessionId: string,
+    camera: { zoom: number; x: number; y: number },
+  ) {
+    return tx
+      .updateTable('app.board_sessions')
+      .set({ camera_zoom: camera.zoom, camera_x: camera.x, camera_y: camera.y })
+      .where('id', '=', sessionId)
+      .execute()
+  },
+  chatMessages(db: Executor, sessionId: string) {
+    return db
+      .selectFrom('app.board_chat_messages')
+      .select(['id', 'author_id', 'author_nickname', 'message', 'created_at'])
+      .where('session_id', '=', sessionId)
+      .orderBy('created_at', 'desc')
+      .limit(100)
+      .execute()
+  },
+  recentChatCount(
+    db: Executor,
+    sessionId: string,
+    authorId: string,
+    after: string,
+  ) {
+    return db
+      .selectFrom('app.board_chat_messages')
+      .select((eb) => eb.fn.countAll<number>().as('count'))
+      .where('session_id', '=', sessionId)
+      .where('author_id', '=', authorId)
+      .where('created_at', '>', after)
+      .executeTakeFirstOrThrow()
+  },
+  insertChatMessage(
+    tx: Executor,
+    input: {
+      id: string
+      sessionId: string
+      authorId: string
+      authorNickname: string
+      message: string
+      createdAt: string
+    },
+  ) {
+    return tx
+      .insertInto('app.board_chat_messages')
+      .values({
+        id: input.id,
+        session_id: input.sessionId,
+        author_id: input.authorId,
+        author_nickname: input.authorNickname,
+        message: input.message,
+        created_at: input.createdAt,
+      })
+      .returning([
+        'id',
+        'author_id',
+        'author_nickname',
+        'message',
+        'created_at',
+      ])
+      .executeTakeFirstOrThrow()
+  },
+  trimChatMessages(tx: Executor, sessionId: string) {
+    return sql`delete from app.board_chat_messages where session_id = ${sessionId}::uuid and id not in (select id from app.board_chat_messages where session_id = ${sessionId}::uuid order by created_at desc limit 100)`.execute(
+      tx,
+    )
   },
   countMembers(db: Executor, sessionId: string) {
     return db

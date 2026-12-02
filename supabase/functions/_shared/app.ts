@@ -146,6 +146,10 @@ import {
   boardJoin,
   boardLeave,
   boardOperation,
+  boardDrawingPermission,
+  boardCamera,
+  boardChatList,
+  boardChatSend,
   boardSessions,
   boardState,
 } from './board/service.ts'
@@ -327,6 +331,11 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
       boardInviteRevoke(deps, actor, body),
     'board/state': ({ actor, body }) => boardState(deps, actor, body),
     'board/operation': ({ actor, body }) => boardOperation(deps, actor, body),
+    'board/drawing-permission': ({ actor, body }) =>
+      boardDrawingPermission(deps, actor, body),
+    'board/camera': ({ actor, body }) => boardCamera(deps, actor, body),
+    'board/chat-list': ({ actor, body }) => boardChatList(deps, actor, body),
+    'board/chat-send': ({ actor, body }) => boardChatSend(deps, actor, body),
     'board/clear': ({ actor, body }) => boardClear(deps, actor, body),
     'board/finish': ({ actor, body }) => boardFinish(deps, actor, body),
     'board/heartbeat': ({ actor, body }) => boardHeartbeat(deps, actor, body),

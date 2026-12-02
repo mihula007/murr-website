@@ -1,5 +1,7 @@
 import type {
   BoardCreatedSession,
+  BoardCamera,
+  BoardChatMessage,
   BoardAction,
   BoardSessionState,
   BoardSessionsResponse,
@@ -8,10 +10,10 @@ import { callApi } from '@/lib/supabase/api'
 
 export const boardApi = {
   sessions: () => callApi<BoardSessionsResponse>('board/sessions'),
-  create: (title: string) =>
+  create: (input: { title: string; allowMemberDrawing: boolean }) =>
     callApi<{ session: BoardCreatedSession; inviteToken: string }>(
       'board/create',
-      { title },
+      input,
     ),
   join: (sessionId: string, inviteToken: string) =>
     callApi<{ sessionId: string }>('board/join', { sessionId, inviteToken }),
@@ -19,12 +21,29 @@ export const boardApi = {
     callApi<{ sessionId: string }>('board/leave', { sessionId }),
   state: (sessionId: string) =>
     callApi<BoardSessionState>('board/state', { sessionId }),
+  camera: (sessionId: string, camera: BoardCamera) =>
+    callApi<{ sessionId: string; camera: BoardCamera }>('board/camera', {
+      sessionId,
+      ...camera,
+    }),
+  chatList: (sessionId: string) =>
+    callApi<{ items: BoardChatMessage[] }>('board/chat-list', { sessionId }),
+  chatSend: (sessionId: string, message: string) =>
+    callApi<{ message: BoardChatMessage }>('board/chat-send', {
+      sessionId,
+      message,
+    }),
   operation: (input: {
     sessionId: string
     operationId: string
     action: BoardAction
   }) =>
     callApi<{ operationId: string; version: number }>('board/operation', input),
+  drawingPermission: (sessionId: string, allowMemberDrawing: boolean) =>
+    callApi<{ sessionId: string; allowMemberDrawing: boolean }>(
+      'board/drawing-permission',
+      { sessionId, allowMemberDrawing },
+    ),
   inviteRefresh: (sessionId: string) =>
     callApi<{ inviteToken: string }>('board/invite-refresh', { sessionId }),
   inviteRevoke: (sessionId: string) =>

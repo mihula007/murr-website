@@ -29,6 +29,9 @@ describe('board geometry', () => {
     const points = arrowHead({ x: 0, y: 0 }, { x: 20, y: 0 }, 10)
     expect(points).toHaveLength(3)
     expect(points[0]).toEqual({ x: 20, y: 0 })
+    expect(
+      Math.hypot(points[1].x - points[0].x, points[1].y - points[0].y),
+    ).toBeCloseTo(30)
     expect(points[1]?.x).toBeLessThan(20)
     expect(points[2]?.x).toBeLessThan(20)
     expect(points[1]?.y).toBeGreaterThan(0)

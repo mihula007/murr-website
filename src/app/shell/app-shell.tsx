@@ -19,6 +19,7 @@ export function AppShell({ children }: PropsWithChildren) {
   const wideBroadcastPage = pathname === '/broadcast'
   const wideForgePage = pathname.startsWith('/forge/')
   const wideKhPage = pathname === '/kh'
+  const fullScreenBoardPage = pathname.startsWith('/clan/board/')
   const fullScreenYuanPage = pathname === '/forge/yuan'
   useEffect(() => {
     const root = document.documentElement
@@ -38,7 +39,7 @@ export function AppShell({ children }: PropsWithChildren) {
     <div
       className={cn(
         'relative isolate flex min-h-svh flex-col',
-        fullScreenYuanPage &&
+        (fullScreenYuanPage || fullScreenBoardPage) &&
           'h-dvh min-h-0 w-screen max-w-[100vw] overflow-hidden',
       )}
     >
@@ -78,7 +79,12 @@ export function AppShell({ children }: PropsWithChildren) {
         className={cn(
           'mx-auto w-full min-w-0 flex-1 px-[22px] py-14 outline-none max-sm:px-[14px] max-sm:py-9',
           fullScreenYuanPage && 'min-h-0 !p-0',
-          wideEventPage || wideBroadcastPage || wideForgePage || wideKhPage
+          fullScreenBoardPage && 'min-h-0 !p-0 max-w-none',
+          fullScreenBoardPage ||
+            wideEventPage ||
+            wideBroadcastPage ||
+            wideForgePage ||
+            wideKhPage
             ? 'max-w-none px-[clamp(14px,3vw,56px)]'
             : 'max-w-[1240px]',
         )}
@@ -88,7 +94,7 @@ export function AppShell({ children }: PropsWithChildren) {
       <footer
         className={cn(
           'border-t border-border py-[25px] text-xs text-muted-foreground',
-          fullScreenYuanPage && 'hidden',
+          (fullScreenYuanPage || fullScreenBoardPage) && 'hidden',
         )}
       >
         <div className="mx-auto flex w-full max-w-[1240px] flex-wrap justify-between gap-x-6 gap-y-1 px-[22px] max-sm:px-[14px]">

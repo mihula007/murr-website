@@ -82,7 +82,10 @@ describe('Мастерка', () => {
   it('starts with every switch off and the save button disabled', async () => {
     await renderPage()
 
-    expect(screen.getAllByRole('switch')).toHaveLength(24)
+    expect(screen.getAllByRole('switch')).toHaveLength(25)
+    expect(
+      screen.getByRole('switch', { name: 'Создавать тактические доски' }),
+    ).not.toBeChecked()
     expect(
       screen.getByRole('switch', { name: 'Настраивать лимит очередей КХ' }),
     ).not.toBeChecked()

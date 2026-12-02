@@ -25,6 +25,7 @@ export const OFFICER_PERMISSION_CODES = [
   'activity.correct_summary',
   'kh.configure_limit',
   'publications.manage_own',
+  'board.create',
 ] as const
 
 export type OfficerPermissionCode = (typeof OFFICER_PERMISSION_CODES)[number]
@@ -58,6 +59,7 @@ export const OFFICER_PERMISSION_LABELS: Record<OfficerPermissionCode, string> =
     'activity.correct_summary': 'Корректировать сводку учёта активности',
     'kh.configure_limit': 'Настраивать лимит очередей КХ',
     'publications.manage_own': 'Управлять своими публикациями',
+    'board.create': 'Создавать тактические доски',
   }
 
 export const officerPermissionCodeSchema = z.enum(OFFICER_PERMISSION_CODES)

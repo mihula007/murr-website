@@ -62,10 +62,27 @@ const textSchema = z.object({
   color: colorSchema,
   size: z.number().int().min(10).max(96),
 })
-const eraseSchema = z.object({
-  type: z.literal('erase'),
-  targetIds: z.array(uuidSchema).min(1).max(BOARD_MAX_ERASE_TARGETS),
-})
+const eraseSchema = z
+  .object({
+    type: z.literal('erase'),
+    // targetIds accepts the earlier whole-element eraser format for active rooms.
+    targetIds: z
+      .array(uuidSchema)
+      .min(1)
+      .max(BOARD_MAX_ERASE_TARGETS)
+      .optional(),
+    points: z.array(pointSchema).min(1).max(BOARD_MAX_POINTS).optional(),
+    width: widthSchema.optional(),
+  })
+  .refine(
+    (action) =>
+      (action.targetIds !== undefined &&
+        action.points === undefined &&
+        action.width === undefined) ||
+      (action.targetIds === undefined &&
+        action.points !== undefined &&
+        action.width !== undefined),
+  )
 const undoSchema = z.object({ type: z.literal('undo') })
 const redoSchema = z.object({ type: z.literal('redo') })
 
@@ -120,6 +137,11 @@ export type BoardState = z.infer<typeof boardStateSchema>
 export const boardSessionIdSchema = z.object({ sessionId: uuidSchema })
 export const boardCreateSchema = z.object({
   title: z.string().trim().min(1).max(BOARD_MAX_TITLE),
+  allowMemberDrawing: z.boolean().default(false),
+})
+export const boardDrawingPermissionSchema = z.object({
+  ...boardSessionIdSchema.shape,
+  allowMemberDrawing: z.boolean(),
 })
 export const boardJoinSchema = z.object({
   sessionId: uuidSchema,
@@ -131,6 +153,17 @@ export const boardOperationSchema = z.object({
   action: boardActionSchema,
 })
 export const boardStateRequestSchema = boardSessionIdSchema
+export const boardCameraSchema = z.object({
+  sessionId: uuidSchema,
+  zoom: z.number().finite().min(0.25).max(3),
+  x: coordinateSchema,
+  y: coordinateSchema,
+})
+export const boardChatListSchema = boardSessionIdSchema
+export const boardChatSendSchema = z.object({
+  sessionId: uuidSchema,
+  message: z.string().trim().min(1).max(500),
+})
 export const boardHeartbeatSchema = z.object({
   sessionIds: z.array(uuidSchema).min(1).max(BOARD_MAX_SESSIONS_PER_USER),
 })
@@ -174,6 +207,8 @@ export type BoardSessionState = {
   title: string
   ownerId: string
   expiresAt: string
+  allowMemberDrawing: boolean
+  camera: BoardCamera
   version: number
   state: BoardState
   members: BoardPresenceMember[]
@@ -186,6 +221,14 @@ export type BoardSessionState = {
     signedUrl: string
   } | null
   operations: BoardOperationRecord[]
+}
+export type BoardCamera = { zoom: number; x: number; y: number }
+export type BoardChatMessage = {
+  id: string
+  authorId: string
+  authorNickname: string
+  message: string
+  createdAt: string
 }
 export type BoardBackground = NonNullable<BoardSessionState['background']>
 export type BoardPresenceMember = {

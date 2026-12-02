@@ -11,7 +11,6 @@ const MEMBER_SECTIONS = [
   'kh',
   'votes',
   'roster',
-  'board',
   'publications',
   'market',
   'rating',
@@ -26,7 +25,8 @@ const FORGE_SECTIONS = [
   'chienkun',
   'titles',
 ]
-const OFFICER_SECTIONS = [...MEMBER_SECTIONS, ...FORGE_SECTIONS]
+const MANAGER_SECTIONS = [...MEMBER_SECTIONS, 'board']
+const OFFICER_SECTIONS = [...MANAGER_SECTIONS, ...FORGE_SECTIONS]
 
 const expected: Record<AccessRole, string[]> = {
   guest: [],
@@ -35,7 +35,7 @@ const expected: Record<AccessRole, string[]> = {
   member: [...MEMBER_SECTIONS, ...FORGE_SECTIONS],
   officer: OFFICER_SECTIONS,
   master: [
-    ...MEMBER_SECTIONS,
+    ...MANAGER_SECTIONS,
     ...FORGE_SECTIONS,
     'applications',
     'activity',
@@ -43,7 +43,7 @@ const expected: Record<AccessRole, string[]> = {
     'permissions',
   ],
   admin: [
-    ...MEMBER_SECTIONS,
+    ...MANAGER_SECTIONS,
     ...FORGE_SECTIONS,
     'applications',
     'activity',
@@ -61,7 +61,7 @@ function visibleIds(role: AccessRole) {
 
 describe('visibleNavigation', () => {
   it.each(ACCESS_ROLES)('показывает роли %s разделы по ACL', (role) => {
-    expect(visibleIds(role)).toEqual(expected[role])
+    expect([...visibleIds(role)].sort()).toEqual([...expected[role]].sort())
   })
 
   it('не возвращает пустых категорий (HOM-01)', () => {
@@ -79,6 +79,12 @@ describe('visibleNavigation', () => {
       'Сообщество',
       'Калькулятор',
     ])
+    expect(
+      NAV_SECTIONS.find((section) => section.id === 'board')?.category,
+    ).toBe('management')
+    expect(visibleNavigation('member').some((c) => c.id === 'management')).toBe(
+      false,
+    )
     const officer = visibleNavigation('officer', [
       'applications.review',
       'activity.view_export',
@@ -91,6 +97,7 @@ describe('visibleNavigation', () => {
       'Управление',
     ])
     expect(officer[3]?.sections.map((s) => s.label)).toEqual([
+      'Доска',
       'Заявки',
       'Учёт активности',
       'Рассылка',
@@ -111,6 +118,8 @@ describe('canAccessPath', () => {
     expect(canAccessPath('member', '/votes')).toBe(true)
     expect(canAccessPath('reader', '/kh')).toBe(false)
     expect(canAccessPath('member', '/kh')).toBe(true)
+    expect(canAccessPath('member', '/clan/board')).toBe(false)
+    expect(canAccessPath('officer', '/clan/board')).toBe(true)
     expect(canAccessPath('member', '/admin')).toBe(false)
     expect(canAccessPath('officer', '/applications', [])).toBe(false)
     expect(

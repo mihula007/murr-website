@@ -30,8 +30,8 @@ export function arrowHead(
   width: number,
 ): [BoardPoint, BoardPoint, BoardPoint] {
   const angle = Math.atan2(to.y - from.y, to.x - from.x)
-  const length = Math.max(8, width * 4)
-  const spread = Math.PI / 6
+  const length = Math.max(12, width * 3)
+  const spread = Math.PI / 7
   return [
     to,
     {
