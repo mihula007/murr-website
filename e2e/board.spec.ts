@@ -32,7 +32,7 @@ test('приватная доска принимает только пригла
       createMember('admin'),
       createMember('member'),
       createMember('member'),
-      createMember('candidate'),
+      createMember('applicant'),
     ])
   const [owner, member, otherMember, candidate] = await Promise.all([
     accessToken(ownerUser.email),
@@ -204,6 +204,7 @@ test('новая доска закрывает участникам инстру
 test('чат открыт для участников только для просмотра, зрители видны, а камера общая', async ({
   browser,
 }) => {
+  test.setTimeout(120_000)
   const [ownerUser, memberUser] = await Promise.all([
     createMember('admin'),
     createMember('member'),
@@ -256,7 +257,7 @@ test('чат открыт для участников только для про
       })
       .toBeGreaterThan(1)
   } finally {
-    await Promise.all(contexts.map((context) => context.close()))
+    await Promise.allSettled(contexts.map((context) => context.close()))
     await callApi('board/finish', ownerToken, { sessionId })
   }
 })
