@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { hasHorizontalScroll, skipSplash } from './helpers'
+import { OFFICER_PERMISSION_CODES } from '../supabase/functions/_shared/contracts/officer-permissions.ts'
 import {
   accessToken,
   callApi,
@@ -30,7 +31,7 @@ test('OFP: администратор настраивает права офиц
   await page.getByRole('option', { name: officer.nickname }).click()
 
   const switches = page.getByRole('switch')
-  await expect(switches).toHaveCount(24)
+  await expect(switches).toHaveCount(OFFICER_PERMISSION_CODES.length)
   for (const permission of await switches.all()) {
     await expect(permission).not.toBeChecked()
   }

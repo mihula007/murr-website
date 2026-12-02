@@ -436,7 +436,9 @@ test('BRC-15: subscription list loads the next cursor page without duplicates', 
   await subscriptions.evaluate((element) => {
     element.scrollTop = element.scrollHeight
   })
-  await expect(page.getByText(lastNickname as string)).toBeVisible()
+  await expect(
+    subscriptions.getByText(lastNickname as string).first(),
+  ).toBeVisible()
 })
 
 test('BRC-17: subscription list filters profiles without any messenger link', async ({

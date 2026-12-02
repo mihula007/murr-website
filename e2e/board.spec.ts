@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto'
 import { expect, test, type Browser } from '@playwright/test'
 import { skipSplash } from './helpers'
-import { accessToken, callApi, expectSignedIn, signInUi } from './supabase'
+import {
+  accessToken,
+  callApi,
+  createMember,
+  expectSignedIn,
+  signInUi,
+} from './supabase'
 
 async function signedBoardPage(
   browser: Browser,
@@ -21,10 +27,19 @@ async function signedBoardPage(
 }
 
 test('приватная доска принимает только приглашённых и синхронизирует готовое действие', async () => {
-  const owner = await accessToken('seed-admin@example.test')
-  const member = await accessToken('seed-member-1@example.test')
-  const otherMember = await accessToken('seed-member-2@example.test')
-  const candidate = await accessToken('seed-applicant-1@example.test')
+  const [ownerUser, memberUser, otherMemberUser, candidateUser] =
+    await Promise.all([
+      createMember('admin'),
+      createMember('member'),
+      createMember('member'),
+      createMember('candidate'),
+    ])
+  const [owner, member, otherMember, candidate] = await Promise.all([
+    accessToken(ownerUser.email),
+    accessToken(memberUser.email),
+    accessToken(otherMemberUser.email),
+    accessToken(candidateUser.email),
+  ])
   const created = await callApi('board/create', owner, {
     title: 'E2E тактика',
     allowMemberDrawing: true,
@@ -119,8 +134,14 @@ test('приватная доска принимает только пригла
 })
 
 test('новая доска закрывает участникам инструменты до разрешения владельца', async () => {
-  const owner = await accessToken('seed-admin@example.test')
-  const member = await accessToken('seed-member-1@example.test')
+  const [ownerUser, memberUser] = await Promise.all([
+    createMember('admin'),
+    createMember('member'),
+  ])
+  const [owner, member] = await Promise.all([
+    accessToken(ownerUser.email),
+    accessToken(memberUser.email),
+  ])
   const created = await callApi('board/create', owner, {
     title: 'E2E просмотр',
   })
@@ -183,8 +204,12 @@ test('новая доска закрывает участникам инстру
 test('чат открыт для участников только для просмотра, зрители видны, а камера общая', async ({
   browser,
 }) => {
-  const ownerEmail = 'seed-admin@example.test'
-  const memberEmail = 'seed-member-1@example.test'
+  const [ownerUser, memberUser] = await Promise.all([
+    createMember('admin'),
+    createMember('member'),
+  ])
+  const ownerEmail = ownerUser.email
+  const memberEmail = memberUser.email
   const ownerToken = await accessToken(ownerEmail)
   const memberToken = await accessToken(memberEmail)
   const created = await callApi('board/create', ownerToken, {
