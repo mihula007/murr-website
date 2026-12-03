@@ -19,6 +19,14 @@ export async function setDocumentFocus(page: Page, focused: boolean) {
     })
     window.dispatchEvent(new Event(hasFocus ? 'focus' : 'blur'))
   }, focused)
+  // Give useSyncExternalStore and its effects time to observe each transition
+  // before the test dispatches the next focus event.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      }),
+  )
 }
 
 /**
