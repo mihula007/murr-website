@@ -20,6 +20,10 @@ import { marketKeys } from '@/features/market/query-keys'
 import { publicationKeys } from '@/features/publications/query-keys'
 import { voteKeys } from '@/features/votes/query-keys'
 import { callApi } from '@/lib/supabase/api'
+import {
+  useActiveWindow,
+  useRefreshOnWindowActivation,
+} from '@/hooks/use-active-window'
 import { discussionKeys } from './query-keys'
 import { mergeMessages, type ThreadData } from './thread-cache'
 
@@ -38,14 +42,15 @@ export function useThread(ref: ThreadRef) {
 }
 
 /**
- * Опрос открытой ветки раз в 30 с (Q-58). Работает, только пока компонент
- * смонтирован (окно открыто) и вкладка видима: TanStack Query не опрашивает
- * скрытую вкладку и сразу опрашивает при возврате на неё. Изменения
- * сливаются в кеш ветки; переполнение — перечитать ветку целиком.
+ * Опрос открытой ветки раз в 180 с (Q-58). Работает, только пока компонент
+ * смонтирован и окно активно; при возвращении выполняется один немедленный
+ * запрос. Изменения сливаются в кеш ветки; переполнение — перечитать ветку.
  */
 export function useThreadPolling(ref: ThreadRef, since: string | null) {
   const queryClient = useQueryClient()
-  return useQuery({
+  const active = useActiveWindow()
+  const enabled = since !== null
+  const query = useQuery({
     queryKey: discussionKeys.changes(ref),
     queryFn: async () => {
       const latest =
@@ -70,14 +75,17 @@ export function useThreadPolling(ref: ThreadRef, since: string | null) {
       }
       return changes
     },
-    enabled: since !== null,
+    enabled,
     // Ветка только что загружена: первый опрос — через интервал, а не сразу.
     initialData: null,
     initialDataUpdatedAt: () => Date.now(),
-    refetchInterval: DISCUSSION_LIMITS.pollMs,
+    refetchInterval: active ? DISCUSSION_LIMITS.pollMs : false,
     refetchIntervalInBackground: false,
+    refetchOnWindowFocus: false,
     staleTime: DISCUSSION_LIMITS.pollMs,
   })
+  useRefreshOnWindowActivation(active, enabled, query.refetch)
+  return query
 }
 
 /** Карточки родителя: счётчик сообщений (DSC-01) перечитывается. */

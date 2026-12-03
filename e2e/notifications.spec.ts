@@ -160,6 +160,36 @@ test('NTF 14: напоминание ведёт к мессенджерам и �
   expect(await messengerReminderCount(member.id)).toBe(1)
 })
 
+test('сводка уведомлений обновляется при возвращении в окно', async ({
+  page,
+}) => {
+  const member = await createMember('member')
+  const summaryRequests: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/notifications/summary')) {
+      summaryRequests.push(request.url())
+    }
+  })
+
+  await signInUi(page, member.email)
+  await expectSignedIn(page)
+  await expect(bell(page)).toBeVisible()
+  await expect.poll(() => summaryRequests.length).toBeGreaterThan(0)
+
+  const inactivePage = await page.context().newPage()
+  await inactivePage.bringToFront()
+  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false)
+  const beforeReturn = summaryRequests.length
+
+  await page.bringToFront()
+  await expect
+    .poll(() => summaryRequests.length, { timeout: 5_000 })
+    .toBe(beforeReturn + 1)
+  await page.waitForTimeout(500)
+  expect(summaryRequests).toHaveLength(beforeReturn + 1)
+  await inactivePage.close()
+})
+
 test('приёмка NTF 3: счётчик раздела отделён от колокольчика и снимается посещением', async ({
   page,
   browser,

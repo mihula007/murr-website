@@ -318,3 +318,35 @@ test('E2E-04: участник обсуждает опубликованный �
     page.getByRole('button', { name: 'Обсуждение (1)' }),
   ).toBeVisible()
 })
+
+test('обсуждение обновляется при возвращении в окно', async ({ page }) => {
+  const [officer, member] = await Promise.all([
+    createMember('officer'),
+    createMember('member'),
+  ])
+  const event = await createEvent(officer)
+  const changeRequests: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/discussions/changes')) {
+      changeRequests.push(request.url())
+    }
+  })
+
+  await signInUi(page, member.email)
+  await expectSignedIn(page)
+  await openEventDiscussion(page, event.id)
+  await expect(page.getByText('Сообщений пока нет.')).toBeVisible()
+
+  const inactivePage = await page.context().newPage()
+  await inactivePage.bringToFront()
+  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false)
+  const beforeReturn = changeRequests.length
+
+  await page.bringToFront()
+  await expect
+    .poll(() => changeRequests.length, { timeout: 5_000 })
+    .toBe(beforeReturn + 1)
+  await page.waitForTimeout(500)
+  expect(changeRequests).toHaveLength(beforeReturn + 1)
+  await inactivePage.close()
+})

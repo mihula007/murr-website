@@ -7,23 +7,30 @@ import {
   type NotificationSummaryResponse,
 } from '@contracts/notifications'
 import { callApi } from '@/lib/supabase/api'
+import {
+  useActiveWindow,
+  useRefreshOnWindowActivation,
+} from '@/hooks/use-active-window'
 import { notificationKeys } from './query-keys'
 
 /**
- * Опрос шапки (Q-66): непрочитанные и новизна разделов раз в 60 с, только при
- * видимой вкладке; при возврате на вкладку — сразу.
+ * Опрос шапки (Q-66): непрочитанные и новизна разделов раз в 90 с, только
+ * при активном окне; при возвращении — один немедленный запрос.
  */
 export function useNotificationSummary(enabled: boolean) {
-  return useQuery({
+  const active = useActiveWindow()
+  const query = useQuery({
     queryKey: notificationKeys.summary,
     queryFn: () =>
       callApi<NotificationSummaryResponse>('notifications/summary'),
     enabled,
-    refetchInterval: NOTIFICATION_LIMITS.pollMs,
+    refetchInterval: active ? NOTIFICATION_LIMITS.pollMs : false,
     refetchIntervalInBackground: false,
-    refetchOnWindowFocus: true,
+    refetchOnWindowFocus: false,
     staleTime: NOTIFICATION_LIMITS.pollMs,
   })
+  useRefreshOnWindowActivation(active, enabled, query.refetch)
+  return query
 }
 
 /** Последние уведомления — только пока открыта панель (Q-64). */
