@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(17);
+select plan(18);
 
 -- Браузерные роли не имеют доступа к схеме и таблицам app.
 select ok(
@@ -48,7 +48,12 @@ select is(
   'в app есть триггер push-настроек профиля и два триггера отзыва досок'
 );
 
-select is((select count(*)::int from app.character_classes), 17, '17 классов из прототипа');
+select is((select count(*)::int from app.character_classes), 18, '18 классов в справочнике');
+select is(
+  (select name from app.character_classes where slug = 'guardsman'),
+  'Гвардеец',
+  'справочник содержит Гвардейца'
+);
 
 -- Тестовые пользователи Auth.
 insert into auth.users (id, email, email_confirmed_at, aud, role)
