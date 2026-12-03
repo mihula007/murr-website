@@ -5,12 +5,12 @@ import { useClasses } from './use-classes'
 /** Иконки классов из прототипа, уменьшенные до 104 px: slug → адрес. */
 const ICONS: Record<string, string> = Object.fromEntries(
   Object.entries(
-    import.meta.glob<string>('@/assets/class-icons/*.webp', {
+    import.meta.glob<string>('@/assets/class-icons/*.{webp,png}', {
       eager: true,
       query: '?url',
       import: 'default',
     }),
-  ).map(([path, url]) => [path.replace(/^.*\/|\.webp$/g, ''), url]),
+  ).map(([path, url]) => [path.replace(/^.*\/|\.(?:webp|png)$/g, ''), url]),
 )
 
 /** Буквы вместо иконки: две первые буквы названия класса. */

@@ -41,7 +41,12 @@ describe('api function over HTTP', () => {
   it('serves the class catalog to a guest', async () => {
     const result = await call('catalog/classes')
     expect(result.status).toBe(200)
-    expect(result.body.classes).toHaveLength(17)
+    expect(result.body.classes).toHaveLength(18)
+    expect(result.body.classes).toContainEqual({
+      id: 18,
+      slug: 'guardsman',
+      name: 'Гвардеец',
+    })
   })
 
   it('rejects closed operations without a session', async () => {
