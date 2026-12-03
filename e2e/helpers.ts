@@ -10,6 +10,17 @@ export async function skipSplash(page: Page) {
   }, ACTIVITY_KEY)
 }
 
+/** Имитирует потерю и возврат фокуса для сценариев, включая headless-браузер. */
+export async function setDocumentFocus(page: Page, focused: boolean) {
+  await page.evaluate((hasFocus) => {
+    Object.defineProperty(document, 'hasFocus', {
+      configurable: true,
+      value: () => hasFocus,
+    })
+    window.dispatchEvent(new Event(hasFocus ? 'focus' : 'blur'))
+  }, focused)
+}
+
 /**
  * Большие списки догружаются при прокрутке и рисуют только видимые строки:
  * прокручивает окно, пока элемент не появится, как это сделал бы человек.

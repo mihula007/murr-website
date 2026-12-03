@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
-import { hasHorizontalScroll, skipSplash } from './helpers'
+import { hasHorizontalScroll, setDocumentFocus, skipSplash } from './helpers'
 import {
   accessToken,
   callApi,
@@ -176,18 +176,15 @@ test('сводка уведомлений обновляется при возв
   await expect(bell(page)).toBeVisible()
   await expect.poll(() => summaryRequests.length).toBeGreaterThan(0)
 
-  const inactivePage = await page.context().newPage()
-  await inactivePage.bringToFront()
-  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false)
+  await setDocumentFocus(page, false)
   const beforeReturn = summaryRequests.length
 
-  await page.bringToFront()
+  await setDocumentFocus(page, true)
   await expect
     .poll(() => summaryRequests.length, { timeout: 5_000 })
     .toBe(beforeReturn + 1)
   await page.waitForTimeout(500)
   expect(summaryRequests).toHaveLength(beforeReturn + 1)
-  await inactivePage.close()
 })
 
 test('приёмка NTF 3: счётчик раздела отделён от колокольчика и снимается посещением', async ({

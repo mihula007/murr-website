@@ -1,5 +1,5 @@
 import { expect, test, type Browser, type Page } from '@playwright/test'
-import { hasHorizontalScroll, skipSplash } from './helpers'
+import { hasHorizontalScroll, setDocumentFocus, skipSplash } from './helpers'
 import {
   accessToken,
   callApi,
@@ -337,16 +337,13 @@ test('обсуждение обновляется при возвращении 
   await openEventDiscussion(page, event.id)
   await expect(page.getByText('Сообщений пока нет.')).toBeVisible()
 
-  const inactivePage = await page.context().newPage()
-  await inactivePage.bringToFront()
-  await expect.poll(() => page.evaluate(() => document.hasFocus())).toBe(false)
+  await setDocumentFocus(page, false)
   const beforeReturn = changeRequests.length
 
-  await page.bringToFront()
+  await setDocumentFocus(page, true)
   await expect
     .poll(() => changeRequests.length, { timeout: 5_000 })
     .toBe(beforeReturn + 1)
   await page.waitForTimeout(500)
   expect(changeRequests).toHaveLength(beforeReturn + 1)
-  await inactivePage.close()
 })
