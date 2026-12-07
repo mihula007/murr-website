@@ -128,7 +128,7 @@ export async function seedMembers(count: number, prefix: string) {
       )
       insert into app.profiles
         (id, display_name, game_nickname, class_id, access_role)
-      select id, 'Тест', ${prefix} || substr(md5(random()::text), 1, 9 - ${prefix.length}),
+      select id, 'Тест', ${prefix} || substr(replace(id::text, '-', ''), 1, 15 - ${prefix.length}),
         1, 'member'
       from users
       returning game_nickname as nickname`,
