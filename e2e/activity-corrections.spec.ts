@@ -160,9 +160,22 @@ test('E2E-18: мастер выдаёт отдельные права и кор�
   const summaryTable = officerPage.getByRole('table', {
     name: 'Сводка участников',
   })
+  const activityClasses = officerPage.getByRole('group', {
+    name: 'Фильтр по классам',
+  })
+  await expect(activityClasses.getByRole('button')).toHaveCount(18)
+  const druidFilter = activityClasses.getByRole('button', {
+    name: 'Фильтр по классу Друид',
+  })
+  await druidFilter.click()
+  await expect(
+    summaryTable.getByRole('row').filter({ hasText: member.nickname }),
+  ).toHaveCount(0)
+  await druidFilter.click()
   const summaryRow = summaryTable.getByRole('row').filter({
     hasText: member.nickname,
   })
+  await expect(summaryRow).toBeVisible()
   await summaryRow.getByRole('button', { name: 'Корректировка' }).click()
   let dialog = officerPage.getByRole('dialog')
   await dialog.getByLabel('Посетил', { exact: true }).fill('4')
@@ -236,6 +249,19 @@ test('E2E-18: мастер выдаёт отдельные права и кор�
 
   await officerPage.setViewportSize({ width: 390, height: 844 })
   await officerPage.goto('./#/rating')
+  await expect(
+    officerPage.getByRole('table', { name: 'Рейтинг посещения' }),
+  ).toBeVisible()
+  const ratingClasses = officerPage.getByRole('group', {
+    name: 'Фильтр по классам',
+  })
+  await expect(ratingClasses.getByRole('button')).toHaveCount(18)
+  const druidRatingFilter = ratingClasses.getByRole('button', {
+    name: 'Фильтр по классу Друид',
+  })
+  await druidRatingFilter.click()
+  await expect(officerPage.getByText('Участников пока нет')).toBeVisible()
+  await druidRatingFilter.click()
   await expect(
     officerPage.getByRole('table', { name: 'Рейтинг посещения' }),
   ).toBeVisible()

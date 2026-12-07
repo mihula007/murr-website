@@ -10,6 +10,8 @@ import { Input } from '@/components/ui/input'
 import { Card } from '@/components/ui/surfaces'
 import { useSession } from '@/features/auth/session'
 import { ClassIcon } from '@/features/catalog/class-icon'
+import { ClassIconFilter } from '@/features/catalog/class-icon-filter'
+import { useClasses } from '@/features/catalog/use-classes'
 import { useAttendanceRating } from './api'
 import { ActivityCorrectionDialog } from './correction-dialog'
 import {
@@ -75,8 +77,10 @@ const columns: ActivityColumns<RatingRow> = column.columns([
  */
 export function RatingPage() {
   const rating = useAttendanceRating()
+  const classes = useClasses()
   const currentUserId = useSession().session?.user.id
   const [search, setSearch] = useState('')
+  const [selectedClassIds, setSelectedClassIds] = useState<number[]>([])
   const [correction, setCorrection] = useState<RatingRow | null>(null)
 
   let content
@@ -88,30 +92,48 @@ export function RatingPage() {
     const query = search.trim().toLocaleLowerCase('ru-RU')
     const rows = rating.data.items.filter(
       (row) =>
-        !query ||
-        `${row.gameNickname} ${row.className}`
-          .toLocaleLowerCase('ru-RU')
-          .includes(query),
+        (selectedClassIds.length === 0 ||
+          selectedClassIds.includes(row.classId)) &&
+        (!query ||
+          `${row.gameNickname} ${row.className}`
+            .toLocaleLowerCase('ru-RU')
+            .includes(query)),
     )
     content = (
       <Card className="grid gap-3">
-        <div className="grid items-end gap-3 min-[700px]:grid-cols-[minmax(0,1fr)_minmax(220px,320px)]">
-          <div className="grid gap-1">
-            <h2 className="m-0 font-sans text-base font-bold text-foreground">
-              Посещение событий
-            </h2>
-            <p className="m-0 text-sm text-muted-foreground">
-              Учитываются завершённые события: {rating.data.eventCount}. Процент
-              — от событий, в которых участник был в составе.
-            </p>
+        <div className="grid gap-3">
+          <div className="grid items-end gap-3 min-[700px]:grid-cols-[minmax(0,1fr)_minmax(220px,320px)]">
+            <div className="grid gap-1">
+              <h2 className="m-0 font-sans text-base font-bold text-foreground">
+                Посещение событий
+              </h2>
+              <p className="m-0 text-sm text-muted-foreground">
+                Учитываются завершённые события: {rating.data.eventCount}.
+                Процент — от событий, в которых участник был в составе.
+              </p>
+            </div>
+            <Input
+              type="search"
+              aria-label="Поиск по участнику"
+              placeholder="Поиск по нику или классу"
+              value={search}
+              onChange={(change) => setSearch(change.target.value)}
+            />
           </div>
-          <Input
-            type="search"
-            aria-label="Поиск по участнику"
-            placeholder="Поиск по нику или классу"
-            value={search}
-            onChange={(change) => setSearch(change.target.value)}
-          />
+          <div className="grid gap-1 text-xs text-muted-foreground">
+            <span>Класс</span>
+            <ClassIconFilter
+              classes={classes.data ?? []}
+              selectedClassIds={selectedClassIds}
+              onToggle={(classId) =>
+                setSelectedClassIds((current) =>
+                  current.includes(classId)
+                    ? current.filter((value) => value !== classId)
+                    : [...current, classId],
+                )
+              }
+            />
+          </div>
         </div>
         <DataTable
           label="Рейтинг посещения"

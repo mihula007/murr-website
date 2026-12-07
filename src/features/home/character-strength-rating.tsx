@@ -138,8 +138,7 @@ export function CharacterStrengthRating() {
   const query = search.trim().toLocaleLowerCase('ru-RU')
   const members = rosterItems.filter((member) => {
     const matchesClass =
-      selectedClassIds.length === 0 ||
-      selectedClassIds.includes(member.classId)
+      selectedClassIds.length === 0 || selectedClassIds.includes(member.classId)
     const matchesSearch =
       !query ||
       `${member.gameNickname} ${member.className}`

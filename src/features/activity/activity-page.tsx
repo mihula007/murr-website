@@ -28,6 +28,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { toast } from '@/components/ui/toaster'
 import { pagingOf, VirtualList } from '@/components/virtual-list'
 import { ClassIcon } from '@/features/catalog/class-icon'
+import { ClassIconFilter } from '@/features/catalog/class-icon-filter'
 import { useClasses } from '@/features/catalog/use-classes'
 import { errorMessage, type AppError } from '@/lib/errors'
 import { formatDate } from '@/lib/format-date'
@@ -64,13 +65,13 @@ export const activitySearchSchema = z.object({
   from: eventDateSchema.optional().catch(undefined),
   to: eventDateSchema.optional().catch(undefined),
   classId: z.number().int().positive().optional().catch(undefined),
+  classIds: z.string().optional().catch(undefined),
   q: z.string().max(40).optional().catch(undefined),
   eventId: z.guid().optional().catch(undefined),
   userId: z.guid().optional().catch(undefined),
 })
 export type ActivitySearch = z.output<typeof activitySearchSchema>
 
-const ALL = 'all'
 const sectionTitleClass = 'm-0 font-sans text-base font-bold text-foreground'
 
 const STATUS_CLASS: Record<AttendanceStatus, string> = {
@@ -278,6 +279,7 @@ function SummaryPanel({ filters, search }: PanelProps) {
           columns={summaryColumns}
           data={rows}
           getRowId={(row) => row.userId}
+          scrollable="activity"
           rowAction={
             summary.data.canCorrect
               ? (row) => (
@@ -349,16 +351,16 @@ function HistoryPanel({ filters, search }: PanelProps) {
 
 function EventDetails({
   eventId,
-  classId,
+  classIds,
   search,
   onBack,
 }: {
   eventId: string
-  classId: number | null
+  classIds: number[]
   search: string | null
   onBack: () => void
 }) {
-  const event = useActivityEvent(eventId, classId)
+  const event = useActivityEvent(eventId, classIds)
   if (event.isPending) {
     return <LoadingState label="Загружаем событие…" />
   }
@@ -424,7 +426,7 @@ function EventPanel({
     return (
       <EventDetails
         eventId={eventId}
-        classId={filters.classId}
+        classIds={filters.classIds}
         search={search}
         onBack={() => onSelect(undefined)}
       />
@@ -570,10 +572,16 @@ export function ActivityPage(search: Partial<ActivitySearch>) {
   const [text, setText] = useState(search.q ?? '')
   const debounced = useDebounced(text, 350)
   const [exporting, setExporting] = useState(false)
+  const selectedClassIds =
+    search.classIds
+      ?.split(',')
+      .map(Number)
+      .filter((id) => Number.isInteger(id) && id > 0) ??
+    (search.classId ? [search.classId] : [])
   const filters: ActivityFilters = {
     from: search.from ?? null,
     to: search.to ?? null,
-    classId: search.classId ?? null,
+    classIds: selectedClassIds,
   }
   const query = search.q?.trim() || null
   const periodError =
@@ -673,22 +681,22 @@ export function ActivityPage(search: Partial<ActivitySearch>) {
               }
             />
           </FormField>
-          <FormField id="activity-class" label="Класс">
-            <Select
-              id="activity-class"
-              value={search.classId ? String(search.classId) : ALL}
-              onValueChange={(value) =>
-                go({ classId: value === ALL ? undefined : Number(value) })
-              }
-              options={[
-                { value: ALL, label: 'Все классы' },
-                ...(classes.data ?? []).map((item) => ({
-                  value: String(item.id),
-                  label: item.name,
-                })),
-              ]}
+          <div className="grid gap-1 text-xs text-muted-foreground">
+            <span>Класс</span>
+            <ClassIconFilter
+              classes={classes.data ?? []}
+              selectedClassIds={selectedClassIds}
+              onToggle={(classId) => {
+                const next = selectedClassIds.includes(classId)
+                  ? selectedClassIds.filter((value) => value !== classId)
+                  : [...selectedClassIds, classId]
+                go({
+                  classId: undefined,
+                  classIds: next.length ? next.join(',') : undefined,
+                })
+              }}
             />
-          </FormField>
+          </div>
           <FormField id="activity-search" label="Поиск">
             <Input
               id="activity-search"
@@ -708,6 +716,7 @@ export function ActivityPage(search: Partial<ActivitySearch>) {
                 from: undefined,
                 to: undefined,
                 classId: undefined,
+                classIds: undefined,
                 q: undefined,
               })
             }}

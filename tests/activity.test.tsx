@@ -43,7 +43,8 @@ vi.mock('@/features/auth/session', async (importOriginal) => ({
 
 function respond(routes: Record<string, (body: unknown) => unknown>) {
   callApi.mockImplementation((route, body) => {
-    const handler = routes[route]
+    const handler =
+      routes[route] ?? (route === 'catalog/classes' ? () => CLASSES : undefined)
     if (!handler) {
       return Promise.reject(new AppError('not_found'))
     }
@@ -51,11 +52,16 @@ function respond(routes: Record<string, (body: unknown) => unknown>) {
   })
 }
 
+const classNames = new Map<number, [string, string]>([
+  [7, ['mage', 'Маг']],
+  [8, ['warrior', 'Воин']],
+])
 const CLASSES = {
-  classes: [
-    { id: 7, slug: 'mage', name: 'Маг' },
-    { id: 8, slug: 'warrior', name: 'Воин' },
-  ],
+  classes: Array.from({ length: 18 }, (_, index) => {
+    const id = index + 1
+    const [slug, name] = classNames.get(id) ?? [`class-${id}`, `Класс ${id}`]
+    return { id, slug, name }
+  }),
 }
 
 const rating: RatingResponse = {
@@ -241,6 +247,47 @@ describe('attendance rating (ACT-14, ACT-15)', () => {
     expect(rowNames(table)).toEqual(['Анна', 'Вера'])
   })
 
+  it('filters by multiple classes together with search and restarts numbering', async () => {
+    respond({ 'activity/rating': () => rating })
+    await renderApp({ role: 'member', path: '/rating' })
+
+    const filter = await screen.findByRole('group', {
+      name: 'Фильтр по классам',
+    })
+    expect(within(filter).getAllByRole('button')).toHaveLength(18)
+    fireEvent.click(
+      within(filter).getByRole('button', { name: 'Фильтр по классу Маг' }),
+    )
+    fireEvent.click(
+      within(filter).getByRole('button', { name: 'Фильтр по классу Воин' }),
+    )
+
+    const table = await screen.findByRole('table', {
+      name: 'Рейтинг посещения',
+    })
+    expect(rowNames(table)).toEqual(['Борис', 'Анна', 'Вера'])
+    fireEvent.change(screen.getByLabelText('Поиск по участнику'), {
+      target: { value: 'Анна' },
+    })
+    expect(rowNames(table)).toEqual(['Анна'])
+
+    fireEvent.change(screen.getByLabelText('Поиск по участнику'), {
+      target: { value: '' },
+    })
+    fireEvent.click(
+      within(filter).getByRole('button', { name: 'Фильтр по классу Маг' }),
+    )
+    expect(rowNames(table)).toEqual(['Борис'])
+    expect(
+      within(within(table).getAllByRole('row')[1]!).getAllByRole('cell')[0],
+    ).toHaveTextContent('1')
+
+    fireEvent.click(
+      within(filter).getByRole('button', { name: 'Фильтр по классу Воин' }),
+    )
+    expect(rowNames(table)).toEqual(['Борис', 'Анна', 'Вера'])
+  })
+
   it('lets an authorized actor enter rating totals while keeping percent automatic', async () => {
     respond({
       'activity/rating': () => ({ ...rating, canCorrect: true }),
@@ -309,15 +356,32 @@ describe('activity tracking (ACT-04–11, Q-25)', () => {
     const table = await screen.findByRole('table', {
       name: 'Сводка участников',
     })
+    expect(
+      screen.getByRole('region', { name: 'Прокрутка таблицы' }),
+    ).toHaveClass('max-h-[48rem]')
+    expect(
+      screen.getByRole('button', { name: 'Фильтр по классу Маг' }),
+    ).toHaveAttribute('aria-pressed', 'true')
     expect(callApi).toHaveBeenCalledWith('activity/summary', {
       from: '2026-11-01',
       to: '2026-11-30',
-      classId: 7,
+      classIds: [7],
     })
     expect(within(table).getByText('Чтец')).toBeVisible()
     expect(
       screen.getByText('Участников: 2 · событий в периоде: 2'),
     ).toBeVisible()
+    const filter = screen.getByRole('group', { name: 'Фильтр по классам' })
+    fireEvent.click(
+      within(filter).getByRole('button', { name: 'Фильтр по классу Воин' }),
+    )
+    await waitFor(() =>
+      expect(callApi).toHaveBeenCalledWith('activity/summary', {
+        from: '2026-11-01',
+        to: '2026-11-30',
+        classIds: [7, 8],
+      }),
+    )
   })
 
   it('shows but disables correction when a date period is selected', async () => {
@@ -440,7 +504,7 @@ describe('activity tracking (ACT-04–11, Q-25)', () => {
     expect(callApi).toHaveBeenCalledWith('activity/history', {
       from: '2026-11-01',
       to: null,
-      classId: 7,
+      classIds: [7],
       search: 'бор',
       cursor: 'page-2',
       limit: 100,

@@ -18,11 +18,8 @@ export function ClassIconFilter({
   onToggle,
 }: ClassIconFilterProps) {
   return (
-    <div
-      role="group"
-      aria-label="Фильтр по классам"
-      className="grid grid-cols-6 gap-2 sm:grid-cols-9"
-    >
+    <fieldset className="grid grid-cols-6 gap-2 sm:grid-cols-9">
+      <legend className="sr-only">Фильтр по классам</legend>
       {classes.map((item) => {
         const selected = selectedClassIds.includes(item.id)
         return (
@@ -49,6 +46,6 @@ export function ClassIconFilter({
           </Button>
         )
       })}
-    </div>
+    </fieldset>
   )
 }

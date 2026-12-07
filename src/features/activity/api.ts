@@ -22,7 +22,7 @@ import { activityKeys } from './query-keys'
 export type ActivityFilters = {
   from: string | null
   to: string | null
-  classId: number | null
+  classIds: number[]
 }
 
 /** Сводка за период — целиком (Q-48); поиск — на клиенте. */
@@ -70,14 +70,11 @@ export function useActivityEvents(
   })
 }
 
-export function useActivityEvent(
-  eventId: string | null,
-  classId: number | null,
-) {
+export function useActivityEvent(eventId: string | null, classIds: number[]) {
   return useQuery({
-    queryKey: activityKeys.event(eventId ?? '', classId),
+    queryKey: activityKeys.event(eventId ?? '', classIds),
     queryFn: () =>
-      callApi<ActivityEventResponse>('activity/event', { eventId, classId }),
+      callApi<ActivityEventResponse>('activity/event', { eventId, classIds }),
     enabled: eventId !== null,
   })
 }

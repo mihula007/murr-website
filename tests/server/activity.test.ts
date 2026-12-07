@@ -462,6 +462,21 @@ describe('activity: summary and rating (ACT-04, ACT-05, ACT-14–16)', () => {
       .execute()
     const mages = await activitySummary(deps, officer.actor, { classId: 2 })
     expect(mages.items.map((row) => row.userId)).toEqual([a.user.id])
+    const selected = await activitySummary(deps, officer.actor, {
+      classIds: [1, 2],
+    })
+    expect(selected.items.map((row) => row.userId)).toContain(a.user.id)
+    expect(
+      await activitySummary(deps, officer.actor, { classIds: [] }),
+    ).toMatchObject({
+      items: expect.arrayContaining([
+        expect.objectContaining({ userId: a.user.id }),
+      ]),
+    })
+    await rejects(
+      activitySummary(deps, officer.actor, { classIds: Array(19).fill(1) }),
+      'validation_failed',
+    )
 
     await rejects(
       activitySummary(deps, officer.actor, {
@@ -582,6 +597,18 @@ describe('activity: history, events and member (ACT-06–08)', () => {
     const one = await activityEvent(deps, officer.actor, { eventId: first.id })
     expect(one.counts).toEqual({ visited: 1, missed: 1, unmarked: 1, total: 3 })
     expect(one.rows[0]).toMatchObject({ userId: a.user.id, groupName: 'Пати' })
+    expect(
+      (
+        await activityEvent(deps, officer.actor, {
+          eventId: first.id,
+          classIds: [2],
+        })
+      ).rows,
+    ).toHaveLength(0)
+    expect(
+      (await activityHistory(deps, officer.actor, { classIds: [1] })).items
+        .length,
+    ).toBeGreaterThan(0)
     await rejects(
       activityEvent(deps, officer.actor, {
         eventId: (

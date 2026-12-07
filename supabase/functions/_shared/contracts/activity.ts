@@ -66,6 +66,16 @@ export const activityFilterShape = {
     .positive()
     .nullish()
     .transform((value) => value ?? null),
+  classIds: z.array(z.number().int().positive()).max(18).optional(),
+}
+
+/** Старые одиночные classId продолжают работать; пустой список означает все. */
+export function activityClassIds(input: {
+  classId: number | null
+  classIds?: number[] | undefined
+}): number[] | null {
+  const ids = input.classIds ?? (input.classId === null ? [] : [input.classId])
+  return ids.length ? [...new Set(ids)] : null
 }
 
 const searchSchema = z
@@ -120,6 +130,7 @@ export type ActivityEventsRequest = z.input<typeof activityEventsSchema>
 export const activityEventSchema = z.object({
   eventId: z.guid('not_found'),
   classId: activityFilterShape.classId,
+  classIds: activityFilterShape.classIds,
 })
 export type ActivityEventRequest = z.input<typeof activityEventSchema>
 

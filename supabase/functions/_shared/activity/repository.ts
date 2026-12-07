@@ -58,7 +58,7 @@ export const activityRepository = {
       roles: readonly string[]
       withRecorded: boolean
       applyAdjustments?: boolean
-      classId: number | null
+      classIds: number[] | null
       limit: number
     },
   ) {
@@ -108,8 +108,8 @@ export const activityRepository = {
             ])
           : eb('p.access_role', 'in', options.roles),
       )
-    if (options.classId !== null) {
-      query = query.where('p.class_id', '=', options.classId)
+    if (options.classIds !== null) {
+      query = query.where('p.class_id', 'in', options.classIds)
     }
     return query
       .groupBy([
@@ -224,7 +224,7 @@ export const activityRepository = {
     db: Executor,
     options: {
       period: Period
-      classId: number | null
+      classIds: number[] | null
       search: string | null
       userId: string | null
       after: HistoryKey | null
@@ -247,8 +247,8 @@ export const activityRepository = {
         'r.status',
         'p.access_role',
       ])
-    if (options.classId !== null) {
-      query = query.where('r.class_id', '=', options.classId)
+    if (options.classIds !== null) {
+      query = query.where('r.class_id', 'in', options.classIds)
     }
     if (options.userId !== null) {
       query = query.where('r.user_id', '=', options.userId)
@@ -339,7 +339,7 @@ export const activityRepository = {
   eventRows(
     db: Executor,
     eventId: string,
-    classId: number | null,
+    classIds: number[] | null,
     limit: number,
   ) {
     let query = db
@@ -357,8 +357,8 @@ export const activityRepository = {
         'p.access_role',
       ])
       .where('r.event_id', '=', eventId)
-    if (classId !== null) {
-      query = query.where('r.class_id', '=', classId)
+    if (classIds !== null) {
+      query = query.where('r.class_id', 'in', classIds)
     }
     return query
       .orderBy('r.group_name')
@@ -373,7 +373,7 @@ export const activityRepository = {
     db: Executor,
     userId: string,
     period: Period,
-    classId: number | null,
+    classIds: number[] | null,
   ) {
     let query = periodRecords(db, period)
       .select((eb) => [
@@ -392,8 +392,8 @@ export const activityRepository = {
         eb.fn.countAll<string>().as('total'),
       ])
       .where('r.user_id', '=', userId)
-    if (classId !== null) {
-      query = query.where('r.class_id', '=', classId)
+    if (classIds !== null) {
+      query = query.where('r.class_id', 'in', classIds)
     }
     const row = await query.executeTakeFirstOrThrow()
     return {

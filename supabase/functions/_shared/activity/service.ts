@@ -8,6 +8,7 @@ import {
 import {
   activityCorrectRatingSchema,
   activityCorrectSummarySchema,
+  activityClassIds,
   activityEventSchema,
   activityEventsSchema,
   activityHistorySchema,
@@ -128,7 +129,7 @@ export async function activitySummary(
       roles: INTERNAL_ROLES,
       withRecorded: true,
       applyAdjustments: allTime,
-      classId: input.classId,
+      classIds: activityClassIds(input),
       limit: MEMBER_LIST_LIMIT + 1,
     }),
     activityRepository.countEvents(deps.db, period),
@@ -289,7 +290,7 @@ export async function activityHistory(
   const input = parseBody(activityHistorySchema, body ?? {})
   const rows = await activityRepository.history(deps.db, {
     period: periodOf(input),
-    classId: input.classId,
+    classIds: activityClassIds(input),
     search: input.search,
     userId: null,
     after: input.cursor ? decodeCursor(historyCursor, input.cursor) : null,
@@ -337,7 +338,7 @@ export async function activityEvent(
   const rows = await activityRepository.eventRows(
     deps.db,
     event.id,
-    input.classId,
+    activityClassIds(input),
     MEMBER_LIST_LIMIT + 1,
   )
   const shown = rows.slice(0, MEMBER_LIST_LIMIT)
@@ -376,11 +377,11 @@ export async function activityMember(
       deps.db,
       input.userId,
       period,
-      input.classId,
+      activityClassIds(input),
     ),
     activityRepository.history(deps.db, {
       period,
-      classId: input.classId,
+      classIds: activityClassIds(input),
       search: null,
       userId: input.userId,
       after: input.cursor ? decodeCursor(historyCursor, input.cursor) : null,
@@ -424,7 +425,7 @@ export async function attendanceRating(
       roles: INTERNAL_ROLES,
       withRecorded: false,
       applyAdjustments: true,
-      classId: null,
+      classIds: null,
       limit: MEMBER_LIST_LIMIT + 1,
     }),
     activityRepository.countEvents(deps.db, all),
@@ -492,7 +493,7 @@ export async function monthTop(
       period,
       roles: INTERNAL_ROLES,
       withRecorded: false,
-      classId: null,
+      classIds: null,
       limit: MEMBER_LIST_LIMIT,
     }),
     activityRepository.countEvents(deps.db, period),

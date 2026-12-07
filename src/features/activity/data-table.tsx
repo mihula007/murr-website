@@ -82,7 +82,7 @@ type DataTableProps<T extends RowData> = {
   /** Действие без сортировки, отображаемое последним столбцом. */
   rowAction?: ((row: T) => ReactNode) | undefined
   /** Внутренняя прокрутка на широком экране, без неё на телефоне. */
-  scrollable?: boolean
+  scrollable?: boolean | 'activity'
   empty: ReactNode
 }
 
@@ -198,8 +198,17 @@ export function DataTable<T extends RowData>({
   )
   return scrollable ? (
     <section
-      aria-label="Список рейтинга посещения"
-      className="max-h-[calc(100svh-28rem)] overflow-y-auto [scrollbar-gutter:stable] max-[900px]:max-h-none max-[900px]:overflow-visible"
+      aria-label={
+        scrollable === 'activity'
+          ? 'Прокрутка таблицы'
+          : 'Список рейтинга посещения'
+      }
+      className={cn(
+        'overflow-y-auto [scrollbar-gutter:stable] max-[900px]:max-h-none max-[900px]:overflow-visible',
+        scrollable === 'activity'
+          ? 'max-h-[48rem]'
+          : 'max-h-[calc(100svh-28rem)]',
+      )}
     >
       {renderedTable}
     </section>
