@@ -110,9 +110,17 @@ export function RatingPage() {
       <Card className="grid gap-3 max-[900px]:flex max-[900px]:min-h-0 max-[900px]:flex-1 max-[900px]:flex-col">
         <div className="grid gap-3 max-[900px]:shrink-0">
           <div className="grid gap-1">
-            <h2 className="m-0 font-sans text-base font-bold text-foreground">
-              Посещение событий
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="m-0 whitespace-nowrap font-sans text-base font-bold text-foreground max-[360px]:text-sm">
+                Посещение событий
+              </h2>
+              <span
+                aria-live="polite"
+                className="hidden shrink-0 whitespace-nowrap text-[11px] text-muted-foreground max-[360px]:text-[10px] max-[900px]:inline"
+              >
+                Игроков: {rows.length} из {rating.data.items.length}
+              </span>
+            </div>
             <p className="m-0 text-sm text-muted-foreground max-[900px]:hidden">
               Учитываются завершённые события: {rating.data.eventCount}. Процент
               — от событий, в которых участник был в составе.
@@ -142,7 +150,7 @@ export function RatingPage() {
                 />
               </div>
               <div className="flex items-center justify-between gap-2">
-                <span aria-live="polite">
+                <span aria-live="polite" className="max-[900px]:hidden">
                   Игроков: {rows.length} из {rating.data.items.length}
                 </span>
                 {selectedClassIds.length > 0 ? (
