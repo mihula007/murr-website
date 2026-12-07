@@ -121,6 +121,18 @@ export function RatingPage() {
                 Игроков: {rows.length} из {rating.data.items.length}
               </span>
             </div>
+            <div className="hidden justify-end max-[900px]:flex">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                aria-label="Сбросить выбранные классы"
+                disabled={selectedClassIds.length === 0}
+                onClick={() => setSelectedClassIds([])}
+              >
+                Сбросить
+              </Button>
+            </div>
             <p className="m-0 text-sm text-muted-foreground max-[900px]:hidden">
               Учитываются завершённые события: {rating.data.eventCount}. Процент
               — от событий, в которых участник был в составе.
@@ -159,6 +171,7 @@ export function RatingPage() {
                     size="sm"
                     variant="ghost"
                     aria-label="Сбросить фильтр классов"
+                    className="max-[900px]:hidden"
                     onClick={() => setSelectedClassIds([])}
                   >
                     Сбросить

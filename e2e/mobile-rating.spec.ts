@@ -88,7 +88,7 @@ test('E2E-20: рейтинг на телефоне сохраняет табли
   await expect(
     page.getByText(new RegExp(`^Игроков: \\d+ из ${total}$`)),
   ).toBeVisible()
-  await page.getByRole('button', { name: 'Сбросить фильтр классов' }).click()
+  await page.getByRole('button', { name: 'Сбросить выбранные классы' }).click()
   await expect(page.getByText(`Игроков: ${total} из ${total}`)).toBeVisible()
   const firstRow = table.getByRole('row').filter({ hasText: member.nickname })
   await firstRow.click()
