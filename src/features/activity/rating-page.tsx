@@ -158,13 +158,14 @@ export function RatingPage() {
                 ) : null}
               </div>
             </div>
-            <div className="flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2 max-[900px]:justify-end">
               <Input
                 type="search"
                 aria-label="Поиск по участнику"
                 placeholder="Поиск по нику или классу"
                 value={search}
                 onChange={(change) => setSearch(change.target.value)}
+                className="max-[900px]:hidden"
               />
               <Button
                 type="button"

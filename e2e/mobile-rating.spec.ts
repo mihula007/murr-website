@@ -80,22 +80,16 @@ test('E2E-20: рейтинг на телефоне сохраняет табли
   await page
     .getByRole('button', { name: 'Сменить направление сортировки' })
     .click()
+  await expect(
+    page.getByRole('searchbox', { name: 'Поиск по участнику' }),
+  ).toBeHidden()
   const classStrip = page.getByRole('group', { name: 'Фильтр по классам' })
   await classStrip.getByRole('button').first().click()
-  await page
-    .getByRole('searchbox', { name: 'Поиск по участнику' })
-    .fill(member.nickname)
-  await expect(page.getByText(`Игроков: 1 из ${total}`)).toBeVisible()
+  await expect(
+    page.getByText(new RegExp(`^Игроков: \\d+ из ${total}$`)),
+  ).toBeVisible()
   await page.getByRole('button', { name: 'Сбросить фильтр классов' }).click()
-  await expect(page.getByText(`Игроков: 1 из ${total}`)).toBeVisible()
-
-  await page
-    .getByRole('searchbox', { name: 'Поиск по участнику' })
-    .fill('никого-с-такой-строкой')
-  await expect(page.getByText('Никого не нашли')).toBeVisible()
-  await expect(list).toBeVisible()
-
-  await page.getByRole('searchbox', { name: 'Поиск по участнику' }).fill('')
+  await expect(page.getByText(`Игроков: ${total} из ${total}`)).toBeVisible()
   const firstRow = table.getByRole('row').filter({ hasText: member.nickname })
   await firstRow.click()
   await expect(

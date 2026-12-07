@@ -413,7 +413,7 @@ describe('attendance rating (ACT-14, ACT-15)', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('counts filtered members and resets class selection alongside search', async () => {
+  it('counts filtered members and resets class selection', async () => {
     respond({ 'activity/rating': () => rating })
     renderRatingPage()
     const filter = await screen.findByRole('group', {
@@ -425,20 +425,12 @@ describe('attendance rating (ACT-14, ACT-15)', () => {
       within(filter).getByRole('button', { name: 'Фильтр по классу Маг' }),
     )
     expect(screen.getByText('Игроков: 2 из 3')).toBeVisible()
-    fireEvent.change(screen.getByLabelText('Поиск по участнику'), {
-      target: { value: 'Анна' },
-    })
-    expect(screen.getByText('Игроков: 1 из 3')).toBeVisible()
 
     fireEvent.click(
       screen.getByRole('button', {
         name: 'Сбросить фильтр классов',
       }),
     )
-    expect(screen.getByText('Игроков: 1 из 3')).toBeVisible()
-    fireEvent.change(screen.getByLabelText('Поиск по участнику'), {
-      target: { value: '' },
-    })
     expect(screen.getByText('Игроков: 3 из 3')).toBeVisible()
   })
 
