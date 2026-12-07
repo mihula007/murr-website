@@ -44,6 +44,7 @@
 ### Task 1: Компонентные проверки мобильной таблицы и подключение рейтинга
 
 **Файлы:**
+
 - Изменить: `tests/activity.test.tsx`
 - Добавить: `src/features/activity/mobile-rating-table.tsx`
 - Изменить: `src/features/activity/rating-page.tsx`
@@ -75,6 +76,7 @@ type MobileRatingTableProps = {
 ### Task 2: Сохранить раскрытие до результата корректировки
 
 **Файлы:**
+
 - Изменить: `src/features/activity/correction-dialog.tsx`
 - Изменить: `src/features/activity/rating-page.tsx`
 - Изменить: `src/features/activity/mobile-rating-table.tsx`
@@ -90,6 +92,7 @@ type MobileRatingTableProps = {
 ### Task 3: Проверить телефонные ширины, список и прокрутку в браузере
 
 **Файлы:**
+
 - Добавить: `e2e/mobile-rating.spec.ts`
 - Изменить: `e2e/activity-corrections.spec.ts`
 - Изменить: `docs/requirements/README.md` (ссылка E2E-20 уже добавлена в отдельном коммите требований)
