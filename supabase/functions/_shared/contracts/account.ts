@@ -4,7 +4,7 @@ import type { OfficerPermissionCode } from './officer-permissions.ts'
 /** Ограничения полей (ACC, Q-11, Q-27). Общие для клиента и сервера. */
 export const LIMITS = {
   displayName: 12,
-  gameNickname: 9,
+  gameNickname: 15,
   city: 100,
   about: 1200,
   equipmentLinks: 10,

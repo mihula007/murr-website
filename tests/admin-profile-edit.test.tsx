@@ -117,6 +117,10 @@ describe('изменение ника и класса в карточке адм
     const profile = startEditing(dialog)
 
     expect(within(profile).getByLabelText('Игровой ник')).toHaveValue('Боец')
+    expect(within(profile).getByLabelText('Игровой ник')).toHaveAttribute(
+      'maxLength',
+      '15',
+    )
     await waitFor(() =>
       expect(
         within(profile).getByRole('combobox', { name: 'Класс' }),

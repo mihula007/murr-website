@@ -84,10 +84,14 @@ describe('registration form', () => {
 
   it('shows field errors for limits and a missing avatar', async () => {
     await renderApp({ path: '/register' })
+    expect(screen.getByLabelText('Игровой никнейм')).toHaveAttribute(
+      'maxLength',
+      '15',
+    )
     change('Логин (электронная почта)', 'anna@example.com')
     change(/^Пароль$/, '1234567')
     change('Имя', 'Тринадцать133')
-    change('Игровой никнейм', 'Десятьсимв')
+    change('Игровой никнейм', 'НикДлиннееПятнадцати')
     fireEvent.click(
       screen.getByRole('button', { name: 'Создать учётную запись' }),
     )

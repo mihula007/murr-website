@@ -156,6 +156,19 @@ describe('access matrix', () => {
 })
 
 describe('complete registration', () => {
+  it('accepts a 15-character nickname', async () => {
+    const { user, actor } = await incompleteActor()
+    const avatarPath = await uploadAvatar(deps, user.id)
+    await expect(
+      completeRegistration(deps, actor, {
+        ...registration({ gameNickname: '123456789012345' }),
+        avatarPath,
+      }),
+    ).resolves.toMatchObject({
+      profile: { gameNickname: '123456789012345' },
+    })
+  })
+
   async function register(actor: Actor, userId: string, overrides = {}) {
     const avatarPath = await uploadAvatar(deps, userId)
     return completeRegistration(deps, actor, {
@@ -231,7 +244,7 @@ describe('complete registration', () => {
       completeRegistration(deps, actor, {
         ...registration({
           displayName: 'Тринадцать133',
-          gameNickname: 'Десятьсимв',
+          gameNickname: 'НикДлиннееПятнадцати',
           city: 'x'.repeat(101),
         }),
         avatarPath,

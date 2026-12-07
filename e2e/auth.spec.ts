@@ -78,7 +78,9 @@ async function applicationCount(email: string) {
 
 test('регистрация с кодом из письма создаёт заявку', async ({ page }) => {
   const email = uniqueEmail()
-  const sentAt = await startRegistration(page, email, uniqueNickname())
+  const nickname = `${uniqueNickname()}1234567`
+  expect(nickname).toHaveLength(15)
+  const sentAt = await startRegistration(page, email, nickname)
   expect(await hasHorizontalScroll(page)).toBe(false)
   await enterCode(page, email, sentAt)
   await expect(page).toHaveURL(/#\/$/, { timeout: 30_000 })
@@ -96,7 +98,23 @@ test('регистрация с кодом из письма создаёт за
   ).toBeVisible()
   await page.goto('./#/events')
   await expect(page.getByRole('heading', { name: 'Нет доступа' })).toBeVisible()
+  const [profile] = await sql(
+    (db) =>
+      db<{ game_nickname: string }[]>`select p.game_nickname
+        from app.profiles p join auth.users u on u.id = p.id
+        where u.email = ${email}`,
+  )
+  expect(profile?.game_nickname).toBe(nickname)
   expect(await applicationCount(email)).toBe(1)
+})
+
+test('ограничивает игровой ник 15 символами', async ({ page }) => {
+  await page.goto('./#/register')
+  await expect(page.getByLabel('Игровой никнейм')).toHaveAttribute(
+    'maxLength',
+    '15',
+  )
+  await expect(page.getByText('До 15 символов, регистр важен')).toBeVisible()
 })
 
 test('регистрация принимает пустые необязательные данные', async ({ page }) => {

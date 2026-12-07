@@ -210,6 +210,10 @@ describe('account dashboard', () => {
       screen.getByRole('button', { name: 'Изменить личную информацию' }),
     )
     expect(screen.getByLabelText('Игровой никнейм')).toHaveValue('Рейна')
+    expect(screen.getByLabelText('Игровой никнейм')).toHaveAttribute(
+      'maxLength',
+      '15',
+    )
     expect(screen.getByLabelText('Город')).toHaveValue('Москва')
     expect(screen.getByLabelText('Электронная почта')).toHaveAttribute(
       'readonly',

@@ -37,7 +37,7 @@ const { values } = parseArgs({
 
 if (!values.email || !values.nickname || !values.name || !values.class) {
   console.error(
-    'Нужны параметры: --email, --nickname (до 9 символов), --name (до 12), --class (slug, например mage)',
+    'Нужны параметры: --email, --nickname (до 15 символов), --name (до 12), --class (slug, например mage)',
   )
   process.exit(2)
 }

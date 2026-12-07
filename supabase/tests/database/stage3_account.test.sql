@@ -2,7 +2,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(18);
+select plan(19);
 
 -- Браузерные роли не имеют доступа к схеме и таблицам app.
 select ok(
@@ -61,7 +61,8 @@ values
   ('00000000-0000-0000-0000-000000000001', 'one@example.test', now(), 'authenticated', 'authenticated'),
   ('00000000-0000-0000-0000-000000000002', 'two@example.test', now(), 'authenticated', 'authenticated'),
   ('00000000-0000-0000-0000-000000000003', 'three@example.test', now(), 'authenticated', 'authenticated'),
-  ('00000000-0000-0000-0000-000000000004', 'four@example.test', now(), 'authenticated', 'authenticated');
+  ('00000000-0000-0000-0000-000000000004', 'four@example.test', now(), 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-000000000005', 'five@example.test', now(), 'authenticated', 'authenticated');
 
 insert into app.profiles (id, display_name, game_nickname, class_id, access_role)
 values ('00000000-0000-0000-0000-000000000001', 'Один', 'Ник', 1, 'applicant');
@@ -86,8 +87,14 @@ select throws_ok(
 
 select throws_ok(
   $$insert into app.profiles (id, display_name, game_nickname, class_id, access_role)
-    values ('00000000-0000-0000-0000-000000000003', 'Три', 'Десятьсимв', 1, 'applicant')$$,
-  '23514', null, 'ник длиннее 9 символов отклоняется'
+    values ('00000000-0000-0000-0000-000000000003', 'Три', '1234567890123456', 1, 'applicant')$$,
+  '23514', null, 'ник длиннее 15 символов отклоняется'
+);
+
+select lives_ok(
+  $$insert into app.profiles (id, display_name, game_nickname, class_id, access_role)
+    values ('00000000-0000-0000-0000-000000000005', 'Пять', '123456789012345', 1, 'applicant')$$,
+  'ник длиной 15 символов принимается'
 );
 
 select throws_ok(

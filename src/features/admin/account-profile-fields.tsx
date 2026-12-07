@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { z } from 'zod'
 import type { AccountCard } from '@contracts/accounts'
-import { gameNicknameSchema, classIdSchema } from '@contracts/account'
+import { LIMITS, gameNicknameSchema, classIdSchema } from '@contracts/account'
 import { ROLE_LABELS } from '@/app/access'
 import { focusFirstInvalid } from '@/components/form/focus-first-invalid'
 import { FormError } from '@/components/form/form-error'
@@ -149,7 +149,7 @@ export function AccountProfileFields({
                       <Input
                         {...fieldAria(id, error)}
                         autoComplete="off"
-                        maxLength={9}
+                        maxLength={LIMITS.gameNickname}
                         value={field.state.value}
                         disabled={save.isPending}
                         onChange={(event) => {
