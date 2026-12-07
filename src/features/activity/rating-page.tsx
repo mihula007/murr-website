@@ -114,19 +114,34 @@ export function RatingPage() {
               <h2 className="m-0 whitespace-nowrap font-sans text-base font-bold text-foreground max-[360px]:text-sm">
                 Посещение событий
               </h2>
-              <span
-                aria-live="polite"
-                className="hidden shrink-0 whitespace-nowrap text-[11px] text-muted-foreground max-[360px]:text-[10px] max-[900px]:inline"
-              >
-                Игроков: {rows.length} из {rating.data.items.length}
-              </span>
+              <div className="flex shrink-0 items-center gap-2">
+                <span
+                  aria-live="polite"
+                  className="whitespace-nowrap text-xs text-muted-foreground max-[900px]:text-[11px] max-[360px]:text-[10px]"
+                >
+                  Игроков: {rows.length} из {rating.data.items.length}
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-label="Сбросить фильтр классов"
+                  className={`hidden min-[901px]:inline-flex ${
+                    selectedClassIds.length === 0 ? 'invisible' : ''
+                  }`}
+                  disabled={selectedClassIds.length === 0}
+                  onClick={() => setSelectedClassIds([])}
+                >
+                  Сбросить
+                </Button>
+              </div>
             </div>
             <p className="m-0 text-sm text-muted-foreground max-[900px]:hidden">
               Учитываются завершённые события: {rating.data.eventCount}. Процент
               — от событий, в которых участник был в составе.
             </p>
           </div>
-          <div className="grid items-end gap-3 min-[1200px]:grid-cols-[minmax(0,1fr)_minmax(220px,320px)]">
+          <div className="grid items-center gap-3 min-[1200px]:grid-cols-[minmax(0,1fr)_minmax(220px,320px)]">
             <div className="grid gap-1 text-xs text-muted-foreground">
               <div className="hidden items-center justify-between gap-2 max-[900px]:flex max-[900px]:px-1">
                 <span>
@@ -159,23 +174,6 @@ export function RatingPage() {
                     )
                   }
                 />
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <span aria-live="polite" className="max-[900px]:hidden">
-                  Игроков: {rows.length} из {rating.data.items.length}
-                </span>
-                {selectedClassIds.length > 0 ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    aria-label="Сбросить фильтр классов"
-                    className="max-[900px]:hidden"
-                    onClick={() => setSelectedClassIds([])}
-                  >
-                    Сбросить
-                  </Button>
-                ) : null}
               </div>
             </div>
             <div className="flex min-w-0 items-center gap-2 max-[900px]:hidden">
