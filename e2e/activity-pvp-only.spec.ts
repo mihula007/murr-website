@@ -119,6 +119,9 @@ test('ACT-24: only PvP events appear in activity and export', async ({
   expect(workbook).not.toContain(titles.pve)
   expect(workbook).not.toContain(titles.clan)
 
+  // Поиск остаётся в компьютерной версии; этот сценарий проверяет данные,
+  // поэтому перед работой с полем переключаемся на широкий экран.
+  await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('./#/rating')
   const rating = page.getByRole('table', { name: 'Рейтинг посещения' })
   await page.getByLabel('Поиск по участнику').fill(member.nickname)

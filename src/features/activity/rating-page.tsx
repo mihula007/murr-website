@@ -107,8 +107,8 @@ export function RatingPage() {
             .includes(query)),
     )
     content = (
-      <Card className="grid gap-3 max-[900px]:flex max-[900px]:min-h-0 max-[900px]:flex-1 max-[900px]:flex-col">
-        <div className="grid gap-3 max-[900px]:shrink-0">
+      <Card className="grid gap-3 max-[900px]:flex max-[900px]:min-h-0 max-[900px]:flex-1 max-[900px]:flex-col max-[900px]:gap-1 max-[900px]:p-3">
+        <div className="grid gap-3 max-[900px]:shrink-0 max-[900px]:gap-1">
           <div className="grid gap-1">
             <div className="flex items-center justify-between gap-2">
               <h2 className="m-0 whitespace-nowrap font-sans text-base font-bold text-foreground max-[360px]:text-sm">

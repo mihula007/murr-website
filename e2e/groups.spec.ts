@@ -185,6 +185,8 @@ test('E2E-03: группы, лидер, закрытие, учёт активн�
   expect(text).not.toContain(gone.nickname)
 
   // Рейтинг: участник с лидерством; чтеца нет (Q-53).
+  // Поиск доступен в компьютерной версии, на телефоне он скрыт.
+  await page.setViewportSize({ width: 1280, height: 900 })
   await page.goto('./#/rating')
   const rating = page.getByRole('table', { name: 'Рейтинг посещения' })
   await page.getByLabel('Поиск по участнику').fill(anna.nickname)

@@ -275,7 +275,9 @@ test('E2E-18: мастер выдаёт отдельные права и кор�
     name: 'Фильтр по классу Друид',
   })
   await druidRatingFilter.click()
-  await expect(officerPage.getByText('Участников пока нет')).toBeVisible()
+  await expect(
+    officerPage.getByRole('heading', { name: 'Участников пока нет' }),
+  ).toBeVisible()
   await druidRatingFilter.click()
   await expect(
     officerPage.getByRole('table', { name: 'Рейтинг посещения' }),
