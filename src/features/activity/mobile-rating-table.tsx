@@ -151,6 +151,8 @@ function getValueClass(row: RatingRow, key: SortKey) {
 type MobileRatingTableProps = {
   rows: RatingRow[]
   currentUserId?: string | undefined
+  expandedUserId: string | null
+  onExpandedUserIdChange: (userId: string | null) => void
   canCorrect: boolean
   empty: ReactNode
   onCorrect: (row: RatingRow) => void
@@ -160,13 +162,14 @@ type MobileRatingTableProps = {
 export function MobileRatingTable({
   rows,
   currentUserId,
+  expandedUserId,
+  onExpandedUserIdChange,
   canCorrect,
   empty,
   onCorrect,
 }: MobileRatingTableProps) {
   const [sortKey, setSortKey] = useState<SortKey>('percent')
   const [descending, setDescending] = useState(true)
-  const [expandedUserId, setExpandedUserId] = useState<string | null>(null)
   const [helpColumn, setHelpColumn] = useState<string | null>(null)
 
   const sortedRows = useMemo(() => {
@@ -192,7 +195,7 @@ export function MobileRatingTable({
   }
 
   function toggleRow(userId: string) {
-    setExpandedUserId((current) => (current === userId ? null : userId))
+    onExpandedUserIdChange(expandedUserId === userId ? null : userId)
   }
 
   function onRowKeyDown(

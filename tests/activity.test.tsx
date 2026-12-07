@@ -6,6 +6,12 @@ import {
   within,
 } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   ActivityHistoryResponse,
@@ -62,6 +68,9 @@ function respond(routes: Record<string, (body: unknown) => unknown>) {
 
 /** Изолирует страницу рейтинга от сломанного общего RootLayout в renderApp. */
 function renderRatingPage() {
+  const history = createMemoryHistory({ initialEntries: ['/rating'] })
+  const rootRoute = createRootRoute({ component: RatingPage })
+  const router = createRouter({ routeTree: rootRoute, history })
   return render(
     <QueryClientProvider
       client={
@@ -70,7 +79,7 @@ function renderRatingPage() {
         })
       }
     >
-      <RatingPage />
+      <RouterProvider router={router} />
     </QueryClientProvider>,
   )
 }
@@ -464,6 +473,81 @@ describe('attendance rating (ACT-14, ACT-15)', () => {
         daysInGuild: 40,
       }),
     )
+  })
+
+  it('keeps mobile details open after cancelling a rating correction', async () => {
+    respond({ 'activity/rating': () => ({ ...rating, canCorrect: true }) })
+    renderRatingPage()
+    const table = await screen.findByRole('table', {
+      name: 'Мобильный рейтинг посещения',
+    })
+    const row = within(table).getAllByRole('row')[1]!
+    fireEvent.click(row)
+    fireEvent.click(
+      within(table).getByRole('button', { name: 'Корректировка' }),
+    )
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Отмена' }))
+    expect(row).toHaveAttribute('aria-expanded', 'true')
+    expect(
+      within(table).getByRole('row', { name: 'Подробности участника Борис' }),
+    ).toBeInTheDocument()
+  })
+
+  it('keeps mobile details open after a failed rating correction', async () => {
+    respond({
+      'activity/rating': () => ({ ...rating, canCorrect: true }),
+      'activity/correct-rating': () => {
+        throw new AppError('state_conflict')
+      },
+    })
+    renderRatingPage()
+    const table = await screen.findByRole('table', {
+      name: 'Мобильный рейтинг посещения',
+    })
+    const row = within(table).getAllByRole('row')[1]!
+    fireEvent.click(row)
+    fireEvent.click(
+      within(table).getByRole('button', { name: 'Корректировка' }),
+    )
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() =>
+      expect(callApi).toHaveBeenCalledWith(
+        'activity/correct-rating',
+        expect.objectContaining({ userId: 'u1' }),
+      ),
+    )
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(row).toHaveAttribute('aria-expanded', 'true')
+    expect(
+      within(table).getByRole('row', {
+        name: 'Подробности участника Борис',
+        hidden: true,
+      }),
+    ).toBeInTheDocument()
+  })
+
+  it('collapses mobile details after a successful rating correction', async () => {
+    respond({
+      'activity/rating': () => ({ ...rating, canCorrect: true }),
+      'activity/correct-rating': (body) => body,
+    })
+    renderRatingPage()
+    const table = await screen.findByRole('table', {
+      name: 'Мобильный рейтинг посещения',
+    })
+    const row = within(table).getAllByRole('row')[1]!
+    fireEvent.click(row)
+    fireEvent.click(
+      within(table).getByRole('button', { name: 'Корректировка' }),
+    )
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить' }))
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    )
+    expect(row).toHaveAttribute('aria-expanded', 'false')
   })
 
   it('is closed to readers and applicants', async () => {

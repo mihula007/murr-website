@@ -83,6 +83,7 @@ export function RatingPage() {
   const [search, setSearch] = useState('')
   const [selectedClassIds, setSelectedClassIds] = useState<number[]>([])
   const [correction, setCorrection] = useState<RatingRow | null>(null)
+  const [expandedUserId, setExpandedUserId] = useState<string | null>(null)
 
   let content
   if (rating.isPending) {
@@ -197,6 +198,8 @@ export function RatingPage() {
           <MobileRatingTable
             rows={rows}
             currentUserId={currentUserId}
+            expandedUserId={expandedUserId}
+            onExpandedUserIdChange={setExpandedUserId}
             canCorrect={rating.data.canCorrect}
             onCorrect={setCorrection}
             empty={
@@ -234,6 +237,7 @@ export function RatingPage() {
           kind="rating"
           row={correction}
           onClose={() => setCorrection(null)}
+          onSaved={() => setExpandedUserId(null)}
         />
       ) : null}
     </section>

@@ -45,6 +45,7 @@ type CorrectionProps =
       kind: 'rating'
       row: RatingRow
       onClose: () => void
+      onSaved?: (() => void) | undefined
     }
 
 /** Общая форма точных чисел для рейтинга и сводки (ACT-21–23). */
@@ -82,6 +83,9 @@ export function ActivityCorrectionDialog(props: CorrectionProps) {
         })
       }
       toast('Корректировка сохранена')
+      if (props.kind === 'rating') {
+        props.onSaved?.()
+      }
       props.onClose()
     } catch (error) {
       setServerError(error as AppError)
