@@ -113,7 +113,7 @@ export function RatingPage() {
             <h2 className="m-0 font-sans text-base font-bold text-foreground">
               Посещение событий
             </h2>
-            <p className="m-0 text-sm text-muted-foreground">
+            <p className="m-0 text-sm text-muted-foreground max-[900px]:hidden">
               Учитываются завершённые события: {rating.data.eventCount}. Процент
               — от событий, в которых участник был в составе.
             </p>
