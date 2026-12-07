@@ -121,18 +121,6 @@ export function RatingPage() {
                 Игроков: {rows.length} из {rating.data.items.length}
               </span>
             </div>
-            <div className="hidden justify-end max-[900px]:flex">
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                aria-label="Сбросить выбранные классы"
-                disabled={selectedClassIds.length === 0}
-                onClick={() => setSelectedClassIds([])}
-              >
-                Сбросить
-              </Button>
-            </div>
             <p className="m-0 text-sm text-muted-foreground max-[900px]:hidden">
               Учитываются завершённые события: {rating.data.eventCount}. Процент
               — от событий, в которых участник был в составе.
@@ -146,6 +134,17 @@ export function RatingPage() {
                     ? `Классы · ${selectedClassIds.length} выбрано`
                     : 'Классы · Все'}
                 </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  aria-label="Сбросить выбранные классы"
+                  className="h-5 min-h-0 px-1 py-0 text-[10px]"
+                  disabled={selectedClassIds.length === 0}
+                  onClick={() => setSelectedClassIds([])}
+                >
+                  Сбросить
+                </Button>
               </div>
               <div className="max-[900px]:overflow-x-auto max-[900px]:[scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <ClassIconFilter
