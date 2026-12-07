@@ -40,7 +40,7 @@
 - `e2e/activity-corrections.spec.ts` — доступность кнопки корректировки внутри подробностей у допущенной роли.
 - `docs/requirements/README.md` — сценарий E2E-20 и ссылка на файл сценария.
 
-## Задача 1: Компонентные проверки мобильной таблицы
+### Task 1: Компонентные проверки мобильной таблицы
 
 **Файлы:**
 - Изменить: `tests/activity.test.tsx`
@@ -63,7 +63,7 @@ type MobileRatingTableProps = {
 - [ ] **Шаг 4: Повторить `npx vitest run tests/activity.test.tsx` и подтвердить, что новые проверки проходят.**
 - [ ] **Шаг 5: Сохранить задачу коммитом** `feat: add mobile attendance table`.
 
-## Задача 2: Подключить мобильный рейтинг и фильтры
+### Task 2: Подключить мобильный рейтинг и фильтры
 
 **Файлы:**
 - Изменить: `src/features/activity/rating-page.tsx`
@@ -80,7 +80,7 @@ type MobileRatingTableProps = {
 - [ ] **Шаг 5: Повторить `npx vitest run tests/activity.test.tsx` и подтвердить прохождение набора.**
 - [ ] **Шаг 6: Сохранить задачу коммитом** `feat: connect mobile attendance filters`.
 
-## Задача 3: Сохранить раскрытие до результата корректировки
+### Task 3: Сохранить раскрытие до результата корректировки
 
 **Файлы:**
 - Изменить: `src/features/activity/correction-dialog.tsx`
@@ -95,7 +95,7 @@ type MobileRatingTableProps = {
 - [ ] **Шаг 5: Повторить `npx vitest run tests/activity.test.tsx` и подтвердить прохождение набора.**
 - [ ] **Шаг 6: Сохранить задачу коммитом** `fix: preserve expanded rating row state`.
 
-## Задача 4: Проверить телефонные ширины, список и прокрутку в браузере
+### Task 4: Проверить телефонные ширины, список и прокрутку в браузере
 
 **Файлы:**
 - Добавить: `e2e/mobile-rating.spec.ts`
