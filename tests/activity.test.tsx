@@ -322,7 +322,24 @@ describe('attendance rating (ACT-14, ACT-15)', () => {
         name: 'Сортировать по Дней в гильдии',
       }),
     )
-    expect(rowNames(table)).toEqual(['Вера', 'Борис', 'Анна'])
+    expect(rowNames(table)).toEqual(['Борис', 'Вера', 'Анна'])
+  })
+
+  it('changes the mobile sort direction from the search row', async () => {
+    respond({ 'activity/rating': () => rating })
+    renderRatingPage()
+    const table = await screen.findByRole('table', {
+      name: 'Мобильный рейтинг посещения',
+    })
+    const percentHeader = within(table).getByRole('columnheader', {
+      name: /Посещения/,
+    })
+    expect(percentHeader).toHaveAttribute('aria-sort', 'descending')
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Сменить направление сортировки' }),
+    )
+    expect(percentHeader).toHaveAttribute('aria-sort', 'ascending')
+    expect(screen.getByText('По посещаемости ↑')).toBeVisible()
   })
 
   it('shows every mobile rating value and expands aligned participant details', async () => {
@@ -363,18 +380,14 @@ describe('attendance rating (ACT-14, ACT-15)', () => {
       '100%',
     ])
 
-    fireEvent.click(
-      within(table).getByRole('button', { name: 'Пояснение: Посетил' }),
-    )
-    expect(
-      screen.getByText(/Количество событий, в которых участник/),
-    ).toBeVisible()
-    fireEvent.click(
-      within(table).getByRole('button', { name: 'Пояснение: Посетил' }),
-    )
-    expect(
-      screen.queryByText(/Количество событий, в которых участник/),
-    ).not.toBeInTheDocument()
+    const legend = screen.getByRole('region', {
+      name: 'Обозначения показателей',
+    })
+    expect(legend).toHaveTextContent('Посетил')
+    expect(legend).toHaveTextContent('Не посетил')
+    expect(legend).toHaveTextContent('Пати-лидер')
+    expect(screen.getByText('Игроков: 1 из 1')).toBeVisible()
+    expect(screen.getByText('По посещаемости ↓')).toBeVisible()
 
     fireEvent.click(row)
     expect(row).toHaveAttribute('aria-expanded', 'true')
@@ -384,6 +397,10 @@ describe('attendance rating (ACT-14, ACT-15)', () => {
     expect(details).toHaveTextContent(nickname)
     expect(details).toHaveTextContent('Класс Воин')
     expect(details).toHaveTextContent('100%')
+    expect(within(details).getByRole('progressbar')).toHaveAttribute(
+      'value',
+      '100',
+    )
     expect(details).toHaveTextContent(/Пати-лидерство:\s*4567/)
     expect(details).toHaveTextContent(/Дней в гильдии:\s*5678/)
 
@@ -403,26 +420,26 @@ describe('attendance rating (ACT-14, ACT-15)', () => {
       name: 'Фильтр по классам',
     })
 
-    expect(screen.getByText('Найдено 3 из 3 участников')).toBeVisible()
+    expect(screen.getByText('Игроков: 3 из 3')).toBeVisible()
     fireEvent.click(
       within(filter).getByRole('button', { name: 'Фильтр по классу Маг' }),
     )
-    expect(screen.getByText('Найдено 2 из 3 участников')).toBeVisible()
+    expect(screen.getByText('Игроков: 2 из 3')).toBeVisible()
     fireEvent.change(screen.getByLabelText('Поиск по участнику'), {
       target: { value: 'Анна' },
     })
-    expect(screen.getByText('Найден 1 из 3 участников')).toBeVisible()
+    expect(screen.getByText('Игроков: 1 из 3')).toBeVisible()
 
     fireEvent.click(
       screen.getByRole('button', {
         name: 'Сбросить фильтр классов',
       }),
     )
-    expect(screen.getByText('Найден 1 из 3 участников')).toBeVisible()
+    expect(screen.getByText('Игроков: 1 из 3')).toBeVisible()
     fireEvent.change(screen.getByLabelText('Поиск по участнику'), {
       target: { value: '' },
     })
-    expect(screen.getByText('Найдено 3 из 3 участников')).toBeVisible()
+    expect(screen.getByText('Игроков: 3 из 3')).toBeVisible()
   })
 
   it('filters by multiple classes together with search and restarts numbering', async () => {

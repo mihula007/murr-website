@@ -14,7 +14,10 @@ import { ClassIconFilter } from '@/features/catalog/class-icon-filter'
 import { useClasses } from '@/features/catalog/use-classes'
 import { useAttendanceRating } from './api'
 import { ActivityCorrectionDialog } from './correction-dialog'
-import { MobileRatingTable } from './mobile-rating-table'
+import {
+  MobileRatingTable,
+  type MobileRatingSortKey,
+} from './mobile-rating-table'
 import {
   activityColumns,
   DataTable,
@@ -84,6 +87,8 @@ export function RatingPage() {
   const [selectedClassIds, setSelectedClassIds] = useState<number[]>([])
   const [correction, setCorrection] = useState<RatingRow | null>(null)
   const [expandedUserId, setExpandedUserId] = useState<string | null>(null)
+  const [sortKey, setSortKey] = useState<MobileRatingSortKey>('percent')
+  const [descending, setDescending] = useState(true)
 
   let content
   if (rating.isPending) {
@@ -115,6 +120,13 @@ export function RatingPage() {
           </div>
           <div className="grid items-end gap-3 min-[1200px]:grid-cols-[minmax(0,1fr)_minmax(220px,320px)]">
             <div className="grid gap-1 text-xs text-muted-foreground">
+              <div className="hidden items-center justify-between gap-2 max-[900px]:flex max-[900px]:px-1">
+                <span>
+                  {selectedClassIds.length > 0
+                    ? `Классы · ${selectedClassIds.length} выбрано`
+                    : 'Классы · Все'}
+                </span>
+              </div>
               <div className="max-[900px]:overflow-x-auto max-[900px]:[scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 <ClassIconFilter
                   classes={classes.data ?? []}
@@ -131,11 +143,8 @@ export function RatingPage() {
               </div>
               <div className="flex items-center justify-between gap-2">
                 <span aria-live="polite">
-                  {`${rows.length === 1 ? 'Найден' : 'Найдено'} ${rows.length} из ${rating.data.items.length} участников`}
+                  Игроков: {rows.length} из {rating.data.items.length}
                 </span>
-                {selectedClassIds.length > 0 ? (
-                  <span>{`Выбрано классов: ${selectedClassIds.length}`}</span>
-                ) : null}
                 {selectedClassIds.length > 0 ? (
                   <Button
                     type="button"
@@ -149,13 +158,26 @@ export function RatingPage() {
                 ) : null}
               </div>
             </div>
-            <Input
-              type="search"
-              aria-label="Поиск по участнику"
-              placeholder="Поиск по нику или классу"
-              value={search}
-              onChange={(change) => setSearch(change.target.value)}
-            />
+            <div className="flex min-w-0 items-center gap-2">
+              <Input
+                type="search"
+                aria-label="Поиск по участнику"
+                placeholder="Поиск по нику или классу"
+                value={search}
+                onChange={(change) => setSearch(change.target.value)}
+              />
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Сменить направление сортировки"
+                title={`Сейчас ${descending ? 'по убыванию' : 'по возрастанию'}`}
+                className="hidden shrink-0 max-[900px]:inline-flex"
+                onClick={() => setDescending((value) => !value)}
+              >
+                <span aria-hidden="true">{descending ? '↓' : '↑'}</span>
+              </Button>
+            </div>
           </div>
         </div>
         <div className="max-[900px]:hidden">
@@ -200,6 +222,10 @@ export function RatingPage() {
             currentUserId={currentUserId}
             expandedUserId={expandedUserId}
             onExpandedUserIdChange={setExpandedUserId}
+            sortKey={sortKey}
+            descending={descending}
+            onSortKeyChange={setSortKey}
+            onDescendingChange={setDescending}
             canCorrect={rating.data.canCorrect}
             onCorrect={setCorrection}
             empty={

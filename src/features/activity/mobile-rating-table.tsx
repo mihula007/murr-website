@@ -1,28 +1,11 @@
-import { useMemo, useState, type KeyboardEvent, type ReactNode } from 'react'
-import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
-  CalendarDays,
-  CircleCheck,
-  CircleHelp,
-  CircleX,
-  Crown,
-  Hash,
-  Percent,
-  UserRound,
-} from 'lucide-react'
+import { useMemo, type KeyboardEvent, type ReactNode } from 'react'
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react'
 import type { RatingRow } from '@contracts/activity'
 import { Button } from '@/components/ui/button'
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover'
 import { ClassIcon } from '@/features/catalog/class-icon'
 import { cn } from '@/lib/utils'
 
-type SortKey =
+export type MobileRatingSortKey =
   | 'gameNickname'
   | 'visited'
   | 'missed'
@@ -34,73 +17,70 @@ type SortKey =
 type Column = {
   id: string
   label: string
-  explanation: string
-  icon: typeof Hash
-  sortKey?: SortKey
+  symbol: string
+  sortKey?: MobileRatingSortKey
 }
 
 const columns: Column[] = [
-  {
-    id: 'number',
-    label: 'Номер',
-    explanation: 'Порядковый номер участника в текущем списке.',
-    icon: Hash,
-  },
+  { id: 'number', label: 'Номер', symbol: '№' },
   {
     id: 'gameNickname',
-    label: 'Участник',
-    explanation: 'Игровой ник и оригинальная иконка класса.',
-    icon: UserRound,
+    label: 'Игрок',
+    symbol: 'Игрок',
     sortKey: 'gameNickname',
   },
   {
     id: 'visited',
     label: 'Посетил',
-    explanation: 'Количество событий, в которых участник присутствовал.',
-    icon: CircleCheck,
+    symbol: '✓',
     sortKey: 'visited',
   },
   {
     id: 'missed',
     label: 'Не посетил',
-    explanation: 'Количество завершённых событий, которые участник пропустил.',
-    icon: CircleX,
+    symbol: '×',
     sortKey: 'missed',
   },
   {
     id: 'unmarked',
     label: 'Не отметился',
-    explanation: 'Количество завершённых событий без отметки участника.',
-    icon: CircleHelp,
+    symbol: '?',
     sortKey: 'unmarked',
   },
   {
     id: 'leaderCount',
     label: 'Пати-лидер',
-    explanation: 'Количество событий, в которых участник был лидером группы.',
-    icon: Crown,
+    symbol: '♛',
     sortKey: 'leaderCount',
   },
   {
     id: 'daysInGuild',
     label: 'Дней в гильдии',
-    explanation: 'Число полных дней в гильдии; неизвестная дата показана тире.',
-    icon: CalendarDays,
+    symbol: '▦',
     sortKey: 'daysInGuild',
   },
   {
     id: 'percent',
     label: 'Посещения',
-    explanation: 'Процент посещаемости по учтённым событиям участника.',
-    icon: Percent,
+    symbol: '%',
     sortKey: 'percent',
   },
 ]
 
+const sortLabels: Record<MobileRatingSortKey, string> = {
+  gameNickname: 'По нику',
+  visited: 'По посещаемости',
+  missed: 'По пропускам',
+  unmarked: 'По отсутствию отметки',
+  leaderCount: 'По пати-лидерству',
+  daysInGuild: 'По дням в гильдии',
+  percent: 'По посещаемости',
+}
+
 const orDash = (value: number | null, suffix = '') =>
   value === null ? '—' : `${value}${suffix}`
 
-function valueForSort(row: RatingRow, key: SortKey) {
+function valueForSort(row: RatingRow, key: MobileRatingSortKey) {
   switch (key) {
     case 'gameNickname':
       return row.gameNickname
@@ -119,7 +99,7 @@ function valueForSort(row: RatingRow, key: SortKey) {
   }
 }
 
-function getValueClass(row: RatingRow, key: SortKey) {
+function getValueClass(row: RatingRow, key: MobileRatingSortKey) {
   const value = valueForSort(row, key)
   if (value === 0 || value === -1) {
     return 'text-muted-foreground'
@@ -153,6 +133,10 @@ type MobileRatingTableProps = {
   currentUserId?: string | undefined
   expandedUserId: string | null
   onExpandedUserIdChange: (userId: string | null) => void
+  sortKey: MobileRatingSortKey
+  descending: boolean
+  onSortKeyChange: (key: MobileRatingSortKey) => void
+  onDescendingChange: (descending: boolean) => void
   canCorrect: boolean
   empty: ReactNode
   onCorrect: (row: RatingRow) => void
@@ -164,14 +148,14 @@ export function MobileRatingTable({
   currentUserId,
   expandedUserId,
   onExpandedUserIdChange,
+  sortKey,
+  descending,
+  onSortKeyChange,
+  onDescendingChange,
   canCorrect,
   empty,
   onCorrect,
 }: MobileRatingTableProps) {
-  const [sortKey, setSortKey] = useState<SortKey>('percent')
-  const [descending, setDescending] = useState(true)
-  const [helpColumn, setHelpColumn] = useState<string | null>(null)
-
   const sortedRows = useMemo(() => {
     const direction = descending ? -1 : 1
     return [...rows].sort((a, b) => {
@@ -194,13 +178,13 @@ export function MobileRatingTable({
     })
   }, [descending, rows, sortKey])
 
-  function sortBy(key: SortKey) {
+  function sortBy(key: MobileRatingSortKey) {
     if (sortKey === key) {
-      setDescending((value) => !value)
+      onDescendingChange(!descending)
       return
     }
-    setSortKey(key)
-    setDescending(false)
+    onSortKeyChange(key)
+    onDescendingChange(key !== 'gameNickname')
   }
 
   function toggleRow(userId: string) {
@@ -226,6 +210,9 @@ export function MobileRatingTable({
       aria-label="Рейтинг посещения на телефоне"
       className="flex min-h-0 flex-1 flex-col"
     >
+      <p className="m-0 shrink-0 border-b border-border px-1 py-1 text-xs text-muted-foreground">
+        {sortLabels[sortKey]} {descending ? '↓' : '↑'}
+      </p>
       <section
         aria-label="Прокручиваемый список участников"
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
@@ -247,7 +234,6 @@ export function MobileRatingTable({
           <thead className="sticky top-0 z-10 bg-surface-to">
             <tr>
               {columns.map((column) => {
-                const Icon = column.icon
                 const active = sortKey === column.sortKey
                 const SortIcon = active
                   ? descending
@@ -275,47 +261,32 @@ export function MobileRatingTable({
                         <button
                           type="button"
                           aria-label={`Сортировать по ${column.label}`}
+                          title={column.label}
                           className={cn(
                             'flex min-h-7 min-w-0 items-center justify-center gap-0 border-0 bg-transparent p-0 text-muted-foreground',
                             active && 'text-primary',
                           )}
                           onClick={() => sortBy(column.sortKey!)}
                         >
-                          <Icon size={14} aria-hidden="true" />
+                          <span className="text-[13px] leading-none">
+                            {column.symbol}
+                          </span>
                           {active ? (
                             <SortIcon size={9} aria-hidden="true" />
                           ) : null}
                           <span className="sr-only">{column.label}</span>
                         </button>
                       ) : (
-                        <span className="grid min-h-7 place-items-center text-muted-foreground">
-                          <Icon size={14} aria-hidden="true" />
+                        <span
+                          title={column.label}
+                          className="grid min-h-7 place-items-center text-muted-foreground"
+                        >
+                          <span className="text-[13px] leading-none">
+                            {column.symbol}
+                          </span>
                           <span className="sr-only">{column.label}</span>
                         </span>
                       )}
-                      <Popover
-                        open={helpColumn === column.id}
-                        onOpenChange={(open) =>
-                          setHelpColumn(open ? column.id : null)
-                        }
-                      >
-                        <PopoverTrigger asChild>
-                          <button
-                            type="button"
-                            aria-label={`Пояснение: ${column.label}`}
-                            className="grid size-5 flex-none place-items-center border-0 bg-transparent p-0 text-muted-foreground"
-                          >
-                            <CircleHelp size={11} aria-hidden="true" />
-                          </button>
-                        </PopoverTrigger>
-                        <PopoverContent
-                          side="bottom"
-                          align="center"
-                          className="p-3 text-xs"
-                        >
-                          {column.explanation}
-                        </PopoverContent>
-                      </Popover>
                     </div>
                   </th>
                 )
@@ -343,6 +314,28 @@ export function MobileRatingTable({
           </tbody>
         </table>
       </section>
+      <section
+        aria-label="Обозначения показателей"
+        className="grid shrink-0 grid-cols-2 gap-x-2 gap-y-1 border-t border-border bg-surface-inset px-2 py-2 text-[10px] text-muted-foreground"
+      >
+        <LegendItem symbol="✓" label="Посетил" className="text-live" />
+        <LegendItem
+          symbol="×"
+          label="Не посетил"
+          className="text-destructive"
+        />
+        <LegendItem
+          symbol="?"
+          label="Не отметился"
+          className="text-notice-foreground"
+        />
+        <LegendItem symbol="♛" label="Пати-лидер" className="text-primary" />
+        <LegendItem symbol="▦" label="Дней в гильдии" />
+        <LegendItem symbol="%" label="Посещаемость" className="text-primary" />
+      </section>
+      <p className="m-0 shrink-0 py-1 text-center text-[10px] text-muted-foreground">
+        ↕ Листайте список игроков
+      </p>
     </section>
   )
 }
@@ -450,6 +443,16 @@ function MobileRatingRow({
                   {orDash(row.percent, '%')}
                 </strong>
               </div>
+              <progress
+                max={100}
+                value={row.percent ?? 0}
+                aria-label={
+                  row.percent === null
+                    ? 'Посещаемость не рассчитана'
+                    : `Посещаемость ${row.percent}%`
+                }
+                className="h-1 w-full accent-primary"
+              />
               <dl className="m-0 grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
                 <RatingDetail label="Посетил" value={row.visited} />
                 <RatingDetail label="Не посетил" value={row.missed} />
@@ -478,6 +481,27 @@ function MobileRatingRow({
   )
 }
 
+function LegendItem({
+  symbol,
+  label,
+  className,
+}: {
+  symbol: string
+  label: string
+  className?: string | undefined
+}) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <strong
+        className={cn('inline-grid w-5 shrink-0 place-items-center', className)}
+      >
+        {symbol}
+      </strong>
+      <span className="truncate">{label}</span>
+    </span>
+  )
+}
+
 function RatingNumberCell({
   value,
   sortKey,
@@ -485,7 +509,7 @@ function RatingNumberCell({
   suffix = '',
 }: {
   value: number | null
-  sortKey: SortKey
+  sortKey: MobileRatingSortKey
   row: RatingRow
   suffix?: string
 }) {

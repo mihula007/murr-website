@@ -11,6 +11,7 @@ test('E2E-20: рейтинг на телефоне сохраняет табли
   page,
 }) => {
   test.setTimeout(120_000)
+  await page.setViewportSize({ width: 375, height: 844 })
   const member = await createMember('member')
   const prefix = `m${Date.now().toString().slice(-5)}`
   await seedMembers(60, prefix)
@@ -23,14 +24,15 @@ test('E2E-20: рейтинг на телефоне сохраняет табли
     name: 'Мобильный рейтинг посещения',
   })
   await expect(table).toBeVisible()
-  const count = page.getByText(/^Найдено \d+ из \d+ участников$/)
+  await expect(
+    page.getByRole('region', { name: 'Обозначения показателей' }),
+  ).toBeVisible()
+  const count = page.getByText(/^Игроков: \d+ из \d+$/)
   await expect(count).toBeVisible()
   const countText = (await count.textContent())!
   const total = Number(countText.match(/\d+/g)?.[0])
   expect(total).toBeGreaterThan(50)
-  expect(countText).toMatch(
-    new RegExp(`Найдено ${total} из ${total} участников`),
-  )
+  expect(countText).toBe(`Игроков: ${total} из ${total}`)
 
   const list = page.getByRole('region', {
     name: 'Прокручиваемый список участников',
@@ -66,14 +68,26 @@ test('E2E-20: рейтинг на телефоне сохраняет табли
   }
 
   await page.setViewportSize({ width: 320, height: 844 })
+  await expect(
+    table.getByRole('columnheader', { name: /Посещения/ }),
+  ).toHaveAttribute('aria-sort', 'descending')
+  await page
+    .getByRole('button', { name: 'Сменить направление сортировки' })
+    .click()
+  await expect(
+    table.getByRole('columnheader', { name: /Посещения/ }),
+  ).toHaveAttribute('aria-sort', 'ascending')
+  await page
+    .getByRole('button', { name: 'Сменить направление сортировки' })
+    .click()
   const classStrip = page.getByRole('group', { name: 'Фильтр по классам' })
   await classStrip.getByRole('button').first().click()
   await page
     .getByRole('searchbox', { name: 'Поиск по участнику' })
     .fill(member.nickname)
-  await expect(page.getByText(`Найден 1 из ${total} участников`)).toBeVisible()
+  await expect(page.getByText(`Игроков: 1 из ${total}`)).toBeVisible()
   await page.getByRole('button', { name: 'Сбросить фильтр классов' }).click()
-  await expect(page.getByText(`Найден 1 из ${total} участников`)).toBeVisible()
+  await expect(page.getByText(`Игроков: 1 из ${total}`)).toBeVisible()
 
   await page
     .getByRole('searchbox', { name: 'Поиск по участнику' })
