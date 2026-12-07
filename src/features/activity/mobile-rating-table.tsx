@@ -175,6 +175,15 @@ export function MobileRatingTable({
   const sortedRows = useMemo(() => {
     const direction = descending ? -1 : 1
     return [...rows].sort((a, b) => {
+      const leftMissing =
+        (sortKey === 'daysInGuild' && a.daysInGuild === null) ||
+        (sortKey === 'percent' && a.percent === null)
+      const rightMissing =
+        (sortKey === 'daysInGuild' && b.daysInGuild === null) ||
+        (sortKey === 'percent' && b.percent === null)
+      if (leftMissing !== rightMissing) {
+        return leftMissing ? 1 : -1
+      }
       const left = valueForSort(a, sortKey)
       const right = valueForSort(b, sortKey)
       const result =
@@ -217,7 +226,7 @@ export function MobileRatingTable({
       aria-label="Рейтинг посещения на телефоне"
       className="flex min-h-0 flex-1 flex-col"
     >
-      <div
+      <section
         aria-label="Прокручиваемый список участников"
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
       >
@@ -333,7 +342,7 @@ export function MobileRatingTable({
             })}
           </tbody>
         </table>
-      </div>
+      </section>
     </section>
   )
 }

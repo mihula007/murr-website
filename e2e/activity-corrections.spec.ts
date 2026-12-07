@@ -122,12 +122,16 @@ test('E2E-18: мастер выдаёт отдельные права и кор�
   await signInUi(officerPage, officer.email)
   await expectSignedIn(officerPage)
   await officerPage.goto('./#/rating')
+  const mobile = test.info().project.name === 'mobile'
   const ratingTable = officerPage.getByRole('table', {
-    name: 'Рейтинг посещения',
+    name: mobile ? 'Мобильный рейтинг посещения' : 'Рейтинг посещения',
   })
-  const ratingRow = ratingTable.getByRole('row').filter({
+  let ratingRow = ratingTable.getByRole('row').filter({
     hasText: member.nickname,
   })
+  if (mobile) {
+    await ratingRow.click()
+  }
   await expect(
     ratingRow.getByRole('button', { name: 'Корректировка' }),
   ).toBeVisible()
@@ -189,7 +193,13 @@ test('E2E-18: мастер выдаёт отдельные права и кор�
   await expect(ratingRow).toBeVisible()
   const beforeCorrectionActions = await actionCounts()
   const ratingCells = ratingRow.locator('td')
-  const ratingVisited = ratingCells.nth(3)
+  const ratingVisited = ratingCells.nth(mobile ? 2 : 3)
+  if (mobile) {
+    await ratingRow.click()
+    await expect(
+      ratingRow.getByRole('button', { name: 'Корректировка' }),
+    ).toBeVisible()
+  }
   await ratingRow.getByRole('button', { name: 'Корректировка' }).click()
   dialog = officerPage.getByRole('dialog')
   await dialog.getByLabel('Посетил', { exact: true }).fill('5')
@@ -198,9 +208,14 @@ test('E2E-18: мастер выдаёт отдельные права и кор�
   await dialog.getByRole('button', { name: 'Сохранить' }).click()
   await expect(dialog).toBeHidden()
   await expect(ratingVisited).toHaveText(/(?:^|\D)5$/)
-  await expect(ratingCells.nth(6)).toHaveText(/83%$/)
-  await expect(ratingCells.nth(7)).toHaveText(/(?:^|\D)4$/)
-  await expect(ratingCells.nth(8)).toHaveText(/(?:^|\D)8$/)
+  if (mobile) {
+    await expect(ratingRow).toHaveAttribute('aria-expanded', 'false')
+    await expect(ratingCells.nth(7)).toHaveText(/83%$/)
+  } else {
+    await expect(ratingCells.nth(6)).toHaveText(/83%$/)
+    await expect(ratingCells.nth(7)).toHaveText(/(?:^|\D)4$/)
+    await expect(ratingCells.nth(8)).toHaveText(/(?:^|\D)8$/)
+  }
   await officerPage.goto('./#/activity')
   await expect(summaryRow).toBeVisible()
   await expect(summaryRow.getByRole('cell').nth(2)).toHaveText(/(?:^|\D)5$/)

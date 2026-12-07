@@ -84,7 +84,7 @@ export function AppShell({ children }: PropsWithChildren) {
           fullScreenYuanPage && 'min-h-0 !p-0',
           fullScreenBoardPage && 'min-h-0 !p-0 max-w-none',
           mobileRatingPage &&
-            'max-[900px]:min-h-0 max-[900px]:overflow-hidden max-[900px]:flex max-[900px]:flex-col max-[900px]:py-3',
+            'max-[900px]:min-h-0 max-[900px]:overflow-hidden max-[900px]:flex max-[900px]:flex-col max-[900px]:!py-3',
           fullScreenBoardPage ||
             wideEventPage ||
             wideBroadcastPage ||

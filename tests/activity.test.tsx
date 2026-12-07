@@ -302,6 +302,29 @@ describe('attendance rating (ACT-14, ACT-15)', () => {
     ).toHaveAttribute('aria-sort', 'ascending')
   })
 
+  it('keeps unknown mobile values after known values in either sort direction', async () => {
+    const unsorted: RatingResponse = {
+      ...rating,
+      items: [rating.items[2]!, rating.items[1]!, rating.items[0]!],
+    }
+    respond({ 'activity/rating': () => unsorted })
+    renderRatingPage()
+    const table = await screen.findByRole('table', {
+      name: 'Мобильный рейтинг посещения',
+    })
+    expect(rowNames(table)).toEqual(['Борис', 'Анна', 'Вера'])
+    fireEvent.click(
+      within(table).getByRole('button', { name: 'Сортировать по Посещения' }),
+    )
+    expect(rowNames(table)).toEqual(['Анна', 'Борис', 'Вера'])
+    fireEvent.click(
+      within(table).getByRole('button', {
+        name: 'Сортировать по Дней в гильдии',
+      }),
+    )
+    expect(rowNames(table)).toEqual(['Вера', 'Борис', 'Анна'])
+  })
+
   it('shows every mobile rating value and expands aligned participant details', async () => {
     const nickname = 'ОченьДлинныйНикИгрокаДляМобильнойТаблицы'
     const largeRow: RatingResponse = {

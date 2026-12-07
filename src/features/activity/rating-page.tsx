@@ -224,7 +224,7 @@ export function RatingPage() {
   }
 
   return (
-    <section className="flex min-h-0 flex-col max-[900px]:min-h-[calc(100dvh-8rem)]">
+    <section className="flex min-h-0 flex-col max-[900px]:flex-1">
       <PageHeader
         title="Рейтинг посещения"
         description="Посещения, пропуски и пати-лидерство участников клана."
