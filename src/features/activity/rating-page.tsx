@@ -158,26 +158,14 @@ export function RatingPage() {
                 ) : null}
               </div>
             </div>
-            <div className="flex min-w-0 items-center gap-2 max-[900px]:justify-end">
+            <div className="flex min-w-0 items-center gap-2 max-[900px]:hidden">
               <Input
                 type="search"
                 aria-label="Поиск по участнику"
                 placeholder="Поиск по нику или классу"
                 value={search}
                 onChange={(change) => setSearch(change.target.value)}
-                className="max-[900px]:hidden"
               />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                aria-label="Сменить направление сортировки"
-                title={`Сейчас ${descending ? 'по убыванию' : 'по возрастанию'}`}
-                className="hidden shrink-0 max-[900px]:inline-flex"
-                onClick={() => setDescending((value) => !value)}
-              >
-                <span aria-hidden="true">{descending ? '↓' : '↑'}</span>
-              </Button>
             </div>
           </div>
         </div>

@@ -210,9 +210,17 @@ export function MobileRatingTable({
       aria-label="Рейтинг посещения на телефоне"
       className="flex min-h-0 flex-1 flex-col"
     >
-      <p className="m-0 shrink-0 border-b border-border px-1 py-1 text-xs text-muted-foreground">
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        aria-label="Сменить направление сортировки"
+        title={`Сейчас ${descending ? 'по убыванию' : 'по возрастанию'}`}
+        className="h-auto min-h-0 w-fit shrink-0 justify-start rounded-none px-1 py-1 text-xs text-muted-foreground hover:text-foreground"
+        onClick={() => onDescendingChange(!descending)}
+      >
         {sortLabels[sortKey]} {descending ? '↓' : '↑'}
-      </p>
+      </Button>
       <section
         aria-label="Прокручиваемый список участников"
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
