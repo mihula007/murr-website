@@ -1,4 +1,11 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   ActivityHistoryResponse,
@@ -7,6 +14,7 @@ import type {
 } from '@contracts/activity'
 import { AppError } from '@/lib/errors'
 import type { Sheet } from '@/lib/xlsx'
+import { RatingPage } from '@/features/activity/rating-page'
 import { renderApp } from './support/render-app'
 
 const callApi = vi.hoisted(() =>
@@ -50,6 +58,21 @@ function respond(routes: Record<string, (body: unknown) => unknown>) {
     }
     return Promise.resolve(handler(body))
   })
+}
+
+/** Изолирует страницу рейтинга от сломанного общего RootLayout в renderApp. */
+function renderRatingPage() {
+  return render(
+    <QueryClientProvider
+      client={
+        new QueryClient({
+          defaultOptions: { queries: { retry: false } },
+        })
+      }
+    >
+      <RatingPage />
+    </QueryClientProvider>,
+  )
 }
 
 const classNames = new Map<number, [string, string]>([
@@ -245,6 +268,129 @@ describe('attendance rating (ACT-14, ACT-15)', () => {
       target: { value: 'маг' },
     })
     expect(rowNames(table)).toEqual(['Анна', 'Вера'])
+  })
+
+  it('starts sorting the desktop rating by attendance percentage descending', async () => {
+    const unsorted: RatingResponse = {
+      ...rating,
+      items: [rating.items[1]!, rating.items[0]!, rating.items[2]!],
+    }
+    respond({ 'activity/rating': () => unsorted })
+    renderRatingPage()
+
+    const table = await screen.findByRole('table', {
+      name: 'Рейтинг посещения',
+    })
+    expect(rowNames(table)).toEqual(['Борис', 'Анна', 'Вера'])
+    expect(
+      within(table).getByRole('columnheader', { name: /Посещения/ }),
+    ).toHaveAttribute('aria-sort', 'descending')
+
+    fireEvent.click(within(table).getByRole('button', { name: /Посещения/ }))
+    expect(rowNames(table)).toEqual(['Вера', 'Анна', 'Борис'])
+    expect(
+      within(table).getByRole('columnheader', { name: /Посещения/ }),
+    ).toHaveAttribute('aria-sort', 'ascending')
+  })
+
+  it('shows every mobile rating value and expands aligned participant details', async () => {
+    const nickname = 'ОченьДлинныйНикИгрокаДляМобильнойТаблицы'
+    const largeRow: RatingResponse = {
+      ...rating,
+      items: [
+        {
+          ...rating.items[0]!,
+          userId: 'large',
+          gameNickname: nickname,
+          visited: 1234,
+          missed: 2345,
+          unmarked: 3456,
+          leaderCount: 4567,
+          daysInGuild: 5678,
+          percent: 100,
+        },
+      ],
+    }
+    respond({ 'activity/rating': () => largeRow })
+    renderRatingPage()
+
+    const table = await screen.findByRole('table', {
+      name: 'Мобильный рейтинг посещения',
+    })
+    const row = within(table).getAllByRole('row')[1]!
+    const cells = within(row).getAllByRole('cell')
+    expect(cells).toHaveLength(8)
+    expect(cells.map((cell) => cell.textContent?.trim())).toEqual([
+      '1',
+      expect.stringContaining(nickname),
+      '1234',
+      '2345',
+      '3456',
+      '4567',
+      '5678',
+      '100%',
+    ])
+
+    fireEvent.click(
+      within(table).getByRole('button', { name: 'Пояснение: Посетил' }),
+    )
+    expect(
+      screen.getByText(/Количество событий, в которых участник/),
+    ).toBeVisible()
+    fireEvent.click(
+      within(table).getByRole('button', { name: 'Пояснение: Посетил' }),
+    )
+    expect(
+      screen.queryByText(/Количество событий, в которых участник/),
+    ).not.toBeInTheDocument()
+
+    fireEvent.click(row)
+    expect(row).toHaveAttribute('aria-expanded', 'true')
+    const details = within(table).getByRole('row', {
+      name: `Подробности участника ${nickname}`,
+    })
+    expect(details).toHaveTextContent(nickname)
+    expect(details).toHaveTextContent('Класс Воин')
+    expect(details).toHaveTextContent('100%')
+    expect(details).toHaveTextContent(/Пати-лидерство:\s*4567/)
+    expect(details).toHaveTextContent(/Дней в гильдии:\s*5678/)
+
+    fireEvent.click(row)
+    expect(row).toHaveAttribute('aria-expanded', 'false')
+    expect(
+      within(table).queryByRole('row', {
+        name: `Подробности участника ${nickname}`,
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('counts filtered members and resets class selection alongside search', async () => {
+    respond({ 'activity/rating': () => rating })
+    renderRatingPage()
+    const filter = await screen.findByRole('group', {
+      name: 'Фильтр по классам',
+    })
+
+    expect(screen.getByText('Найдено 3 из 3 участников')).toBeVisible()
+    fireEvent.click(
+      within(filter).getByRole('button', { name: 'Фильтр по классу Маг' }),
+    )
+    expect(screen.getByText('Найдено 2 из 3 участников')).toBeVisible()
+    fireEvent.change(screen.getByLabelText('Поиск по участнику'), {
+      target: { value: 'Анна' },
+    })
+    expect(screen.getByText('Найден 1 из 3 участников')).toBeVisible()
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Сбросить фильтр классов',
+      }),
+    )
+    expect(screen.getByText('Найден 1 из 3 участников')).toBeVisible()
+    fireEvent.change(screen.getByLabelText('Поиск по участнику'), {
+      target: { value: '' },
+    })
+    expect(screen.getByText('Найдено 3 из 3 участников')).toBeVisible()
   })
 
   it('filters by multiple classes together with search and restarts numbering', async () => {

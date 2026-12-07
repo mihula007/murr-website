@@ -9,6 +9,7 @@ type ClassIconFilterProps = {
   classes: readonly ClassItem[]
   selectedClassIds: readonly number[]
   onToggle: (classId: number) => void
+  scrollableOnMobile?: boolean
 }
 
 /** Все классы остаются видимы; пустой выбор трактуется владельцем как «все». */
@@ -16,9 +17,16 @@ export function ClassIconFilter({
   classes,
   selectedClassIds,
   onToggle,
+  scrollableOnMobile = false,
 }: ClassIconFilterProps) {
   return (
-    <fieldset className="grid grid-cols-6 gap-1 min-[900px]:grid-cols-9 min-[1200px]:grid-cols-[repeat(18,minmax(0,1fr))] min-[1200px]:gap-0.5">
+    <fieldset
+      className={cn(
+        'grid grid-cols-6 gap-1 min-[900px]:grid-cols-9 min-[1200px]:grid-cols-[repeat(18,minmax(0,1fr))] min-[1200px]:gap-0.5',
+        scrollableOnMobile &&
+          'max-[900px]:flex max-[900px]:w-max max-[900px]:flex-nowrap max-[900px]:gap-1',
+      )}
+    >
       <legend className="sr-only">Фильтр по классам</legend>
       {classes.map((item) => {
         const selected = selectedClassIds.includes(item.id)

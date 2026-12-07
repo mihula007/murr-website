@@ -75,6 +75,8 @@ type DataTableProps<T extends RowData> = {
   getRowId: (row: T) => string
   /** Сортировка по клику на заголовок; без неё — порядок сервера. */
   sortable?: boolean
+  /** Начальная сортировка; удобно для рейтингов с заданным порядком. */
+  initialSorting?: SortingState
   /** Столбец «№» по текущему порядку строк. */
   numbered?: boolean
   /** ID строки текущего пользователя, если её нужно подсветить. */
@@ -93,13 +95,14 @@ export function DataTable<T extends RowData>({
   data,
   getRowId,
   sortable = false,
+  initialSorting = [],
   numbered = false,
   highlightRowId,
   rowAction,
   scrollable = false,
   empty,
 }: DataTableProps<T>) {
-  const [sorting, setSorting] = useState<SortingState>([])
+  const [sorting, setSorting] = useState<SortingState>(initialSorting)
   const tableModel = useTable({
     features: activityTableFeatures,
     columns,

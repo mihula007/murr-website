@@ -14,6 +14,7 @@ import { ClassIconFilter } from '@/features/catalog/class-icon-filter'
 import { useClasses } from '@/features/catalog/use-classes'
 import { useAttendanceRating } from './api'
 import { ActivityCorrectionDialog } from './correction-dialog'
+import { MobileRatingTable } from './mobile-rating-table'
 import {
   activityColumns,
   DataTable,
@@ -100,8 +101,8 @@ export function RatingPage() {
             .includes(query)),
     )
     content = (
-      <Card className="grid gap-3">
-        <div className="grid gap-3">
+      <Card className="grid gap-3 max-[900px]:flex max-[900px]:min-h-0 max-[900px]:flex-1 max-[900px]:flex-col">
+        <div className="grid gap-3 max-[900px]:shrink-0">
           <div className="grid gap-1">
             <h2 className="m-0 font-sans text-base font-bold text-foreground">
               Посещение событий
@@ -113,17 +114,39 @@ export function RatingPage() {
           </div>
           <div className="grid items-end gap-3 min-[1200px]:grid-cols-[minmax(0,1fr)_minmax(220px,320px)]">
             <div className="grid gap-1 text-xs text-muted-foreground">
-              <ClassIconFilter
-                classes={classes.data ?? []}
-                selectedClassIds={selectedClassIds}
-                onToggle={(classId) =>
-                  setSelectedClassIds((current) =>
-                    current.includes(classId)
-                      ? current.filter((value) => value !== classId)
-                      : [...current, classId],
-                  )
-                }
-              />
+              <div className="max-[900px]:overflow-x-auto max-[900px]:[scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <ClassIconFilter
+                  classes={classes.data ?? []}
+                  selectedClassIds={selectedClassIds}
+                  scrollableOnMobile
+                  onToggle={(classId) =>
+                    setSelectedClassIds((current) =>
+                      current.includes(classId)
+                        ? current.filter((value) => value !== classId)
+                        : [...current, classId],
+                    )
+                  }
+                />
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span aria-live="polite">
+                  {`${rows.length === 1 ? 'Найден' : 'Найдено'} ${rows.length} из ${rating.data.items.length} участников`}
+                </span>
+                {selectedClassIds.length > 0 ? (
+                  <span>{`Выбрано классов: ${selectedClassIds.length}`}</span>
+                ) : null}
+                {selectedClassIds.length > 0 ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label="Сбросить фильтр классов"
+                    onClick={() => setSelectedClassIds([])}
+                  >
+                    Сбросить
+                  </Button>
+                ) : null}
+              </div>
             </div>
             <Input
               type="search"
@@ -134,39 +157,60 @@ export function RatingPage() {
             />
           </div>
         </div>
-        <DataTable
-          label="Рейтинг посещения"
-          columns={columns}
-          data={rows}
-          getRowId={(row) => row.userId}
-          highlightRowId={currentUserId}
-          sortable
-          numbered
-          scrollable
-          rowAction={
-            rating.data.canCorrect
-              ? (row) => (
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={() => setCorrection(row)}
-                  >
-                    Корректировка
-                  </Button>
-                )
-              : undefined
-          }
-          empty={
-            <EmptyState
-              title={query ? 'Никого не нашли' : 'Участников пока нет'}
-              description={
-                query
-                  ? 'Измените поиск.'
-                  : 'Рейтинг появится, когда в составе будут участники.'
-              }
-            />
-          }
-        />
+        <div className="max-[900px]:hidden">
+          <DataTable
+            label="Рейтинг посещения"
+            columns={columns}
+            data={rows}
+            getRowId={(row) => row.userId}
+            highlightRowId={currentUserId}
+            sortable
+            initialSorting={[{ id: 'percent', desc: true }]}
+            numbered
+            scrollable
+            rowAction={
+              rating.data.canCorrect
+                ? (row) => (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => setCorrection(row)}
+                    >
+                      Корректировка
+                    </Button>
+                  )
+                : undefined
+            }
+            empty={
+              <EmptyState
+                title={query ? 'Никого не нашли' : 'Участников пока нет'}
+                description={
+                  query
+                    ? 'Измените поиск.'
+                    : 'Рейтинг появится, когда в составе будут участники.'
+                }
+              />
+            }
+          />
+        </div>
+        <div className="hidden min-h-0 flex-1 max-[900px]:flex">
+          <MobileRatingTable
+            rows={rows}
+            currentUserId={currentUserId}
+            canCorrect={rating.data.canCorrect}
+            onCorrect={setCorrection}
+            empty={
+              <EmptyState
+                title={query ? 'Никого не нашли' : 'Участников пока нет'}
+                description={
+                  query
+                    ? 'Измените поиск.'
+                    : 'Рейтинг появится, когда в составе будут участники.'
+                }
+              />
+            }
+          />
+        </div>
         {rating.data.truncated ? (
           <output className="text-sm text-muted-foreground">
             Показаны первые {MEMBER_LIST_LIMIT} участников.
@@ -177,7 +221,7 @@ export function RatingPage() {
   }
 
   return (
-    <section>
+    <section className="flex min-h-0 flex-col max-[900px]:min-h-[calc(100dvh-8rem)]">
       <PageHeader
         title="Рейтинг посещения"
         description="Посещения, пропуски и пати-лидерство участников клана."

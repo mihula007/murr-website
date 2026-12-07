@@ -21,6 +21,7 @@ export function AppShell({ children }: PropsWithChildren) {
   const wideKhPage = pathname === '/kh'
   const fullScreenBoardPage = pathname.startsWith('/clan/board/')
   const fullScreenYuanPage = pathname === '/forge/yuan'
+  const mobileRatingPage = pathname === '/rating'
   useEffect(() => {
     const root = document.documentElement
     if (fullScreenYuanPage) {
@@ -41,6 +42,8 @@ export function AppShell({ children }: PropsWithChildren) {
         'relative isolate flex min-h-svh flex-col',
         (fullScreenYuanPage || fullScreenBoardPage) &&
           'h-dvh min-h-0 w-screen max-w-[100vw] overflow-hidden',
+        mobileRatingPage &&
+          'max-[900px]:h-dvh max-[900px]:min-h-0 max-[900px]:overflow-hidden',
       )}
     >
       {/* Фон под шапкой: высота картинки — 55vw (110% ширины, пропорции 2:1),
@@ -80,6 +83,8 @@ export function AppShell({ children }: PropsWithChildren) {
           'mx-auto w-full min-w-0 flex-1 px-[22px] py-14 outline-none max-sm:px-[14px] max-sm:py-9',
           fullScreenYuanPage && 'min-h-0 !p-0',
           fullScreenBoardPage && 'min-h-0 !p-0 max-w-none',
+          mobileRatingPage &&
+            'max-[900px]:min-h-0 max-[900px]:overflow-hidden max-[900px]:flex max-[900px]:flex-col max-[900px]:py-3',
           fullScreenBoardPage ||
             wideEventPage ||
             wideBroadcastPage ||
