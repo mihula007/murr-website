@@ -86,6 +86,9 @@ beforeEach(() => {
   callApi.mockReset()
   sessionUserId.current = null
   callApi.mockImplementation((route) => {
+    if (route === 'catalog/classes') {
+      return Promise.resolve({ classes })
+    }
     if (route === 'roster/page') {
       return Promise.resolve({
         items: structuredClone(members),
@@ -126,10 +129,16 @@ beforeEach(() => {
   })
 })
 
-function chooseOption(trigger: HTMLElement, option: string) {
-  fireEvent.keyDown(trigger, { key: 'ArrowDown' })
-  fireEvent.click(screen.getByRole('option', { name: option }))
-}
+const classNames = new Map<number, [string, string]>([
+  [1, ['tiger', 'Оборотень']],
+  [7, ['mage', 'Маг']],
+  [8, ['warrior', 'Воин']],
+])
+const classes = Array.from({ length: 18 }, (_, index) => {
+  const id = index + 1
+  const [slug, name] = classNames.get(id) ?? [`class-${id}`, `Класс ${id}`]
+  return { id, slug, name }
+})
 
 describe('форматирование и порядок характеристик', () => {
   it('shows a dash for empty values and formats numbers like the reference page', () => {
@@ -243,18 +252,54 @@ describe('показатели состава и главная', () => {
       order().findIndex((row) => row.includes('Альфа')),
     )
 
-    chooseOption(within(rating).getByRole('combobox', { name: 'Класс' }), 'Маг')
+    fireEvent.click(
+      within(rating).getByRole('button', { name: 'Фильтр по классу Маг' }),
+    )
+    fireEvent.click(
+      within(rating).getByRole('button', { name: 'Фильтр по классу Воин' }),
+    )
     await waitFor(() =>
-      expect(table.querySelectorAll('tbody tr')).toHaveLength(2),
+      expect(table.querySelectorAll('tbody tr')).toHaveLength(3),
     )
     expect(order().join(' ')).toContain('Бета')
     expect(order().join(' ')).toContain('Гамма')
+    expect(order().join(' ')).toContain('Дельта')
     expect(order().join(' ')).not.toContain('Альфа')
     expect(
       Array.from(table.querySelectorAll('tbody tr')).map(
         (row) => row.querySelector('td > span:first-child')?.textContent,
       ),
-    ).toEqual(['01', '02'])
+    ).toEqual(['01', '02', '03'])
+    fireEvent.change(
+      within(rating).getByRole('searchbox', {
+        name: 'Поиск по нику или классу',
+      }),
+      { target: { value: 'Гамма' } },
+    )
+    await waitFor(() =>
+      expect(table.querySelectorAll('tbody tr')).toHaveLength(1),
+    )
+    expect(order().join(' ')).toContain('Гамма')
+    expect(order().join(' ')).not.toContain('Бета')
+    fireEvent.change(
+      within(rating).getByRole('searchbox', {
+        name: 'Поиск по нику или классу',
+      }),
+      { target: { value: '' } },
+    )
+    fireEvent.click(
+      within(rating).getByRole('button', { name: 'Фильтр по классу Маг' }),
+    )
+    await waitFor(() =>
+      expect(table.querySelectorAll('tbody tr')).toHaveLength(1),
+    )
+    expect(order().join(' ')).toContain('Дельта')
+    fireEvent.click(
+      within(rating).getByRole('button', { name: 'Фильтр по классу Воин' }),
+    )
+    await waitFor(() =>
+      expect(table.querySelectorAll('tbody tr')).toHaveLength(4),
+    )
     expect(
       callApi.mock.calls.filter(([route]) => route === 'roster/list'),
     ).toHaveLength(1)
@@ -280,7 +325,9 @@ describe('показатели состава и главная', () => {
     expect(row('Гамма')).toHaveClass(/bg-item-highlight!?/)
     expect(row('Бета')).not.toHaveClass(/bg-item-highlight!?/)
 
-    chooseOption(within(rating).getByRole('combobox', { name: 'Класс' }), 'Маг')
+    fireEvent.click(
+      within(rating).getByRole('button', { name: 'Фильтр по классу Маг' }),
+    )
     await waitFor(() => expect(row('Гамма')).toHaveClass(/bg-item-highlight!?/))
     expect(row('Бета')).not.toHaveClass(/bg-item-highlight!?/)
     sessionUserId.current = null

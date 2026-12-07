@@ -14,6 +14,7 @@ import {
 import { ErrorState } from '@/components/states/error-state'
 import { LoadingState } from '@/components/states/loading-state'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import {
   activityColumns,
@@ -21,6 +22,8 @@ import {
   type ActivityColumns,
 } from '@/features/activity/data-table'
 import { ClassIcon } from '@/features/catalog/class-icon'
+import { ClassIconFilter } from '@/features/catalog/class-icon-filter'
+import { useClasses } from '@/features/catalog/use-classes'
 import { useMediaQuery } from '@/components/virtual-list'
 import { useRoster } from '@/features/roster/api'
 import { formatCharacterStat } from '@/features/roster/character-stats'
@@ -124,15 +127,26 @@ function MobileRank({ index }: { index: number }) {
 /** Рейтинг силы использует общий roster/list кеш; дополнительных вызовов нет. */
 export function CharacterStrengthRating() {
   const roster = useRoster()
+  const classes = useClasses()
   const currentUserId = useSession().session?.user.id
-  const [classId, setClassId] = useState<number | null>(null)
+  const [selectedClassIds, setSelectedClassIds] = useState<number[]>([])
+  const [search, setSearch] = useState('')
   const [sorting, setSorting] = useState<SortingState>([
     { id: 'pa', desc: true },
   ])
   const rosterItems = roster.data?.items ?? []
-  const members = rosterItems.filter(
-    (member) => classId === null || member.classId === classId,
-  )
+  const query = search.trim().toLocaleLowerCase('ru-RU')
+  const members = rosterItems.filter((member) => {
+    const matchesClass =
+      selectedClassIds.length === 0 ||
+      selectedClassIds.includes(member.classId)
+    const matchesSearch =
+      !query ||
+      `${member.gameNickname} ${member.className}`
+        .toLocaleLowerCase('ru-RU')
+        .includes(query)
+    return matchesClass && matchesSearch
+  })
   const ratingTable = useRatingTable(members, sorting, setSorting)
   const narrow = useMediaQuery('(max-width: 900px)')
   const [expanded, setExpanded] = useState(false)
@@ -152,14 +166,6 @@ export function CharacterStrengthRating() {
     )
   }
 
-  const classes = [
-    ...new Map(
-      roster.data.items.map((member) => [
-        member.classId,
-        { classId: member.classId, className: member.className },
-      ]),
-    ).values(),
-  ].sort((a, b) => a.className.localeCompare(b.className, 'ru-RU'))
   const activeSort = sorting[0] ?? { id: 'pa', desc: true }
   const directionLabel = activeSort.desc
     ? 'По убыванию — сменить на возрастание'
@@ -177,54 +183,63 @@ export function CharacterStrengthRating() {
             Участников: {members.length}
           </p>
         </div>
-        <div className="grid w-full grid-cols-[minmax(0,1fr)_minmax(0,1fr)_44px] items-end gap-2 sm:w-auto">
+        <div className="grid w-full min-w-0 gap-3 min-[900px]:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
           <div className="grid min-w-0 gap-1 text-xs text-muted-foreground">
-            <label htmlFor="character-strength-class">Класс</label>
-            <Select
-              id="character-strength-class"
-              aria-label="Класс"
-              value={classId === null ? 'all' : String(classId)}
-              onValueChange={(value) =>
-                setClassId(value === 'all' ? null : Number(value))
+            <span>Класс</span>
+            <ClassIconFilter
+              classes={classes.data ?? []}
+              selectedClassIds={selectedClassIds}
+              onToggle={(classId) =>
+                setSelectedClassIds((current) =>
+                  current.includes(classId)
+                    ? current.filter((value) => value !== classId)
+                    : [...current, classId],
+                )
               }
-              options={[
-                { value: 'all', label: 'Все классы' },
-                ...classes.map((item) => ({
-                  value: String(item.classId),
-                  label: item.className,
-                })),
-              ]}
             />
           </div>
-          <div className="grid min-w-0 gap-1 text-xs text-muted-foreground">
-            <label htmlFor="character-strength-sort">Сортировать по</label>
-            <Select
-              id="character-strength-sort"
-              aria-label="Сортировать по"
-              value={activeSort.id}
-              onValueChange={(value) => setSorting([{ id: value, desc: true }])}
-              options={fields.map((field) => ({
-                value: field,
-                label: CHARACTER_STAT_LABELS[field],
-              }))}
+          <div className="grid min-w-0 gap-2">
+            <Input
+              type="search"
+              aria-label="Поиск по нику или классу"
+              placeholder="Ник или класс"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
             />
+            <div className="grid grid-cols-[minmax(0,1fr)_44px] items-end gap-2">
+              <div className="grid min-w-0 gap-1 text-xs text-muted-foreground">
+                <label htmlFor="character-strength-sort">Сортировать по</label>
+                <Select
+                  id="character-strength-sort"
+                  aria-label="Сортировать по"
+                  value={activeSort.id}
+                  onValueChange={(value) =>
+                    setSorting([{ id: value, desc: true }])
+                  }
+                  options={fields.map((field) => ({
+                    value: field,
+                    label: CHARACTER_STAT_LABELS[field],
+                  }))}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                size="icon"
+                aria-label={directionLabel}
+                title={directionLabel}
+                onClick={() =>
+                  setSorting([{ id: activeSort.id, desc: !activeSort.desc }])
+                }
+              >
+                {activeSort.desc ? (
+                  <ArrowDown size={16} aria-hidden="true" />
+                ) : (
+                  <ArrowUp size={16} aria-hidden="true" />
+                )}
+              </Button>
+            </div>
           </div>
-          <Button
-            type="button"
-            variant="secondary"
-            size="icon"
-            aria-label={directionLabel}
-            title={directionLabel}
-            onClick={() =>
-              setSorting([{ id: activeSort.id, desc: !activeSort.desc }])
-            }
-          >
-            {activeSort.desc ? (
-              <ArrowDown size={16} aria-hidden="true" />
-            ) : (
-              <ArrowUp size={16} aria-hidden="true" />
-            )}
-          </Button>
         </div>
       </div>
       {members.length === 0 ? (

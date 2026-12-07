@@ -264,7 +264,13 @@ test('характеристики доступны админу и внутре
       bodyMarginRight: getComputedStyle(document.body).marginRight,
     }
   })
-  await rating.getByRole('combobox', { name: 'Класс' }).click()
+  const classFilter = rating.getByRole('group', {
+    name: 'Фильтр по классам',
+  })
+  await expect(classFilter.getByRole('button')).toHaveCount(18)
+  await classFilter
+    .getByRole('button', { name: 'Фильтр по классу Маг' })
+    .click()
   expect(
     await shell.evaluate((element) => {
       const background = element.parentElement?.querySelector(
@@ -281,7 +287,6 @@ test('характеристики доступны админу и внутре
       }
     }),
   ).toEqual(layoutBeforeFilter)
-  await page.getByRole('option', { name: 'Маг', exact: true }).click()
   expect(
     await shell.evaluate((element) => {
       const background = element.parentElement?.querySelector(
@@ -303,4 +308,13 @@ test('характеристики доступны админу и внутре
   await expect(
     rating.locator('tbody tr').nth(0).getByRole('cell', { name: 'Место 01' }),
   ).toBeVisible()
+  await classFilter
+    .getByRole('button', { name: 'Фильтр по классу Маг' })
+    .click()
+  const search = rating.getByRole('searchbox', {
+    name: 'Поиск по нику или классу',
+  })
+  await search.fill(first.nickname)
+  await expect(rating.getByText(first.nickname)).toBeVisible()
+  await expect(rating.getByText(second.nickname)).toHaveCount(0)
 })
