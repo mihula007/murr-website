@@ -655,7 +655,7 @@ export function ActivityPage(search: Partial<ActivitySearch>) {
       />
       <Card className="mb-4 grid gap-3">
         <h2 className={sectionTitleClass}>Фильтры</h2>
-        <div className="grid items-end gap-3 min-[700px]:grid-cols-2 min-[1100px]:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
+        <div className="grid items-end gap-3 min-[700px]:grid-cols-2 min-[1200px]:grid-cols-[minmax(120px,1fr)_minmax(120px,1fr)_minmax(150px,1.3fr)_auto]">
           <FormField id="activity-from" label="Период с (МСК)">
             <Input
               id="activity-from"
@@ -681,22 +681,6 @@ export function ActivityPage(search: Partial<ActivitySearch>) {
               }
             />
           </FormField>
-          <div className="grid gap-1 text-xs text-muted-foreground">
-            <span>Класс</span>
-            <ClassIconFilter
-              classes={classes.data ?? []}
-              selectedClassIds={selectedClassIds}
-              onToggle={(classId) => {
-                const next = selectedClassIds.includes(classId)
-                  ? selectedClassIds.filter((value) => value !== classId)
-                  : [...selectedClassIds, classId]
-                go({
-                  classId: undefined,
-                  classIds: next.length ? next.join(',') : undefined,
-                })
-              }}
-            />
-          </div>
           <FormField id="activity-search" label="Поиск">
             <Input
               id="activity-search"
@@ -724,15 +708,32 @@ export function ActivityPage(search: Partial<ActivitySearch>) {
             <RotateCcw size={16} aria-hidden="true" /> Сбросить
           </Button>
         </div>
-        <Button
-          type="button"
-          className="justify-self-start max-xs:w-full max-xs:justify-self-stretch"
-          disabled={exporting || periodError !== null}
-          onClick={() => void exportExcel()}
-        >
-          <FileSpreadsheet size={18} aria-hidden="true" />
-          {exporting ? 'Готовим файл…' : 'Выгрузить Excel'}
-        </Button>
+        <div className="grid items-end gap-3 min-[700px]:grid-cols-[auto_minmax(0,1fr)]">
+          <Button
+            type="button"
+            className="justify-self-start max-xs:w-full max-xs:justify-self-stretch"
+            disabled={exporting || periodError !== null}
+            onClick={() => void exportExcel()}
+          >
+            <FileSpreadsheet size={18} aria-hidden="true" />
+            {exporting ? 'Готовим файл…' : 'Выгрузить Excel'}
+          </Button>
+          <div className="grid gap-1 text-xs text-muted-foreground">
+            <ClassIconFilter
+              classes={classes.data ?? []}
+              selectedClassIds={selectedClassIds}
+              onToggle={(classId) => {
+                const next = selectedClassIds.includes(classId)
+                  ? selectedClassIds.filter((value) => value !== classId)
+                  : [...selectedClassIds, classId]
+                go({
+                  classId: undefined,
+                  classIds: next.length ? next.join(',') : undefined,
+                })
+              }}
+            />
+          </div>
+        </div>
       </Card>
       <Tabs value={view} onValueChange={(value) => go({ view: value as View })}>
         <TabsList

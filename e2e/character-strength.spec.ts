@@ -311,10 +311,7 @@ test('характеристики доступны админу и внутре
   await classFilter
     .getByRole('button', { name: 'Фильтр по классу Маг' })
     .click()
-  const search = rating.getByRole('searchbox', {
-    name: 'Поиск по нику или классу',
-  })
-  await search.fill(first.nickname)
-  await expect(rating.getByText(first.nickname)).toBeVisible()
-  await expect(rating.getByText(second.nickname)).toHaveCount(0)
+  await expect(
+    rating.getByRole('searchbox', { name: 'Поиск по нику или классу' }),
+  ).toHaveCount(0)
 })

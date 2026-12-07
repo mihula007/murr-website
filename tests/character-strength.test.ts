@@ -208,7 +208,7 @@ describe('показатели состава и главная', () => {
     expect(screen.queryByText('секретный источник')).toBeNull()
   })
 
-  it('shows a sortable, filterable rating from the same roster response', async () => {
+  it('shows a sortable class-filtered rating from the same roster response', async () => {
     await renderApp({ role: 'member', path: '/' })
     const rating = await screen.findByRole('region', { name: 'Рейтинг силы' })
     expect(rating).toHaveClass(/mt-12/)
@@ -270,23 +270,6 @@ describe('показатели состава и главная', () => {
         (row) => row.querySelector('td > span:first-child')?.textContent,
       ),
     ).toEqual(['01', '02', '03'])
-    fireEvent.change(
-      within(rating).getByRole('searchbox', {
-        name: 'Поиск по нику или классу',
-      }),
-      { target: { value: 'Гамма' } },
-    )
-    await waitFor(() =>
-      expect(table.querySelectorAll('tbody tr')).toHaveLength(1),
-    )
-    expect(order().join(' ')).toContain('Гамма')
-    expect(order().join(' ')).not.toContain('Бета')
-    fireEvent.change(
-      within(rating).getByRole('searchbox', {
-        name: 'Поиск по нику или классу',
-      }),
-      { target: { value: '' } },
-    )
     fireEvent.click(
       within(rating).getByRole('button', { name: 'Фильтр по классу Маг' }),
     )

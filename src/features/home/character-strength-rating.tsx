@@ -14,7 +14,6 @@ import {
 import { ErrorState } from '@/components/states/error-state'
 import { LoadingState } from '@/components/states/loading-state'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Select } from '@/components/ui/select'
 import {
   activityColumns,
@@ -130,21 +129,14 @@ export function CharacterStrengthRating() {
   const classes = useClasses()
   const currentUserId = useSession().session?.user.id
   const [selectedClassIds, setSelectedClassIds] = useState<number[]>([])
-  const [search, setSearch] = useState('')
   const [sorting, setSorting] = useState<SortingState>([
     { id: 'pa', desc: true },
   ])
   const rosterItems = roster.data?.items ?? []
-  const query = search.trim().toLocaleLowerCase('ru-RU')
   const members = rosterItems.filter((member) => {
-    const matchesClass =
+    return (
       selectedClassIds.length === 0 || selectedClassIds.includes(member.classId)
-    const matchesSearch =
-      !query ||
-      `${member.gameNickname} ${member.className}`
-        .toLocaleLowerCase('ru-RU')
-        .includes(query)
-    return matchesClass && matchesSearch
+    )
   })
   const ratingTable = useRatingTable(members, sorting, setSorting)
   const narrow = useMediaQuery('(max-width: 900px)')
@@ -175,70 +167,59 @@ export function CharacterStrengthRating() {
       aria-label="Рейтинг силы"
       className="mt-12 grid min-w-0 gap-3 rounded-2xl border border-border-accent bg-surface-inset/80 p-4"
     >
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h2 className="m-0 text-xl font-bold">Рейтинг силы</h2>
-          <p className="m-0 text-sm text-muted-foreground">
-            Участников: {members.length}
-          </p>
+      <div className="flex flex-wrap items-baseline gap-3">
+        <h2 className="m-0 text-xl font-bold">Рейтинг силы</h2>
+        <p className="m-0 text-sm text-muted-foreground">
+          Участников: {members.length}
+        </p>
+      </div>
+      <div className="grid min-w-0 items-center gap-3 min-[900px]:grid-cols-[minmax(0,1fr)_minmax(320px,360px)]">
+        <div className="grid min-w-0 gap-1 text-xs text-muted-foreground">
+          <ClassIconFilter
+            classes={classes.data ?? []}
+            selectedClassIds={selectedClassIds}
+            onToggle={(classId) =>
+              setSelectedClassIds((current) =>
+                current.includes(classId)
+                  ? current.filter((value) => value !== classId)
+                  : [...current, classId],
+              )
+            }
+          />
         </div>
-        <div className="grid w-full min-w-0 gap-3 min-[900px]:grid-cols-[minmax(0,1fr)_minmax(280px,320px)]">
-          <div className="grid min-w-0 gap-1 text-xs text-muted-foreground">
-            <span>Класс</span>
-            <ClassIconFilter
-              classes={classes.data ?? []}
-              selectedClassIds={selectedClassIds}
-              onToggle={(classId) =>
-                setSelectedClassIds((current) =>
-                  current.includes(classId)
-                    ? current.filter((value) => value !== classId)
-                    : [...current, classId],
-                )
-              }
-            />
-          </div>
-          <div className="grid min-w-0 gap-2">
-            <Input
-              type="search"
-              aria-label="Поиск по нику или классу"
-              placeholder="Ник или класс"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-            <div className="grid grid-cols-[minmax(0,1fr)_44px] items-end gap-2">
-              <div className="grid min-w-0 gap-1 text-xs text-muted-foreground">
-                <label htmlFor="character-strength-sort">Сортировать по</label>
-                <Select
-                  id="character-strength-sort"
-                  aria-label="Сортировать по"
-                  value={activeSort.id}
-                  onValueChange={(value) =>
-                    setSorting([{ id: value, desc: true }])
-                  }
-                  options={fields.map((field) => ({
-                    value: field,
-                    label: CHARACTER_STAT_LABELS[field],
-                  }))}
-                />
-              </div>
-              <Button
-                type="button"
-                variant="secondary"
-                size="icon"
-                aria-label={directionLabel}
-                title={directionLabel}
-                onClick={() =>
-                  setSorting([{ id: activeSort.id, desc: !activeSort.desc }])
-                }
-              >
-                {activeSort.desc ? (
-                  <ArrowDown size={16} aria-hidden="true" />
-                ) : (
-                  <ArrowUp size={16} aria-hidden="true" />
-                )}
-              </Button>
-            </div>
-          </div>
+        <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_44px] items-center gap-2">
+          <label
+            htmlFor="character-strength-sort"
+            className="whitespace-nowrap text-xs text-muted-foreground"
+          >
+            Сортировать по
+          </label>
+          <Select
+            id="character-strength-sort"
+            aria-label="Сортировать по"
+            value={activeSort.id}
+            onValueChange={(value) => setSorting([{ id: value, desc: true }])}
+            options={fields.map((field) => ({
+              value: field,
+              label: CHARACTER_STAT_LABELS[field],
+            }))}
+          />
+          <Button
+            type="button"
+            variant="secondary"
+            size="icon"
+            aria-label={directionLabel}
+            title={directionLabel}
+            onClick={() =>
+              setSorting([{ id: activeSort.id, desc: !activeSort.desc }])
+            }
+          >
+            {activeSort.desc ? (
+              <ArrowDown size={16} aria-hidden="true" />
+            ) : (
+              <ArrowUp size={16} aria-hidden="true" />
+            )}
+          </Button>
         </div>
       </div>
       {members.length === 0 ? (

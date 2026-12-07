@@ -84,7 +84,11 @@ describe('фильтр классов значками', () => {
     expect(
       within(filter).getByRole('button', { name: 'Фильтр по классу Класс 18' }),
     ).toHaveAttribute('aria-pressed', 'false')
-    expect(filter).toHaveClass('grid-cols-6', 'sm:grid-cols-9')
+    expect(filter).toHaveClass(
+      'grid-cols-6',
+      'min-[900px]:grid-cols-9',
+      'min-[1200px]:grid-cols-[repeat(18,minmax(0,1fr))]',
+    )
     expect(filter).not.toHaveClass(/overflow-y-auto|overflow-auto/)
   })
 })

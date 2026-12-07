@@ -102,15 +102,28 @@ export function RatingPage() {
     content = (
       <Card className="grid gap-3">
         <div className="grid gap-3">
-          <div className="grid items-end gap-3 min-[700px]:grid-cols-[minmax(0,1fr)_minmax(220px,320px)]">
-            <div className="grid gap-1">
-              <h2 className="m-0 font-sans text-base font-bold text-foreground">
-                Посещение событий
-              </h2>
-              <p className="m-0 text-sm text-muted-foreground">
-                Учитываются завершённые события: {rating.data.eventCount}.
-                Процент — от событий, в которых участник был в составе.
-              </p>
+          <div className="grid gap-1">
+            <h2 className="m-0 font-sans text-base font-bold text-foreground">
+              Посещение событий
+            </h2>
+            <p className="m-0 text-sm text-muted-foreground">
+              Учитываются завершённые события: {rating.data.eventCount}. Процент
+              — от событий, в которых участник был в составе.
+            </p>
+          </div>
+          <div className="grid items-end gap-3 min-[1200px]:grid-cols-[minmax(0,1fr)_minmax(220px,320px)]">
+            <div className="grid gap-1 text-xs text-muted-foreground">
+              <ClassIconFilter
+                classes={classes.data ?? []}
+                selectedClassIds={selectedClassIds}
+                onToggle={(classId) =>
+                  setSelectedClassIds((current) =>
+                    current.includes(classId)
+                      ? current.filter((value) => value !== classId)
+                      : [...current, classId],
+                  )
+                }
+              />
             </div>
             <Input
               type="search"
@@ -118,20 +131,6 @@ export function RatingPage() {
               placeholder="Поиск по нику или классу"
               value={search}
               onChange={(change) => setSearch(change.target.value)}
-            />
-          </div>
-          <div className="grid gap-1 text-xs text-muted-foreground">
-            <span>Класс</span>
-            <ClassIconFilter
-              classes={classes.data ?? []}
-              selectedClassIds={selectedClassIds}
-              onToggle={(classId) =>
-                setSelectedClassIds((current) =>
-                  current.includes(classId)
-                    ? current.filter((value) => value !== classId)
-                    : [...current, classId],
-                )
-              }
             />
           </div>
         </div>

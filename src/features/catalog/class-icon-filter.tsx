@@ -18,7 +18,7 @@ export function ClassIconFilter({
   onToggle,
 }: ClassIconFilterProps) {
   return (
-    <fieldset className="grid grid-cols-6 gap-2 sm:grid-cols-9">
+    <fieldset className="grid grid-cols-6 gap-1 min-[900px]:grid-cols-9 min-[1200px]:grid-cols-[repeat(18,minmax(0,1fr))] min-[1200px]:gap-0.5">
       <legend className="sr-only">Фильтр по классам</legend>
       {classes.map((item) => {
         const selected = selectedClassIds.includes(item.id)
@@ -32,7 +32,7 @@ export function ClassIconFilter({
             aria-pressed={selected}
             title={item.name}
             className={cn(
-              'size-11 border border-border bg-surface-inset p-1',
+              'size-11 border border-border bg-surface-inset p-1 lg:size-9 lg:justify-self-center lg:p-0',
               selected &&
                 'border-highlight bg-highlight text-background shadow-sm',
             )}
@@ -41,7 +41,7 @@ export function ClassIconFilter({
             <ClassIcon
               classId={item.id}
               className={item.name}
-              wrapperClassName="size-7"
+              wrapperClassName="size-7 lg:size-8"
             />
           </Button>
         )
