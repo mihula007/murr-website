@@ -43,6 +43,9 @@ create table app.pvp_tournaments (
   )),
   starts_at timestamptz not null,
   registration_closes_at timestamptz not null,
+  require_check_in boolean not null default false,
+  check_in_opens_at timestamptz,
+  check_in_closes_at timestamptz,
   settings_version integer not null default 1 check (settings_version > 0),
   settings jsonb not null default '{}'::jsonb check (jsonb_typeof(settings) = 'object'),
   mpi_snapshot jsonb not null default '{}'::jsonb check (jsonb_typeof(mpi_snapshot) = 'object'),
@@ -51,7 +54,9 @@ create table app.pvp_tournaments (
   created_by uuid not null references app.profiles(id) on delete restrict,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  check (registration_closes_at <= starts_at)
+  check (registration_closes_at <= starts_at),
+  check (check_in_opens_at is null or check_in_closes_at is null or check_in_opens_at < check_in_closes_at),
+  check (not require_check_in or (check_in_opens_at is not null and check_in_closes_at is not null))
 );
 
 create table app.pvp_registrations (

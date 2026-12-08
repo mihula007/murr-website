@@ -2600,6 +2600,8 @@ export type Database = {
       }
       pvp_tournaments: {
         Row: {
+          check_in_closes_at: string | null
+          check_in_opens_at: string | null
           created_at: string
           created_by: string
           format: string
@@ -2607,6 +2609,7 @@ export type Database = {
           id: string
           mpi_snapshot: NonNullable<Json>
           registration_closes_at: string
+          require_check_in: boolean
           settings: NonNullable<Json>
           settings_version: number
           starts_at: string
@@ -2617,6 +2620,8 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          check_in_closes_at?: string | null
+          check_in_opens_at?: string | null
           created_at?: string
           created_by: string
           format: string
@@ -2624,6 +2629,7 @@ export type Database = {
           id?: string
           mpi_snapshot?: NonNullable<Json>
           registration_closes_at: string
+          require_check_in?: boolean
           settings?: NonNullable<Json>
           settings_version?: number
           starts_at: string
@@ -2633,6 +2639,8 @@ export type Database = {
           version?: number
         }
         Update: {
+          check_in_closes_at?: string | null
+          check_in_opens_at?: string | null
           created_at?: string
           created_by?: string
           format?: string
@@ -2640,6 +2648,7 @@ export type Database = {
           id?: string
           mpi_snapshot?: NonNullable<Json>
           registration_closes_at?: string
+          require_check_in?: boolean
           settings?: NonNullable<Json>
           settings_version?: number
           starts_at?: string

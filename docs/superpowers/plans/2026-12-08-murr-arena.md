@@ -86,10 +86,10 @@
 
 **Interfaces:** Implement list/detail/create/update/publish/cancel/transition operations; register/cancel-registration/check-in; organizer roster/check-in status; and a single server-side lifecycle transition function. Registration closes at the configured deadline. Players may cancel or leave until registration closes; after closure only the organizer changes entries. Every write is transactional and checks actor, current state, Moscow-time deadline, tournament format, role, and idempotency.
 
-- [ ] Write failing server tests for guest/applicant/reader denial, member registration, one registration per user, draft validation, start/end timestamps, cancellation before/after close, check-in windows, organizer-only post-close corrections, repeated requests, and audited transitions.
-- [ ] Run `npm run test:server -- tests/server/pvp.test.ts`; confirm the access and state assertions fail before service implementation.
-- [ ] Implement repositories and services with row locks on tournament/entry state, server-controlled transitions, transaction-scoped audit writes, and no client-controlled status assignment.
-- [ ] Run the server tests and relevant pgTAP file; confirm concurrent close/cancel operations cannot violate state.
+- [x] Write failing server tests for guest/applicant/reader denial, member registration, one registration per user, draft validation, start/end timestamps, cancellation before/after close, check-in windows, organizer-only post-close corrections, repeated requests, and audited transitions.
+- [x] Run `npm run test:server -- tests/server/pvp.test.ts`; confirm the access and state assertions fail before service implementation.
+- [x] Implement repositories and services with row locks on tournament/entry state, server-controlled transitions, transaction-scoped audit writes, and no client-controlled status assignment.
+- [x] Run the server tests and relevant pgTAP file; confirm concurrent close/cancel operations cannot violate state.
 - [ ] Commit `feat(arena): manage tournament lifecycle and registration`.
 
 ## Task 5: Premade Teams and Roster Lock

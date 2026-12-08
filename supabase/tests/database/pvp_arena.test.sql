@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(22);
+select plan(26);
 
 select has_table('app', 'pvp_tournaments', 'таблица турниров создана');
 select has_table('app', 'pvp_registrations', 'таблица регистраций создана');
@@ -15,6 +15,20 @@ select has_table('app', 'pvp_match_lineups', 'таблица составов м
 select has_table('app', 'pvp_disputes', 'таблица споров создана');
 select has_table('app', 'pvp_rewards', 'таблица наград создана');
 select has_table('app', 'pvp_audit', 'таблица истории Arena создана');
+select has_column('app', 'pvp_tournaments', 'require_check_in',
+  'подтверждение присутствия настраивается турниром');
+select has_column('app', 'pvp_tournaments', 'check_in_opens_at',
+  'начало окна check-in хранится у турнира');
+select has_column('app', 'pvp_tournaments', 'check_in_closes_at',
+  'конец окна check-in хранится у турнира');
+select ok(
+  exists (
+    select 1 from pg_constraint
+    where conrelid = 'app.pvp_tournaments'::regclass
+      and pg_get_constraintdef(oid) ilike '%require_check_in%check_in_opens_at%check_in_closes_at%'
+  ),
+  'обязательный check-in требует заданного окна времени'
+);
 
 select ok(
   (select bool_and(rowsecurity) from pg_tables

@@ -216,6 +216,17 @@ import {
   listVotes,
   updateVote,
 } from './votes/service.ts'
+import {
+  cancelPvpRegistration,
+  checkInPvpPlayer,
+  createPvpTournament,
+  getPvpTournament,
+  listPvpTournaments,
+  publishPvpTournament,
+  removePvpRegistration,
+  registerPvpPlayer,
+  transitionPvpTournament,
+} from './pvp/service.ts'
 
 export type AppEnv = {
   dbUrl: string
@@ -388,6 +399,21 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
       deleteTemplate(deps, actor, body),
     'events/template-next': ({ actor, body }) =>
       templateNextDate(deps, actor, body),
+    'pvp/tournaments': ({ actor, body }) =>
+      listPvpTournaments(deps, actor, body),
+    'pvp/tournament': ({ actor, body }) => getPvpTournament(deps, actor, body),
+    'pvp/tournament-create': ({ actor, body }) =>
+      createPvpTournament(deps, actor, body),
+    'pvp/tournament-publish': ({ actor, body }) =>
+      publishPvpTournament(deps, actor, body),
+    'pvp/tournament-transition': ({ actor, body }) =>
+      transitionPvpTournament(deps, actor, body),
+    'pvp/register': ({ actor, body }) => registerPvpPlayer(deps, actor, body),
+    'pvp/cancel-registration': ({ actor, body }) =>
+      cancelPvpRegistration(deps, actor, body),
+    'pvp/check-in': ({ actor, body }) => checkInPvpPlayer(deps, actor, body),
+    'pvp/registration-remove': ({ actor, body }) =>
+      removePvpRegistration(deps, actor, body),
     'groups/create': ({ actor, body }) => createGroup(deps, actor, body),
     'groups/rename': ({ actor, body }) => renameGroup(deps, actor, body),
     'groups/delete': ({ actor, body }) => deleteGroup(deps, actor, body),

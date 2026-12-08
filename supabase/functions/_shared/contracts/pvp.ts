@@ -34,12 +34,40 @@ export const pvpTournamentCreateSchema = z
     title: z.string().trim().min(1).max(120),
     startsAt: isoDateTime,
     registrationClosesAt: isoDateTime,
+    requireCheckIn: z.boolean().default(false),
+    checkInOpensAt: isoDateTime.optional(),
+    checkInClosesAt: isoDateTime.optional(),
   })
-  .refine(
-    (value) =>
-      Date.parse(value.registrationClosesAt) <= Date.parse(value.startsAt),
-    { path: ['registrationClosesAt'], message: 'invalid' },
-  )
+  .superRefine((value, context) => {
+    if (Date.parse(value.registrationClosesAt) > Date.parse(value.startsAt)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['registrationClosesAt'],
+        message: 'invalid',
+      })
+    }
+    if (
+      value.requireCheckIn &&
+      (!value.checkInOpensAt || !value.checkInClosesAt)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['checkInOpensAt'],
+        message: 'required',
+      })
+    }
+    if (
+      value.checkInOpensAt &&
+      value.checkInClosesAt &&
+      Date.parse(value.checkInOpensAt) >= Date.parse(value.checkInClosesAt)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['checkInClosesAt'],
+        message: 'invalid',
+      })
+    }
+  })
 
 export const pvpTournamentUpdateSchema = z.object({
   tournamentId: z.uuid(),
@@ -50,10 +78,18 @@ export const pvpTournamentUpdateSchema = z.object({
   settings: z.record(z.string(), z.unknown()).optional(),
 })
 
+export const pvpTournamentIdSchema = z.object({ tournamentId: z.uuid() })
+
+export const pvpTournamentListSchema = pvpCursorPageSchema.extend({
+  format: pvpFormatSchema,
+  states: z
+    .array(pvpTournamentStateSchema)
+    .max(PVP_TOURNAMENT_STATES.length)
+    .default([]),
+})
+
 export const pvpRegistrationSchema = z.object({
   tournamentId: z.uuid(),
-  characterName: z.string().trim().min(1).max(15),
-  characterClass: z.string().trim().min(1).max(80),
   rolePreference: z.string().trim().max(80).nullable().optional(),
   consent: z.literal(true),
 })
