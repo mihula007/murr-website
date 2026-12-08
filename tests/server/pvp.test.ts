@@ -12,6 +12,8 @@ import {
   pickPvpDraftPlayer,
   correctPvpDraftPick,
   autoPickPvpDrafts,
+  previewPvpSchedule,
+  generatePvpSchedule,
   invitePvpTeamMember,
   leavePvpTeam,
   lockPvpTeamRoster,
@@ -629,5 +631,90 @@ describe('Murr Arena tournament lifecycle', () => {
       .execute()
     expect(picks).toEqual([{ turn_no: 1, team_id: teamOne.id }])
     await pausePvpDraft(deps, organizer, { tournamentId: draft.id })
+  })
+
+  it('previews schedules without writes and commits the server-generated schedule once', async () => {
+    const organizerUser = await createProfiledUser(db, 'master')
+    const captainOne = await createProfiledUser(db, 'member')
+    const captainTwo = await createProfiledUser(db, 'member')
+    const players = await Promise.all(
+      Array.from({ length: 4 }, () => createProfiledUser(db, 'member')),
+    )
+    const organizer = await actorOf(db, organizerUser.id)
+    const draft = await createPvpTournament(deps, organizer, tournament)
+    await publishPvpTournament(deps, organizer, { tournamentId: draft.id })
+    for (const player of [captainOne, captainTwo, ...players]) {
+      await registerPvpPlayer(deps, await actorOf(db, player.id), {
+        tournamentId: draft.id,
+        consent: true,
+      })
+    }
+    const teams = [
+      await createPvpTeam(deps, await actorOf(db, captainOne.id), {
+        tournamentId: draft.id,
+        name: 'Команда A',
+      }),
+      await createPvpTeam(deps, await actorOf(db, captainTwo.id), {
+        tournamentId: draft.id,
+        name: 'Команда B',
+      }),
+    ]
+    for (const [teamIndex, team] of teams.entries()) {
+      const captain = teamIndex === 0 ? captainOne : captainTwo
+      for (const player of players.slice(teamIndex * 2, teamIndex * 2 + 2)) {
+        const request = await invitePvpTeamMember(
+          deps,
+          await actorOf(db, captain.id),
+          {
+            tournamentId: draft.id,
+            teamId: team.id,
+            profileId: player.id,
+          },
+        )
+        await respondPvpTeamRequest(deps, await actorOf(db, player.id), {
+          requestId: request.id,
+          accept: true,
+        })
+      }
+    }
+    now = new Date('2027-01-01T13:00:00.000Z')
+    await transitionPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+      state: 'check_in',
+    })
+    await transitionPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+      state: 'team_formation',
+    })
+    for (const team of teams) {
+      await lockPvpTeamRoster(deps, organizer, { teamId: team.id })
+    }
+    const scheduleInput = {
+      tournamentId: draft.id,
+      system: 'round_robin' as const,
+    }
+    await expect(
+      previewPvpSchedule(deps, organizer, scheduleInput),
+    ).resolves.toMatchObject({
+      teamCount: 2,
+      matches: [{ teamAId: teams[0]!.id, teamBId: teams[1]!.id }],
+    })
+    expect(
+      await db.selectFrom('app.pvp_matches').select('id').execute(),
+    ).toHaveLength(0)
+    await expect(
+      generatePvpSchedule(deps, organizer, scheduleInput),
+    ).resolves.toEqual({
+      scheduleGenerated: true,
+      matchCount: 1,
+    })
+    await expect(
+      generatePvpSchedule(deps, organizer, scheduleInput),
+    ).rejects.toMatchObject({
+      code: 'state_conflict',
+    })
+    expect(
+      await db.selectFrom('app.pvp_matches').select('id').execute(),
+    ).toHaveLength(1)
   })
 })

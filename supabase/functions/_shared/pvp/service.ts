@@ -6,6 +6,7 @@ import {
   pvpTournamentListSchema,
   pvpTournamentStateSchema,
   pvpRegistrationSchema,
+  pvpScheduleSchema,
   type PvpTournamentState,
 } from '../contracts/pvp.ts'
 import { requireRole, type Actor } from '../auth/actor.ts'
@@ -26,6 +27,11 @@ import {
 import type { Json } from '../db/database.types.ts'
 import { snakePickOrder } from './algorithms/draft.ts'
 import { isValidCronSecret } from '../http/cron-secret.ts'
+import {
+  generateGroupsPlayoffs,
+  generateRoundRobin,
+  generateSingleElimination,
+} from './algorithms/schedule.ts'
 
 const tournamentCursorSchema = z.tuple([z.string().max(64), z.uuid()])
 const teamNameSchema = pvpTournamentIdSchema.extend({
@@ -77,6 +83,50 @@ function currentDraftTeam(order: readonly string[], completedTurns: number) {
   const indexInRound = completedTurns % order.length
   const captainIndex = snakePickOrder(order.length, round)[indexInRound]
   return captainIndex === undefined ? null : (order[captainIndex] ?? null)
+}
+
+function buildSchedule(
+  teamIds: readonly string[],
+  input: z.infer<typeof pvpScheduleSchema>,
+) {
+  try {
+    if (input.thirdPlace && input.system !== 'single_elimination') {
+      throw new ApiError('validation_failed', { thirdPlace: 'not_supported' })
+    }
+    if (
+      input.system !== 'groups_playoffs' &&
+      (input.groupCount !== undefined || input.qualifiersPerGroup !== undefined)
+    ) {
+      throw new ApiError('validation_failed', { groups: 'not_supported' })
+    }
+    if (input.system === 'round_robin') {
+      return { groups: null, matches: generateRoundRobin(teamIds) }
+    }
+    if (input.system === 'single_elimination') {
+      return {
+        groups: null,
+        matches: generateSingleElimination(teamIds, {
+          thirdPlace: input.thirdPlace,
+          ...(input.seed === undefined ? {} : { seed: input.seed }),
+        }),
+      }
+    }
+    if (
+      input.groupCount === undefined ||
+      input.qualifiersPerGroup === undefined
+    ) {
+      throw new ApiError('validation_failed', { groups: 'required' })
+    }
+    return generateGroupsPlayoffs(teamIds, {
+      groupCount: input.groupCount,
+      qualifiersPerGroup: input.qualifiersPerGroup,
+    })
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error
+    }
+    throw new ApiError('validation_failed', { schedule: 'invalid' })
+  }
 }
 
 async function lockOpenTeamTournament(
@@ -1786,4 +1836,136 @@ export async function autoPickPvpDrafts(deps: AppDeps, secret: string | null) {
     }
   }
   return { picked }
+}
+
+async function validateScheduleTeams(
+  tx: Executor,
+  tournament: NonNullable<
+    Awaited<ReturnType<typeof pvpRepository.lockTournament>>
+  >,
+) {
+  const teams = await pvpRepository.listTournamentTeams(tx, tournament.id)
+  const expectedSize = tournament.format === '3x3' ? 3 : 6
+  if (teams.length < 2 || teams.length > tournament.team_limit) {
+    throw new ApiError('validation_failed', { teams: 'not_ready' })
+  }
+  for (const team of teams) {
+    if (team.status !== 'locked') {
+      throw new ApiError('validation_failed', { teams: 'not_locked' })
+    }
+    const count = await pvpRepository.countMainTeamMembers(
+      tx,
+      tournament.id,
+      team.id,
+    )
+    if (Number(count.count) !== expectedSize) {
+      throw new ApiError('validation_failed', { teams: 'not_ready' })
+    }
+  }
+  return teams
+}
+
+export async function previewPvpSchedule(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  await requireOrganizer(deps, actor)
+  const input = parseBody(pvpScheduleSchema, body)
+  const tournament = await pvpRepository.findTournament(
+    deps.db,
+    input.tournamentId,
+  )
+  if (!tournament) {
+    throw new ApiError('not_found')
+  }
+  if (
+    !['team_formation', 'drafting'].includes(tournament.state) ||
+    (tournament.state === 'drafting' && tournament.draft_status !== 'completed')
+  ) {
+    throw new ApiError('state_conflict')
+  }
+  const teams = await validateScheduleTeams(deps.db, tournament)
+  const seed = input.seed ?? tournament.generation_seed ?? 0
+  const generated = buildSchedule(
+    teams.map((team) => team.id),
+    { ...input, seed },
+  )
+  return {
+    ...generated,
+    seed,
+    teamCount: teams.length,
+    generatedAt: deps.now().toISOString(),
+  }
+}
+
+export async function generatePvpSchedule(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const organizer = await requireOrganizer(deps, actor)
+  const input = parseBody(pvpScheduleSchema, body)
+  return withTransaction(deps.db, async (tx) => {
+    const tournament = await pvpRepository.lockTournament(
+      tx,
+      input.tournamentId,
+    )
+    if (!tournament) {
+      throw new ApiError('not_found')
+    }
+    if (
+      !['team_formation', 'drafting'].includes(tournament.state) ||
+      (tournament.state === 'drafting' &&
+        tournament.draft_status !== 'completed') ||
+      Number((await pvpRepository.countMatches(tx, tournament.id)).count) > 0
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    const teams = await validateScheduleTeams(tx, tournament)
+    const teamIds = teams.map((team) => team.id)
+    const seed = input.seed ?? tournament.generation_seed ?? 0
+    const generated = buildSchedule(teamIds, { ...input, seed })
+    const matches = await pvpRepository.createMatches(
+      tx,
+      tournament.id,
+      generated.matches,
+    )
+    const at = deps.now().toISOString()
+    const currentSettings =
+      tournament.settings !== null &&
+      typeof tournament.settings === 'object' &&
+      !Array.isArray(tournament.settings)
+        ? tournament.settings
+        : {}
+    const settings = JSON.parse(
+      JSON.stringify({
+        ...currentSettings,
+        schedule: { system: input.system, groups: generated.groups },
+      }),
+    ) as NonNullable<Json>
+    await pvpRepository.saveScheduleSettings(tx, tournament.id, settings, at)
+    await pvpRepository.setGenerationSeed(tx, tournament.id, seed)
+    await pvpRepository.setState(
+      tx,
+      tournament.id,
+      'scheduled',
+      tournament.version,
+      at,
+    )
+    await pvpRepository.writeAudit(tx, {
+      tournamentId: tournament.id,
+      actorId: organizer.userId,
+      action: 'schedule_generated',
+      targetKind: 'tournament',
+      targetId: tournament.id,
+      details: {
+        system: input.system,
+        teamCount: teamIds.length,
+        matchCount: matches.length,
+        seed,
+      },
+    })
+    return { scheduleGenerated: true, matchCount: matches.length }
+  })
 }

@@ -149,6 +149,24 @@ export const pvpRepository = {
       .executeTakeFirst()
   },
 
+  saveScheduleSettings(
+    tx: Executor,
+    tournamentId: string,
+    settings: NonNullable<Json>,
+    at: string,
+  ) {
+    return tx
+      .updateTable('app.pvp_tournaments')
+      .set((eb) => ({
+        settings,
+        settings_version: eb('settings_version', '+', 1),
+        version: eb('version', '+', 1),
+        updated_at: at,
+      }))
+      .where('id', '=', tournamentId)
+      .executeTakeFirst()
+  },
+
   existingTeamCount(tx: Executor, tournamentId: string) {
     return tx
       .selectFrom('app.pvp_teams')
@@ -304,6 +322,54 @@ export const pvpRepository = {
 
   syncDraftCron(tx: Executor) {
     return sql`select app.pvp_sync_draft_cron()`.execute(tx)
+  },
+
+  listTournamentTeams(tx: Executor, tournamentId: string) {
+    return tx
+      .selectFrom('app.pvp_teams')
+      .select(['id', 'status', 'created_at'])
+      .where('tournament_id', '=', tournamentId)
+      .orderBy('created_at', 'asc')
+      .orderBy('id', 'asc')
+      .execute()
+  },
+
+  countMatches(tx: Executor, tournamentId: string) {
+    return tx
+      .selectFrom('app.pvp_matches')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .where('tournament_id', '=', tournamentId)
+      .executeTakeFirstOrThrow()
+  },
+
+  createMatches(
+    tx: Executor,
+    tournamentId: string,
+    matches: Array<{
+      stage: string
+      roundNo: number
+      matchNo: number
+      teamAId: string | null
+      teamBId: string | null
+    }>,
+  ) {
+    if (matches.length === 0) {
+      return Promise.resolve([])
+    }
+    return tx
+      .insertInto('app.pvp_matches')
+      .values(
+        matches.map((match) => ({
+          tournament_id: tournamentId,
+          stage: match.stage,
+          round_no: match.roundNo,
+          match_no: match.matchNo,
+          team_a_id: match.teamAId,
+          team_b_id: match.teamBId,
+        })),
+      )
+      .returningAll()
+      .execute()
   },
 
   findCharacterClass(db: Executor, profileId: string) {

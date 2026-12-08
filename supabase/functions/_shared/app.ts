@@ -237,6 +237,8 @@ import {
   pickPvpDraftPlayer,
   correctPvpDraftPick,
   autoPickPvpDrafts,
+  previewPvpSchedule,
+  generatePvpSchedule,
   removePvpRegistration,
   replaceLockedPvpMember,
   registerPvpPlayer,
@@ -441,6 +443,10 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
       correctPvpDraftPick(deps, actor, body),
     'pvp/draft-auto-pick': ({ headers }) =>
       autoPickPvpDrafts(deps, headers.get('x-cron-secret')),
+    'pvp/schedule-preview': ({ actor, body }) =>
+      previewPvpSchedule(deps, actor, body),
+    'pvp/schedule-generate': ({ actor, body }) =>
+      generatePvpSchedule(deps, actor, body),
     'pvp/register': ({ actor, body }) => registerPvpPlayer(deps, actor, body),
     'pvp/cancel-registration': ({ actor, body }) =>
       cancelPvpRegistration(deps, actor, body),

@@ -83,6 +83,14 @@ export const pvpTournamentUpdateSchema = z.object({
 
 export const pvpTournamentIdSchema = z.object({ tournamentId: z.uuid() })
 
+export const pvpScheduleSchema = pvpTournamentIdSchema.extend({
+  system: z.enum(['round_robin', 'single_elimination', 'groups_playoffs']),
+  thirdPlace: z.boolean().default(false),
+  groupCount: z.number().int().min(2).max(100).optional(),
+  qualifiersPerGroup: z.number().int().min(1).max(100).optional(),
+  seed: z.number().int().optional(),
+})
+
 export const pvpTournamentListSchema = pvpCursorPageSchema.extend({
   format: pvpFormatSchema,
   states: z

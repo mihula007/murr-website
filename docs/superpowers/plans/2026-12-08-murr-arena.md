@@ -126,7 +126,7 @@
 - [x] Run targeted unit, server and pgTAP tests; verify the tournament lock serializes picks.
 - [x] Implement the persisted captain order, turn timer, pause/resume, override/correction, auto-pick and recovery state. Enable a one-minute Cron only while an active timed auto-pick draft exists; remove it after the last such draft ends. Recheck each due turn by `deps.now()`; do not call the function every minute when no such draft exists.
 - [x] Run targeted tests; prove picks do not duplicate and the scheduled route rejects calls without its secret.
-- [ ] Commit `feat(arena): implement transactional captain draft`.
+- [x] Commit `feat(arena): implement transactional captain draft`.
 
 ## Task 8: Tournament Generators and Standings
 
@@ -134,10 +134,10 @@
 
 **Interfaces:** Generate Round Robin (including odd teams/byes), Single Elimination (including BYE), and configurable group stage/playoffs. Store a stable generation seed and stage/round/match links. `computeStandings(matches, tiebreakRules)` returns a preview; server transition computes official places and only advances after an approved result.
 
-- [ ] Write failing tests for no duplicate pairings, no simultaneous team matches, odd-team rests, valid BYEs, supported bracket sizes, group distributions, organizer-selected playoff qualifiers, points (3/0), head-to-head, round difference, rounds won and additional tiebreak matches.
-- [ ] Run `npx vitest run tests/pvp/schedule.test.ts`; confirm each generator/standing rule fails for its expected missing function.
-- [ ] Implement deterministic local generators and server validation/persistence; retain preview without database writes until organizer confirms.
-- [ ] Run pure and server tests, including no promotion before final approval.
+- [x] Write failing tests for unique round-robin pairings and odd rests, bracket sizes and BYEs, group distribution, approved-result filtering, points, head-to-head, round difference, rounds won and additional-match ties.
+- [x] Run targeted algorithm tests; confirm the generators and standings rules fail before implementation.
+- [x] Implement deterministic round-robin, single-elimination and groups/playoff placeholders; validate locked rosters server-side, persist the seed and schedule settings, and keep preview free of database writes.
+- [x] Run pure and server tests; verify the preview writes nothing and a schedule can be committed only once. Result advancement and organizer-selected qualifiers follow with match approval in Task 9.
 - [ ] Commit `feat(arena): generate schedules and standings`.
 
 ## Task 9: Matches, Judge Panel, Disputes, and Corrections
