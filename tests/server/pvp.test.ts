@@ -587,6 +587,17 @@ describe('Murr Arena tournament lifecycle', () => {
       limit: 10,
     })
     expect(hall.items.some((row) => row.tournament_id === draft.id)).toBe(true)
+    const allFormatsHall = await getPvpHallOfFame(deps, organizer, {
+      format: 'all',
+      limit: 10,
+    })
+    expect(allFormatsHall.items).toContainEqual(
+      expect.objectContaining({
+        tournament_id: draft.id,
+        format: '3x3',
+        place: 1,
+      }),
+    )
     expect(
       (await getPvpHallOfFame(deps, organizer, { format: '6x6', limit: 10 }))
         .items,

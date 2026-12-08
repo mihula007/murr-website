@@ -9,5 +9,5 @@ export const arenaKeys = {
   rewards: (id: string) => ['arena', 'rewards', id] as const,
   match: (id: string) => ['arena', 'match', id] as const,
   personalMatches: ['arena', 'personal-matches'] as const,
-  hall: (format: '3x3' | '6x6') => ['arena', 'hall', format] as const,
+  hall: (format: 'all' | '3x3' | '6x6') => ['arena', 'hall', format] as const,
 }

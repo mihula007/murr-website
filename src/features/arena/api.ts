@@ -136,18 +136,26 @@ export function useArenaRoster() {
   })
 }
 
-export function useArenaHallOfFame(format: PvpFormat, enabled = true) {
+export function useArenaHallOfFame(format: 'all' | PvpFormat, enabled = true) {
   return useInfiniteQuery({
     queryKey: arenaKeys.hall(format),
     queryFn: ({ pageParam }) =>
       callApi<{
-        items: Array<Record<string, unknown>>
+        items: PvpHallOfFameEntry[]
         nextCursor: string | null
       }>('pvp/hall-of-fame', { format, cursor: pageParam, limit: 50 }),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor,
     enabled,
   })
+}
+
+export type PvpHallOfFameEntry = {
+  id: string
+  place: number
+  team_name: string
+  tournament_title: string
+  format: PvpFormat
 }
 
 export function useArenaPersonalMatches(enabled = true) {

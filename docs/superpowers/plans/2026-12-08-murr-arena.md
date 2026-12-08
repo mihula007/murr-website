@@ -234,15 +234,16 @@
 
 ## Task 17: Standalone Hall of Fame
 
-**Files:** `src/app/navigation.ts`, `src/app/router.ts`, `src/routes/arena.tsx`, `src/features/arena/api.ts`, `query-keys.ts`, new `hall-of-fame-page.tsx`, `arena-page.tsx`; `_shared/contracts/pvp.ts`, `_shared/pvp/service.ts`, `repository.ts`; tests `tests/pvp/navigation.test.ts`, `tests/arena-hall.test.tsx`, `tests/server/pvp.test.ts`.
+**Files:** `src/app/navigation.ts`, `src/app/router.ts`, `src/routes/arena.tsx`, `src/features/arena/api.ts`, `query-keys.ts`, new `hall-of-fame-page.tsx`, `arena-page.tsx`; `_shared/contracts/pvp.ts`, `_shared/pvp/service.ts`, `repository.ts`; tests `tests/pvp/navigation.test.ts`, `tests/arena-hall.test.tsx`, `tests/server/pvp.test.ts`; `e2e/pvp-arena.spec.ts`.
 
 **Interfaces:** Add the internal route `/arena/hall` as the third child of category `arena`, labeled «Зал славы». The page calls `pvp/hall-of-fame` with `format: 'all' | '3x3' | '6x6'`; the server applies the format and completed-tournament filters before cursor pagination. Include tournament format in hall rows so combined results remain identifiable. Keep the tournament archive on each format route, remove the embedded Hall of Fame panel from `ArenaPage`, and key the infinite query by selected filter.
 
-- [ ] Write failing tests for the three navigation paths and «Murr Arena» category label; protect `/arena/hall` from guest, applicant, and reader roles; render all-format, 3×3 and 6×6 filters and assert the selected server request; test mixed-format server results and cursor continuation.
-- [ ] Run focused Vitest and server tests; verify missing path/filter behavior is the reason for failure.
-- [ ] Add a Hall of Fame format schema that accepts only `all`, `3x3`, or `6x6`; query completed tournament results with the selected format filter before applying the existing stable cursor; return each result's format.
-- [ ] Add the internal route and standalone responsive page with all-format default, explicit filter, empty/error/loading states, and cursor continuation; remove the embedded Hall panel and update format-specific navigation.
-- [ ] Run the focused component, navigation, and server tests; verify route access for every role and that changing filters resets pagination.
+- [x] Write failing tests for the three navigation paths and «Murr Arena» category label; protect `/arena/hall` from guest, applicant, and reader roles; render all-format, 3×3 and 6×6 filters and assert the selected server request; test the all-format server request and cursor continuation.
+- [x] Run focused Vitest and server tests; the missing route failed in navigation, and the missing all-format schema failed with `validation_failed` before implementation.
+- [x] Add a Hall of Fame format schema that accepts only `all`, `3x3`, or `6x6`; query completed tournament results with the selected format filter before applying the existing stable cursor; return each result's format.
+- [x] Add the internal route and standalone responsive page with all-format default, explicit filter, empty/error/loading states, and cursor continuation; remove the embedded Hall panel and update format-specific navigation. Also exclude the new route from section placeholders to prevent a duplicate route ID.
+- [x] Run focused component, navigation, and server tests; 27 focused UI tests and all 558 server tests pass. The route access test covers every role; changing filters starts from a null cursor.
+- [x] Add an e2e case for a clan member opening `/arena/hall`, seeing «Все форматы», and switching to 6×6. Write only; the project runs e2e in CI after step 6, never locally.
 - [ ] Commit `feat(arena): add standalone hall of fame`.
 
 ## Manual Review Setup (Project Step 4)

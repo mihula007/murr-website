@@ -39,7 +39,7 @@ import {
   eventRoute,
   eventsRoute,
 } from '@/routes/events'
-import { arena3x3Route, arena6x6Route } from '@/routes/arena'
+import { arena3x3Route, arena6x6Route, arenaHallRoute } from '@/routes/arena'
 
 // Демо защиты от потери данных: условие по константе DEV вырезает маршрут
 // и его модуль из production-сборки.
@@ -77,6 +77,7 @@ export const routeTree = rootRoute.addChildren([
   eventRoute,
   arena3x3Route,
   arena6x6Route,
+  arenaHallRoute,
   editEventRoute,
   activityRoute,
   ratingRoute,

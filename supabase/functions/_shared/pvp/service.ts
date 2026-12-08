@@ -4,6 +4,7 @@ import {
   pvpTournamentCreateSchema,
   pvpTournamentIdSchema,
   pvpTournamentListSchema,
+  pvpHallOfFameSchema,
   pvpTournamentStateSchema,
   pvpRegistrationSchema,
   pvpScheduleSchema,
@@ -3433,10 +3434,7 @@ export async function getPvpHallOfFame(
   body: unknown,
 ) {
   requireRole(actor, INTERNAL_ROLES)
-  const input = parseBody(
-    pvpTournamentListSchema.pick({ format: true, cursor: true, limit: true }),
-    body,
-  )
+  const input = parseBody(pvpHallOfFameSchema, body)
   const after = input.cursor
     ? decodeCursor(hallCursorSchema, input.cursor)
     : null

@@ -15,6 +15,7 @@ export const PVP_TOURNAMENT_STATES = [
 ] as const
 
 export const pvpFormatSchema = z.enum(PVP_FORMATS)
+export const pvpHallFormatSchema = z.union([pvpFormatSchema, z.literal('all')])
 export const pvpTournamentStateSchema = z.enum(PVP_TOURNAMENT_STATES)
 
 const isoDateTime = z.string().datetime({ offset: true })
@@ -103,6 +104,10 @@ export const pvpTournamentListSchema = pvpCursorPageSchema.extend({
     .default([]),
 })
 
+export const pvpHallOfFameSchema = pvpCursorPageSchema.extend({
+  format: pvpHallFormatSchema,
+})
+
 export const pvpRegistrationSchema = z.object({
   tournamentId: z.uuid(),
   rolePreference: z.string().trim().max(80).nullable().optional(),
@@ -129,6 +134,7 @@ export const pvpAuditActionSchema = z.enum([
 ])
 
 export type PvpFormat = z.infer<typeof pvpFormatSchema>
+export type PvpHallFormat = z.infer<typeof pvpHallFormatSchema>
 export type PvpTournamentState = z.infer<typeof pvpTournamentStateSchema>
 export type PvpTournamentCreateRequest = z.infer<
   typeof pvpTournamentCreateSchema

@@ -33,7 +33,7 @@ export const NAV_CATEGORIES: readonly { id: NavCategoryId; label: string }[] = [
   { id: 'clan', label: 'Клан' },
   { id: 'community', label: 'Сообщество' },
   { id: 'forge', label: 'Калькулятор' },
-  { id: 'arena', label: 'PvP активности' },
+  { id: 'arena', label: 'Murr Arena' },
   { id: 'management', label: 'Управление' },
 ]
 
@@ -113,6 +113,13 @@ export const NAV_SECTIONS = [
     id: 'arena-6x6',
     path: '/arena/6x6',
     label: '6×6',
+    category: 'arena',
+    roles: INTERNAL_ROLES,
+  },
+  {
+    id: 'arena-hall',
+    path: '/arena/hall',
+    label: 'Зал славы',
     category: 'arena',
     roles: INTERNAL_ROLES,
   },

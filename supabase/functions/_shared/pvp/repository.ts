@@ -1,7 +1,11 @@
 import type { Executor } from '../db/client.ts'
 import type { Json } from '../db/database.types.ts'
 import { sql } from 'kysely'
-import type { PvpFormat, PvpTournamentState } from '../contracts/pvp.ts'
+import type {
+  PvpFormat,
+  PvpHallFormat,
+  PvpTournamentState,
+} from '../contracts/pvp.ts'
 
 export const pvpRepository = {
   listInternalUserIds(tx: Executor) {
@@ -850,7 +854,7 @@ export const pvpRepository = {
 
   listHallOfFame(
     db: Executor,
-    format: PvpFormat,
+    format: PvpHallFormat,
     after: { place: number; createdAt: string; id: string } | null,
     limit: number,
   ) {
@@ -863,16 +867,18 @@ export const pvpRepository = {
         'r.place',
         'r.created_at',
       ])
-      .where((eb) =>
-        eb.exists(
-          eb
-            .selectFrom('app.pvp_tournaments as t')
-            .select('t.id')
-            .whereRef('t.id', '=', 'r.tournament_id')
-            .where('t.format', '=', format)
-            .where('t.completed_at', 'is not', null),
-        ),
-      )
+      .where((eb) => {
+        const completedTournament = eb
+          .selectFrom('app.pvp_tournaments as t')
+          .select('t.id')
+          .whereRef('t.id', '=', 'r.tournament_id')
+          .where('t.completed_at', 'is not', null)
+        const matchingTournament =
+          format === 'all'
+            ? completedTournament
+            : completedTournament.where('t.format', '=', format)
+        return eb.exists(matchingTournament)
+      })
     if (after) {
       query = query.where((eb) =>
         eb.or([

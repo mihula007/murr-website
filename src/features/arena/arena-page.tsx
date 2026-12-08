@@ -21,7 +21,6 @@ import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard'
 import { useSession } from '@/features/auth/session'
 import {
   useArenaEntries,
-  useArenaHallOfFame,
   useArenaMatches,
   useArenaMatch,
   useArenaPersonalMatches,
@@ -1646,7 +1645,6 @@ export function ArenaPage({ format }: { format: '3x3' | '6x6' }) {
     'all',
   )
   const [historyOpen, setHistoryOpen] = useState(false)
-  const [hallOpen, setHallOpen] = useState(false)
   const query = useArenaTournaments(
     format,
     stateFilter === 'all' ? [] : [stateFilter],
@@ -1717,7 +1715,7 @@ export function ArenaPage({ format }: { format: '3x3' | '6x6' }) {
           {query.isFetchingNextPage ? 'Загружаем…' : 'Показать ещё'}
         </Button>
       ) : null}
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="grid gap-3">
         <section className="grid content-start gap-2 rounded-xl border border-border p-3">
           <h2 className="m-0 text-base">Мои матчи</h2>
           <p className="m-0 text-sm text-muted-foreground">
@@ -1732,21 +1730,6 @@ export function ArenaPage({ format }: { format: '3x3' | '6x6' }) {
             {historyOpen ? 'Скрыть мои матчи' : 'Показать мои матчи'}
           </Button>
           {historyOpen ? <PersonalMatchesPanel /> : null}
-        </section>
-        <section className="grid content-start gap-2 rounded-xl border border-border p-3">
-          <h2 className="m-0 text-base">Зал славы</h2>
-          <p className="m-0 text-sm text-muted-foreground">
-            Призовые места участников в завершённых турнирах этого формата.
-          </p>
-          <Button
-            type="button"
-            variant="secondary"
-            aria-expanded={hallOpen}
-            onClick={() => setHallOpen((open) => !open)}
-          >
-            {hallOpen ? 'Скрыть зал славы' : 'Показать зал славы'}
-          </Button>
-          {hallOpen ? <HallOfFamePanel format={format} /> : null}
         </section>
       </div>
     </div>
@@ -2095,46 +2078,6 @@ function RewardPanel({ tournamentId }: { tournamentId: string }) {
         </Button>
       ) : null}
     </section>
-  )
-}
-
-function HallOfFamePanel({ format }: { format: '3x3' | '6x6' }) {
-  const query = useArenaHallOfFame(format)
-  const rows = query.data?.pages.flatMap((page) => page.items) ?? []
-  return (
-    <div className="grid gap-2">
-      {query.isPending ? (
-        <span className="text-sm text-muted-foreground">Загрузка…</span>
-      ) : null}
-      {query.isError ? (
-        <span role="alert" className="text-sm text-destructive">
-          Не удалось загрузить зал славы.
-        </span>
-      ) : null}
-      {!query.isPending && !query.isError && rows.length === 0 ? (
-        <span className="text-sm text-muted-foreground">
-          Призовых мест пока нет.
-        </span>
-      ) : null}
-      {rows.map((row) => (
-        <div
-          key={String(row.id)}
-          className="rounded-lg bg-secondary/60 p-2 text-sm"
-        >
-          {String(row.place)} место · {String(row.team_name ?? 'Команда')} ·{' '}
-          {String(row.tournament_title ?? 'PvP-турнир')}
-        </div>
-      ))}
-      {query.hasNextPage ? (
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => void query.fetchNextPage()}
-        >
-          Ещё результаты
-        </Button>
-      ) : null}
-    </div>
   )
 }
 

@@ -16,6 +16,7 @@ const MEMBER_SECTIONS = [
   'rating',
   'arena-3x3',
   'arena-6x6',
+  'arena-hall',
 ]
 const FORGE_SECTIONS = [
   'yuan',
@@ -80,7 +81,7 @@ describe('visibleNavigation', () => {
       'Клан',
       'Сообщество',
       'Калькулятор',
-      'PvP активности',
+      'Murr Arena',
     ])
     expect(
       NAV_SECTIONS.find((section) => section.id === 'board')?.category,
@@ -97,7 +98,7 @@ describe('visibleNavigation', () => {
       'Клан',
       'Сообщество',
       'Калькулятор',
-      'PvP активности',
+      'Murr Arena',
       'Управление',
     ])
     expect(officer[4]?.sections.map((s) => s.label)).toEqual([

@@ -47,6 +47,25 @@ test('AR: участник клана видит оба формата, офиц
   expect(await hasHorizontalScroll(page)).toBe(false)
 })
 
+test('AR: зал славы Murr Arena объединяет форматы и даёт выбрать фильтр', async ({
+  page,
+}) => {
+  const member = await createMember('member')
+  await skipSplash(page)
+  await signInUi(page, member.email)
+  await expectSignedIn(page)
+  await page.goto('./#/arena/hall')
+
+  await expect(page.getByRole('heading', { name: 'Зал славы' })).toBeVisible()
+  const formatFilter = page.getByRole('combobox', {
+    name: 'Формат результатов',
+  })
+  await expect(formatFilter).toContainText('Все форматы')
+  await formatFilter.click()
+  await page.getByRole('option', { name: '6×6' }).click()
+  await expect(formatFilter).toContainText('6×6')
+})
+
 test('AR: только офицер с pvp.manage создаёт и открывает регистрацию', async ({
   page,
   browser,
