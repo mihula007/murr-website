@@ -223,11 +223,14 @@ import {
   createPvpTeam,
   createPvpTournament,
   getPvpTournament,
+  freezePvpMpiSnapshot,
   invitePvpTeamMember,
   leavePvpTeam,
   listPvpTournaments,
   lockPvpTeamRoster,
   publishPvpTournament,
+  previewPvpBalance,
+  commitPvpBalance,
   removePvpRegistration,
   replaceLockedPvpMember,
   registerPvpPlayer,
@@ -417,6 +420,12 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
       publishPvpTournament(deps, actor, body),
     'pvp/tournament-transition': ({ actor, body }) =>
       transitionPvpTournament(deps, actor, body),
+    'pvp/mpi-freeze': ({ actor, body }) =>
+      freezePvpMpiSnapshot(deps, actor, body),
+    'pvp/balance-preview': ({ actor, body }) =>
+      previewPvpBalance(deps, actor, body),
+    'pvp/balance-commit': ({ actor, body }) =>
+      commitPvpBalance(deps, actor, body),
     'pvp/register': ({ actor, body }) => registerPvpPlayer(deps, actor, body),
     'pvp/cancel-registration': ({ actor, body }) =>
       cancelPvpRegistration(deps, actor, body),

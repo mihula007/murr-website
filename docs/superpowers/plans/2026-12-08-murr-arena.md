@@ -110,11 +110,11 @@
 
 **Interfaces:** Add operations to freeze class baselines and entrant stats, preview/reseed balance, fix a player to a team, move/swap players, validate constraints, and commit a final arrangement. Persist one tournament-level MPI configuration/baseline and one immutable entry snapshot; organizer may re-freeze only before competition starts.
 
-- [ ] Write failing tests for snapshot stability after profile changes, same-seed reproducibility, locked players, team size, class/role restrictions, unsupported perfect balance, odd participant counts and reserve choices.
-- [ ] Run targeted pure and server tests; confirm snapshots and final validation are missing.
-- [ ] Implement snapshot, preview and server commit paths; never persist intermediate previews.
-- [ ] Run tests and verify the server rejects client-tampered MPI or an invalid final composition.
-- [ ] Commit `feat(arena): freeze MPI and commit balanced teams`.
+- [x] Write failing tests for snapshot stability after profile changes, same-seed reproducibility, locked players, team size, class/role restrictions, unsupported perfect balance, odd participant counts and reserve choices.
+- [x] Run targeted pure and server tests; confirm snapshots and final validation are missing.
+- [x] Implement snapshot, preview and server commit paths; never persist intermediate previews.
+- [x] Run tests and verify the server rejects client-tampered MPI or an invalid final composition.
+- [x] Commit `feat(arena): freeze MPI and commit balanced teams`.
 
 ## Task 7: Captain Draft, Realtime, and Conditional Timeout
 
@@ -237,3 +237,4 @@ Run `npm run review:prepare`; keep `npm run e2e:functions` and `npm run dev` in 
 ## Release (Project Step 6)
 
 Only after explicit manual acceptance: run the project’s clean-status and security checks, push `main`, inspect the release plan and CI, use `npm run release -- --yes`, verify `https://pwmurr.ru`, then stop local site/functions/Supabase processes. Do not publish, push, or run cloud release commands before acceptance.
+

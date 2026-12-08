@@ -41,4 +41,21 @@ describe('balanced team preview', () => {
     expect(result.warnings.length).toBeGreaterThan(0)
     expect(result.differencePercent).toBeGreaterThanOrEqual(0)
   })
+
+  it('does not replace missing MPI with a made-up average', () => {
+    const result = balanceEntries(
+      [
+        { id: 'known', mpi: 1000, characterClass: 'Маг', roles: [] },
+        { id: 'missing-a', mpi: null, characterClass: 'Танк', roles: [] },
+        { id: 'missing-b', mpi: null, characterClass: 'Жрец', roles: [] },
+        { id: 'other', mpi: 800, characterClass: 'Лучник', roles: [] },
+      ],
+      { teamCount: 2, teamSize: 2 },
+      11,
+    )
+    expect(result.sums['team-1']! + result.sums['team-2']!).toBe(1800)
+    expect(result.warnings).toContain(
+      'Для части игроков MPI неполный; баланс учитывает только известные значения.',
+    )
+  })
 })

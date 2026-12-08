@@ -45,30 +45,23 @@ export function balanceEntries(
   const roster = new Map(entries.map((entry) => [entry.id, entry]))
   const warnings: string[] = []
   const unassigned: string[] = []
-  const validMpis = entries.flatMap((entry) =>
-    typeof entry.mpi === 'number' &&
-    Number.isFinite(entry.mpi) &&
-    entry.mpi >= 0
-      ? [entry.mpi]
-      : [],
-  )
-  const fallbackMpi = validMpis.length
-    ? validMpis.reduce((sum, value) => sum + value, 0) / validMpis.length
-    : 0
   const scoreOf = (entry: BalanceEntry) => {
     if (entry.mpi === null || !Number.isFinite(entry.mpi) || entry.mpi < 0) {
-      return fallbackMpi
+      return null
     }
     return entry.mpi
   }
   const capacity = Math.max(0, Math.floor(constraints.teamSize))
 
-  for (const entry of entries) {
-    if (entry.mpi === null || !Number.isFinite(entry.mpi) || entry.mpi < 0) {
-      warnings.push(
-        `Для игрока ${entry.id} нет полного MPI; использовано среднее для расчёта.`,
-      )
-    }
+  if (
+    entries.some(
+      (entry) =>
+        entry.mpi === null || !Number.isFinite(entry.mpi) || entry.mpi < 0,
+    )
+  ) {
+    warnings.push(
+      'Для части игроков MPI неполный; баланс учитывает только известные значения.',
+    )
   }
 
   for (const entry of entries.filter((item) => item.lockedTeamId)) {
@@ -86,7 +79,10 @@ export function balanceEntries(
       continue
     }
     teams[teamId]!.push(entry.id)
-    sums[teamId]! += scoreOf(entry)
+    const score = scoreOf(entry)
+    if (score !== null) {
+      sums[teamId]! += score
+    }
   }
 
   const random = seededRandom(seed)
@@ -96,7 +92,14 @@ export function balanceEntries(
       entry,
       tie: random(),
     }))
-  pool.sort((a, b) => scoreOf(b.entry) - scoreOf(a.entry) || a.tie - b.tie)
+  pool.sort((a, b) => {
+    const left = scoreOf(a.entry)
+    const right = scoreOf(b.entry)
+    if (left === null || right === null) {
+      return left === right ? a.tie - b.tie : left === null ? 1 : -1
+    }
+    return right - left || a.tie - b.tie
+  })
 
   for (const { entry } of pool) {
     const choices = teamIds.filter((teamId) => teams[teamId]!.length < capacity)
@@ -131,7 +134,9 @@ export function balanceEntries(
           : 0)
       return (
         leftGap - rightGap ||
-        sums[left]! - sums[right]! ||
+        (scoreOf(entry) === null
+          ? teams[left]!.length - teams[right]!.length
+          : sums[left]! - sums[right]!) ||
         left.localeCompare(right)
       )
     })
@@ -140,7 +145,10 @@ export function balanceEntries(
       continue
     }
     teams[selected]!.push(entry.id)
-    sums[selected]! += scoreOf(entry)
+    const score = scoreOf(entry)
+    if (score !== null) {
+      sums[selected]! += score
+    }
   }
 
   for (const [teamId, ids] of Object.entries(teams)) {

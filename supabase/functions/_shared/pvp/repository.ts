@@ -1,4 +1,5 @@
 import type { Executor } from '../db/client.ts'
+import type { Json } from '../db/database.types.ts'
 import type { PvpFormat, PvpTournamentState } from '../contracts/pvp.ts'
 
 export const pvpRepository = {
@@ -7,6 +8,9 @@ export const pvpRepository = {
     values: {
       format: PvpFormat
       title: string
+      teamLimit: number
+      participantLimit: number
+      reserveSlots: number
       startsAt: string
       registrationClosesAt: string
       requireCheckIn: boolean
@@ -20,6 +24,9 @@ export const pvpRepository = {
       .values({
         format: values.format,
         title: values.title,
+        team_limit: values.teamLimit,
+        participant_limit: values.participantLimit,
+        reserve_slots: values.reserveSlots,
         starts_at: values.startsAt,
         registration_closes_at: values.registrationClosesAt,
         require_check_in: values.requireCheckIn,
@@ -46,6 +53,107 @@ export const pvpRepository = {
       .where('id', '=', tournamentId)
       .forUpdate()
       .executeTakeFirst()
+  },
+
+  listRegistrationStats(tx: Executor, tournamentId: string) {
+    return tx
+      .selectFrom('app.pvp_registrations as r')
+      .innerJoin('app.profiles as p', 'p.id', 'r.profile_id')
+      .select([
+        'r.id as registration_id',
+        'r.profile_id',
+        'r.character_name',
+        'r.character_class',
+        'r.role_preference',
+        'p.updated_at as profile_updated_at',
+        'p.pa',
+        'p.pz',
+        'p.bu',
+        'p.bd',
+        'p.hp',
+      ])
+      .where('r.tournament_id', '=', tournamentId)
+      .orderBy('r.created_at', 'asc')
+      .orderBy('r.id', 'asc')
+      .execute()
+  },
+
+  listRegistrationSnapshots(tx: Executor, tournamentId: string) {
+    return tx
+      .selectFrom('app.pvp_registrations')
+      .select(['id', 'profile_id', 'mpi_snapshot'])
+      .where('tournament_id', '=', tournamentId)
+      .orderBy('created_at', 'asc')
+      .orderBy('id', 'asc')
+      .execute()
+  },
+
+  countRegistrations(tx: Executor, tournamentId: string) {
+    return tx
+      .selectFrom('app.pvp_registrations')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .where('tournament_id', '=', tournamentId)
+      .executeTakeFirstOrThrow()
+  },
+
+  saveTournamentMpiSnapshot(
+    tx: Executor,
+    tournamentId: string,
+    snapshot: NonNullable<import('../db/database.types.ts').Json>,
+    at: string,
+  ) {
+    return tx
+      .updateTable('app.pvp_tournaments')
+      .set((eb) => ({
+        mpi_snapshot: snapshot,
+        version: eb('version', '+', 1),
+        updated_at: at,
+      }))
+      .where('id', '=', tournamentId)
+      .executeTakeFirst()
+  },
+
+  saveRegistrationMpiSnapshot(
+    tx: Executor,
+    registrationId: string,
+    snapshot: import('../db/database.types.ts').Json,
+  ) {
+    return tx
+      .updateTable('app.pvp_registrations')
+      .set({ mpi_snapshot: snapshot })
+      .where('id', '=', registrationId)
+      .executeTakeFirst()
+  },
+
+  saveRegistrationMpiSnapshots(
+    tx: Executor,
+    snapshots: Array<{ registrationId: string; snapshot: NonNullable<Json> }>,
+  ) {
+    return (async () => {
+      for (const { registrationId, snapshot } of snapshots) {
+        await tx
+          .updateTable('app.pvp_registrations')
+          .set({ mpi_snapshot: snapshot })
+          .where('id', '=', registrationId)
+          .executeTakeFirst()
+      }
+    })()
+  },
+
+  setGenerationSeed(tx: Executor, tournamentId: string, seed: number) {
+    return tx
+      .updateTable('app.pvp_tournaments')
+      .set({ generation_seed: seed })
+      .where('id', '=', tournamentId)
+      .executeTakeFirst()
+  },
+
+  existingTeamCount(tx: Executor, tournamentId: string) {
+    return tx
+      .selectFrom('app.pvp_teams')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .where('tournament_id', '=', tournamentId)
+      .executeTakeFirstOrThrow()
   },
 
   findCharacterClass(db: Executor, profileId: string) {

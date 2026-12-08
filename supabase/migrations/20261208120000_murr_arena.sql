@@ -37,6 +37,9 @@ create table app.pvp_tournaments (
   id uuid primary key default gen_random_uuid(),
   format text not null check (format in ('3x3', '6x6')),
   title text not null check (length(btrim(title)) between 1 and 120),
+  team_limit smallint not null default 32 check (team_limit between 2 and 100),
+  participant_limit smallint not null default 50 check (participant_limit between 6 and 1000),
+  reserve_slots smallint not null default 0 check (reserve_slots between 0 and 44),
   state text not null default 'draft' check (state in (
     'draft', 'registration', 'check_in', 'team_formation', 'drafting',
     'scheduled', 'running', 'completed', 'cancelled'

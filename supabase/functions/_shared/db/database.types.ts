@@ -2611,12 +2611,15 @@ export type Database = {
           generation_seed: number | null
           id: string
           mpi_snapshot: NonNullable<Json>
+          participant_limit: number
           registration_closes_at: string
           require_check_in: boolean
+          reserve_slots: number
           settings: NonNullable<Json>
           settings_version: number
           starts_at: string
           state: string
+          team_limit: number
           title: string
           updated_at: string
           version: number
@@ -2631,12 +2634,15 @@ export type Database = {
           generation_seed?: number | null
           id?: string
           mpi_snapshot?: NonNullable<Json>
+          participant_limit?: number
           registration_closes_at: string
           require_check_in?: boolean
+          reserve_slots?: number
           settings?: NonNullable<Json>
           settings_version?: number
           starts_at: string
           state?: string
+          team_limit?: number
           title: string
           updated_at?: string
           version?: number
@@ -2650,12 +2656,15 @@ export type Database = {
           generation_seed?: number | null
           id?: string
           mpi_snapshot?: NonNullable<Json>
+          participant_limit?: number
           registration_closes_at?: string
           require_check_in?: boolean
+          reserve_slots?: number
           settings?: NonNullable<Json>
           settings_version?: number
           starts_at?: string
           state?: string
+          team_limit?: number
           title?: string
           updated_at?: string
           version?: number
