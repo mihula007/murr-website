@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { AccessProvider } from '@/app/access'
 import { OfficerPermissionsPage } from '@/features/officer-permissions/permissions-page'
+import { OFFICER_PERMISSION_CODES } from '../supabase/functions/_shared/contracts/officer-permissions.ts'
 import { renderWithRouter } from './support/render-with-router'
 
 const apiMock = vi.hoisted(() => ({
@@ -82,7 +83,9 @@ describe('Мастерка', () => {
   it('starts with every switch off and the save button disabled', async () => {
     await renderPage()
 
-    expect(screen.getAllByRole('switch')).toHaveLength(25)
+    expect(screen.getAllByRole('switch')).toHaveLength(
+      OFFICER_PERMISSION_CODES.length,
+    )
     expect(
       screen.getByRole('switch', { name: 'Создавать тактические доски' }),
     ).not.toBeChecked()
@@ -101,6 +104,9 @@ describe('Мастерка', () => {
       screen.getByRole('switch', {
         name: 'Корректировать завершённое мероприятие',
       }),
+    ).not.toBeChecked()
+    expect(
+      screen.getByRole('switch', { name: 'Управлять PvP-турнирами' }),
     ).not.toBeChecked()
     expect(
       screen.getByRole('switch', { name: 'Разбирать новые заявки' }),
