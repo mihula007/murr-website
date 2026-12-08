@@ -4,7 +4,7 @@
 
 **Goal:** Build the complete internal Murr Arena system for 3×3 and 6×6 tournaments, from registration through teams, matches, results, prizes, and history.
 
-**Architecture:** Add one `pvp` domain to the existing Edge Function `api`, with normalized Postgres tables, shared Zod contracts, transaction-backed services, and focused repositories. Add two internal routes, `/arena/3x3` and `/arena/6x6`, backed by the existing TanStack and virtual-list patterns. Reuse the current profile, permissions, notifications, and messenger gateways; never create an ordinary event automatically.
+**Architecture:** Add one `pvp` domain to the existing Edge Function `api`, with normalized Postgres tables, shared Zod contracts, transaction-backed services, and focused repositories. Add three internal routes, `/arena/3x3`, `/arena/6x6`, and `/arena/hall`, backed by the existing TanStack and virtual-list patterns. The hall route uses a server-side format filter including a combined view. Reuse the current profile, permissions, notifications, and messenger gateways; never create an ordinary event automatically.
 
 **Tech Stack:** TypeScript strict, React 19, TanStack Router/Query/Form/Table, Zod, Tailwind 4 theme tokens, Supabase Postgres and the single Edge Function `api`, Vitest, pgTAP, and Playwright. No new dependencies.
 
@@ -229,12 +229,25 @@
 - [x] Write Playwright cases for both formats, member access, officer permission, create/publish/register consent, no auto-created ordinary event, and 320 px layout. Per the project rule, do not run E2E locally.
 - [ ] Add Playwright cases for Premade, Balanced, Draft, check-in/lock, bracket, judge score, dispute, completion, notifications, and archive; exercise fake bot endpoints for Telegram/MAX/VK.
 - [ ] Run unit/component tests, `npm run test:server`, `npm run supabase:test`, `npm run check:quick`, and `npm run security:check`. Do not run E2E locally; CI runs it after the owner accepts and the site is pushed at step 6.
-- [ ] Review all AR-01–AR-37/OFP-15–16 criteria against code and tests; verify resource estimates without claiming cloud measurements.
+- [ ] Review all AR-01–AR-38/OFP-15–16 criteria against code and tests; verify resource estimates without claiming cloud measurements.
 - [ ] Commit `feat(arena): complete PvP tournament module` with clean `git status`.
+
+## Task 17: Standalone Hall of Fame
+
+**Files:** `src/app/navigation.ts`, `src/app/router.ts`, `src/routes/arena.tsx`, `src/features/arena/api.ts`, `query-keys.ts`, new `hall-of-fame-page.tsx`, `arena-page.tsx`; `_shared/contracts/pvp.ts`, `_shared/pvp/service.ts`, `repository.ts`; tests `tests/pvp/navigation.test.ts`, `tests/arena-hall.test.tsx`, `tests/server/pvp.test.ts`.
+
+**Interfaces:** Add the internal route `/arena/hall` as the third child of category `arena`, labeled «Зал славы». The page calls `pvp/hall-of-fame` with `format: 'all' | '3x3' | '6x6'`; the server applies the format and completed-tournament filters before cursor pagination. Include tournament format in hall rows so combined results remain identifiable. Keep the tournament archive on each format route, remove the embedded Hall of Fame panel from `ArenaPage`, and key the infinite query by selected filter.
+
+- [ ] Write failing tests for the three navigation paths and «Murr Arena» category label; protect `/arena/hall` from guest, applicant, and reader roles; render all-format, 3×3 and 6×6 filters and assert the selected server request; test mixed-format server results and cursor continuation.
+- [ ] Run focused Vitest and server tests; verify missing path/filter behavior is the reason for failure.
+- [ ] Add a Hall of Fame format schema that accepts only `all`, `3x3`, or `6x6`; query completed tournament results with the selected format filter before applying the existing stable cursor; return each result's format.
+- [ ] Add the internal route and standalone responsive page with all-format default, explicit filter, empty/error/loading states, and cursor continuation; remove the embedded Hall panel and update format-specific navigation.
+- [ ] Run the focused component, navigation, and server tests; verify route access for every role and that changing filters resets pagination.
+- [ ] Commit `feat(arena): add standalone hall of fame`.
 
 ## Manual Review Setup (Project Step 4)
 
-Run `npm run review:prepare`; keep `npm run e2e:functions` and `npm run dev` in the background. In this session, the default local ports were occupied by another workspace, so the review stack was prepared on isolated ports 55431–55434 and the seed was written only there. Provide `http://127.0.0.1:5173`, the temporary seed logins and `TEST_PASSWORD`, and a check list for member, captain, judge, organizer, master and admin. Show both formats, a full tournament cycle, an officer with/without `pvp.manage`, draft/judge/bracket at 320 px and on desktop, linked notifications through the local bot mocks, and confirm an ordinary event was not created automatically. The 320, 768, 1366, 1440, 1920, 2560, and 3440 px page widths were checked for horizontal overflow. Wait for «Принять и выложить на сайт» or «Есть замечания» before proceeding.
+Run `npm run review:prepare`; keep `npm run e2e:functions` and `npm run dev` in the background. In this session, the default local ports were occupied by another workspace, so the review stack was prepared on isolated ports 55431–55434 and the seed was written only there. Provide `http://127.0.0.1:5173`, the temporary seed logins and `TEST_PASSWORD`, and a check list for member, captain, judge, organizer, master and admin. Show both formats, standalone Hall of Fame with each filter, a full tournament cycle, an officer with/without `pvp.manage`, draft/judge/bracket at 320 px and on desktop, linked notifications through the local bot mocks, and confirm an ordinary event was not created automatically. The 320, 768, 1366, 1440, 1920, 2560, and 3440 px page widths were checked for horizontal overflow. Wait for «Принять и выложить на сайт» or «Есть замечания» before proceeding.
 
 ## Release (Project Step 6)
 
