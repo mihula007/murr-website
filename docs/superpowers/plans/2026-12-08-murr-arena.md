@@ -173,7 +173,7 @@
 - [x] Write fake-gateway tests covering self-notification exclusion, duplicate source, Telegram/MAX/VK linked delivery, blocked links, failure isolation, and safe logs.
 - [x] Run focused Arena notification and lifecycle tests: 16 passed.
 - [x] Implement post-commit delivery through existing gateways, preserving bell/push rows and catching failures per channel; connect registration opening, team invitations/acceptance, check-in, draft turn, schedule publication, match approval, tournament completion, and award issuance.
-- [x] Run all 558 server tests, including the Telegram, MAX and VK gateways. The complete database suite has two unrelated failures in `stage3_account.test.sql` (legacy function/trigger counts); the Arena SQL file passes.
+- [x] Run all 558 server tests, including the Telegram, MAX and VK gateways. The two legacy database count assertions in `stage3_account.test.sql` were updated to verify named profile functions and triggers after later schema additions; all 19 assertions in that file pass on the isolated stack.
 - [x] Commit `feat(arena): notify players through linked channels` (`fa0e06a`).
 
 ## Task 12: Member and Organizer Data Hooks and Overview

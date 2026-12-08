@@ -35,17 +35,22 @@ select is(
 
 select is(
   (select count(*)::int from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'app'),
+    where n.nspname = 'app' and p.proname = 'create_push_preferences_for_profile'),
   1,
-  'в app есть только функция создания push-настроек профиля'
+  'функция создания push-настроек профиля сохранена'
 );
 
 select is(
   (select count(*)::int from pg_trigger tg join pg_class c on c.oid = tg.tgrelid
     join pg_namespace n on n.oid = c.relnamespace
-    where n.nspname = 'app' and not tg.tgisinternal),
+    where n.nspname = 'app' and c.relname = 'profiles' and not tg.tgisinternal
+      and tg.tgname in (
+        'profiles_create_push_preferences',
+        'board_access_revoked_after_role_change',
+        'board_access_revoked_before_profile_delete'
+      )),
   3,
-  'в app есть триггер push-настроек профиля и два триггера отзыва досок'
+  'триггеры push-настроек и отзыва доступа досок на месте'
 );
 
 select is((select count(*)::int from app.character_classes), 18, '18 классов в справочнике');

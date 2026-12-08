@@ -78,16 +78,18 @@ describe('оболочка приложения', () => {
       'Клан',
       'Сообщество',
       'Калькулятор',
+      'Murr Arena',
     ])
   })
 
-  it('администратор видит четыре категории', async () => {
+  it('администратор видит пять категорий', async () => {
     await renderApp({ role: 'admin' })
     await screen.findByRole('link', { name: 'Аккаунт' })
     expect(categoryButtons().map((button) => button.textContent)).toEqual([
       'Клан',
       'Сообщество',
       'Калькулятор',
+      'Murr Arena',
       'Управление',
     ])
   })
@@ -95,7 +97,7 @@ describe('оболочка приложения', () => {
   it('категории не показывают рамку клавиатурного фокуса', async () => {
     await renderApp({ role: 'admin' })
     await screen.findByRole('link', { name: 'Аккаунт' })
-    expect(categoryButtons()).toHaveLength(4)
+    expect(categoryButtons()).toHaveLength(5)
     for (const button of categoryButtons()) {
       expect(button).toHaveClass('focus-visible:outline-none')
     }
