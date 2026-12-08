@@ -1,0 +1,239 @@
+# Murr Arena Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Work only in `main` as required by `AGENTS.md`; do not create a branch or worktree. Each task is test-first and ends with a checked commit.
+
+**Goal:** Build the complete internal Murr Arena system for 3×3 and 6×6 tournaments, from registration through teams, matches, results, prizes, and history.
+
+**Architecture:** Add one `pvp` domain to the existing Edge Function `api`, with normalized Postgres tables, shared Zod contracts, transaction-backed services, and focused repositories. Add two internal routes, `/arena/3x3` and `/arena/6x6`, backed by the existing TanStack and virtual-list patterns. Reuse the current profile, permissions, notifications, and messenger gateways; never create an ordinary event automatically.
+
+**Tech Stack:** TypeScript strict, React 19, TanStack Router/Query/Form/Table, Zod, Tailwind 4 theme tokens, Supabase Postgres and the single Edge Function `api`, Vitest, pgTAP, and Playwright. No new dependencies.
+
+**Spec:** [Murr Arena requirements](../../requirements/28-arena.md) and [approved design](../specs/2026-12-08-murr-arena-design.md).
+
+## Global Constraints
+
+- Use Node.js 24 and the existing exact dependency versions; install with `npm clean-install` only when the lockfile or Node version changes.
+- All application reads and writes go through the existing `api` Edge Function; client writes use TanStack Query `useMutation` and `callApi`.
+- Never trust client authorization or calculations for state transitions, team validity, draft order, results, standings, or awards.
+- Use only Supabase Free. Keep Arena below its additional resource targets: egress 100 MB/month, logs 20 MB/month, 10,000 function calls/month, 40,000 Realtime messages/month, and about 10 MB database growth in its first year; report measurements as estimates unless measured in cloud.
+- Do not add a continuous client poll or permanent scheduled Arena check. Active match/draft updates use one subscription per open tournament. Auto-pick Cron exists only while a timed draft with auto-pick is active and is removed when none remain.
+- Keep user-facing text and documentation in Russian; use Murr design tokens and components, not new UI packages or raw HTML injection.
+- Keep tournament and match history relational. JSONB is for versioned settings and snapshots, not unbounded history.
+- Lists with more than 50 records use cursor pagination, server filters, `useInfiniteQuery`, and the existing virtual list. Lists capped at 50 return all rows with a server-side cap.
+- A tournament does not create an event in the existing events module. The organizer may create one manually when needed.
+- E2E tests are written here and run only at deployment step 6; server tests and pgTAP run before manual review.
+
+## Review Focus
+
+- An officer without `pvp.manage`, a candidate, a reader, or a guest attempts every protected route and API operation; the operation must be rejected even when called directly. Pin in `tests/server/pvp.test.ts` and `tests/pvp/navigation.test.ts`.
+- Two captains select the same last available player at once, or a request is replayed; exactly one valid draft pick is recorded. Pin in `tests/server/pvp.test.ts` and the draft constraints in pgTAP.
+- An MPI input has missing stats, a zero class median, or only one valid component; no fake zeros or divide-by-zero result is produced. Pin in `tests/pvp/mpi.test.ts`.
+- Registration closes while a player is cancelling or a captain is changing a team; only the allowed pre-close action commits, and locked rosters remain organizer-only. Pin in `tests/server/pvp.test.ts`.
+- A judge submits the same score twice, a captain disputes after judge approval, or a result correction would affect a started match; duplicates are idempotent and dependent results do not silently change. Pin in `tests/server/pvp.test.ts`.
+
+---
+
+## File Map
+
+- Create `supabase/migrations/20261208120000_murr_arena.sql` for Arena tables, constraints, indexes, RLS/service-only grants, `pvp.manage` persistence, and conditional draft-expiry scheduling.
+- Modify `supabase/functions/_shared/contracts/officer-permissions.ts`, `supabase/functions/_shared/officer-permissions/service.ts`, and `src/features/officer-permissions/permissions-page.tsx` to expose and enforce `pvp.manage`.
+- Create `supabase/functions/_shared/contracts/pvp.ts`, `supabase/functions/_shared/pvp/service.ts`, `repository.ts`, `algorithms/mpi.ts`, `algorithms/balance.ts`, `algorithms/draft.ts`, `algorithms/schedule.ts`, `algorithms/standings.ts`, and `notifications.ts`.
+- Modify `supabase/functions/_shared/app.ts`, `db/schema.ts`, and generated `db/database.types.ts` to register the domain and generated table types.
+- Modify `src/app/navigation.ts`, `src/app/router.ts`, and `src/app/shell/app-shell.tsx`; create `src/routes/arena.tsx` and `src/features/arena/` components.
+- Create `src/features/arena/api.ts`, `query-keys.ts`, format overview, tournament list/detail/editor, registration/check-in, teams, balancing, draft, bracket, match/judge, dispute, rewards, and hall-of-fame views. All forms use TanStack Form + Zod and `useUnsavedChangesGuard`.
+- Create `tests/pvp/mpi.test.ts`, `balance.test.ts`, `draft.test.ts`, `schedule.test.ts`, `navigation.test.ts`, and `arena-page.test.tsx`; create `tests/server/pvp.test.ts` and `supabase/tests/database/pvp_arena.test.sql`.
+- Modify `scripts/seed-dev.ts` for local 3×3 and 6×6 scenarios and create `e2e/pvp-arena.spec.ts` for step 6.
+
+## Task 1: Organizer Permission and Navigation
+
+**Files:** `contracts/officer-permissions.ts`, `supabase/migrations/20261208120000_murr_arena.sql`, `src/app/navigation.ts`, `src/app/router.ts`, `src/routes/arena.tsx`, `src/features/officer-permissions/permissions-page.tsx`, `src/app/shell/app-shell.tsx`; tests `tests/pvp/navigation.test.ts`, `tests/navigation.test.ts`, `tests/server/officer-permissions.test.ts`.
+
+**Interfaces:** Add the fixed permission code `pvp.manage` with the label «Управлять PvP-турнирами». Add category `arena` and two `INTERNAL_ROLES` sections (`3×3`, `6×6`). `RouteGate` protects both routes for internal roles; its management controls are enabled only for master/admin or an officer with this permission. Master/admin can grant or revoke the officer permission in «Мастерка».
+
+- [ ] Write failing tests for the category and its two paths, route access for every role, hidden controls without `pvp.manage`, and save/read of the new permission.
+- [ ] Run `npx vitest run tests/pvp/navigation.test.ts tests/navigation.test.ts` and `npm run test:server -- tests/server/officer-permissions.test.ts`; confirm failures specifically name the missing permission/category.
+- [ ] Implement the permission catalog, `Masterka` switch, navigation sections, route gate, and shell’s full-width `/arena/*` layout; extend the permission constraint in the new migration.
+- [ ] Re-run the targeted tests and confirm member/officer/master/admin visibility and server permission behavior.
+- [ ] Commit `feat(arena): add protected 3x3 and 6x6 entry points`.
+
+## Task 2: Relational Model and Shared Contracts
+
+**Files:** `supabase/migrations/20261208120000_murr_arena.sql`, `supabase/functions/_shared/db/schema.ts`, generated `database.types.ts`, `contracts/pvp.ts`, `tests/server/pvp.test.ts`, `supabase/tests/database/pvp_arena.test.sql`.
+
+**Interfaces:** Define zod request/response contracts and table types for tournaments, registrations, teams, team membership/requests, draft picks, matches, round scores, match lineups, disputes, rewards, and audit entries. All rows link to existing profile IDs; each tournament stores a format (`3x3` or `6x6`), state, versioned settings, and MPI snapshot configuration.
+
+- [ ] Write pgTAP tests for FK behavior, valid formats/states, uniqueness of one registration per user and one team membership per tournament, <=50 team members/requests/disputes, service-only access, cursor indexes, and audit insert-only rules.
+- [ ] Run `npm run supabase:test`; confirm the new Arena assertions fail before migration.
+- [ ] Add normalized tables, unique/check constraints, justified indexes, RLS and service-role grants. Store only bounded configuration/snapshots in JSONB; keep audit and match history in rows.
+- [ ] Run `npm run supabase:types` and update `db/schema.ts`; rerun pgTAP and confirm the constraints and access rules pass.
+- [ ] Commit `feat(arena): add tournament storage and contracts`.
+
+## Task 3: MPI and Team-Formation Algorithms
+
+**Files:** `supabase/functions/_shared/pvp/algorithms/mpi.ts`, `balance.ts`, `draft.ts`; tests `tests/pvp/mpi.test.ts`, `balance.test.ts`, `draft.test.ts`.
+
+**Interfaces:** `computeClassBaselines(roster)` returns per-class medians; `calculateMpi(stats, baselines, weights)` returns a versioned score plus missing/invalid-field metadata; `balanceEntries(entries, constraints, seed)` returns a reproducible preview; `snakePickOrder(captainCount, round)` returns the turn sequence.
+
+- [ ] Write failing tests for the 25/25/10/30/10 weighted normalized formula, medians for odd/even data, missing values, invalid/zero baselines, absent class data, normalized valid weights, repeated classes, role coverage, locked players, imperfect balances, and deterministic seeds.
+- [ ] Run `npx vitest run tests/pvp/mpi.test.ts tests/pvp/balance.test.ts tests/pvp/draft.test.ts`; confirm failures are about missing calculations.
+- [ ] Implement pure deterministic functions. Do not write to the database during previews; return explicit warnings for incomplete stats or unsatisfied constraints.
+- [ ] Run the targeted tests and verify identical inputs/seed yield identical output.
+- [ ] Commit `feat(arena): calculate MPI and balance previews`.
+
+## Task 4: Tournament Lifecycle, Registration, and Check-in
+
+**Files:** `pvp/service.ts`, `pvp/repository.ts`, `contracts/pvp.ts`, route wiring in `_shared/app.ts`; tests `tests/server/pvp.test.ts` and `supabase/tests/database/pvp_arena.test.sql`.
+
+**Interfaces:** Implement list/detail/create/update/publish/cancel/transition operations; register/cancel-registration/check-in; organizer roster/check-in status; and a single server-side lifecycle transition function. Registration closes at the configured deadline. Players may cancel or leave until registration closes; after closure only the organizer changes entries. Every write is transactional and checks actor, current state, Moscow-time deadline, tournament format, role, and idempotency.
+
+- [ ] Write failing server tests for guest/applicant/reader denial, member registration, one registration per user, draft validation, start/end timestamps, cancellation before/after close, check-in windows, organizer-only post-close corrections, repeated requests, and audited transitions.
+- [ ] Run `npm run test:server -- tests/server/pvp.test.ts`; confirm the access and state assertions fail before service implementation.
+- [ ] Implement repositories and services with row locks on tournament/entry state, server-controlled transitions, transaction-scoped audit writes, and no client-controlled status assignment.
+- [ ] Run the server tests and relevant pgTAP file; confirm concurrent close/cancel operations cannot violate state.
+- [ ] Commit `feat(arena): manage tournament lifecycle and registration`.
+
+## Task 5: Premade Teams and Roster Lock
+
+**Files:** `_shared/pvp/service.ts`, `repository.ts`, `contracts/pvp.ts`; tests `tests/server/pvp.test.ts` and pgTAP.
+
+**Interfaces:** Create/rename team, invite member, apply to team, accept/decline request, leave/kick, set substitute, transfer captain, ready/unready, lock roster, organizer replacement. Main roster size is the selected format (3 or 6); organizer-configured substitutes keep the combined team at <=50.
+
+- [ ] Write failing tests for captain ownership, self-service cutoff at registration close, unique membership, invitation/application conflicts, one captain, format-size validation, reserve handling, ready status, lock rules, and audited organizer changes after lock.
+- [ ] Run the server test and pgTAP assertions; confirm constraints fail on a duplicate member/captain.
+- [ ] Implement transactional team operations and compact comparison summaries; reject every member/captain write after registration close unless organizer-authorized.
+- [ ] Run targeted server and pgTAP tests; verify invalid or replayed actions leave team data unchanged.
+- [ ] Commit `feat(arena): add premade teams and roster controls`.
+
+## Task 6: Balanced Team Formation and MPI Snapshots
+
+**Files:** `_shared/pvp/service.ts`, `repository.ts`, `algorithms/mpi.ts`, `algorithms/balance.ts`; tests `tests/pvp/balance.test.ts`, `tests/server/pvp.test.ts`.
+
+**Interfaces:** Add operations to freeze class baselines and entrant stats, preview/reseed balance, fix a player to a team, move/swap players, validate constraints, and commit a final arrangement. Persist one tournament-level MPI configuration/baseline and one immutable entry snapshot; organizer may re-freeze only before competition starts.
+
+- [ ] Write failing tests for snapshot stability after profile changes, same-seed reproducibility, locked players, team size, class/role restrictions, unsupported perfect balance, odd participant counts and reserve choices.
+- [ ] Run targeted pure and server tests; confirm snapshots and final validation are missing.
+- [ ] Implement snapshot, preview and server commit paths; never persist intermediate previews.
+- [ ] Run tests and verify the server rejects client-tampered MPI or an invalid final composition.
+- [ ] Commit `feat(arena): freeze MPI and commit balanced teams`.
+
+## Task 7: Captain Draft, Realtime, and Conditional Timeout
+
+**Files:** `_shared/pvp/service.ts`, `repository.ts`, `algorithms/draft.ts`, `app.ts`, migration scheduling function; tests `tests/server/pvp.test.ts`, `tests/pvp/draft.test.ts`, `supabase/tests/database/pvp_arena.test.sql`.
+
+**Interfaces:** Implement captain assignment/order, draft start/pause/resume, pick/organizer override/correction, next-turn calculation, state read, and a cron-secret-protected due-turn operation. A pick is atomic and keyed by tournament/turn; one active tournament uses one Realtime topic.
+
+- [ ] Write failing tests for snake order, pick authorization, double pick, same-player concurrent pick, pause/resume, organizer correction, expired auto-pick on/off, stale client, restart recovery, and duplicate timeout invocation.
+- [ ] Run unit, server and pgTAP tests; confirm races currently allow invalid duplicate selections.
+- [ ] Implement locked draft rows and idempotency. When auto-pick is enabled, enable a one-minute Cron only while an active timed auto-pick draft exists; remove the job after the last such draft ends. Recheck all due turns by `deps.now()`; do not call the function every minute when no such draft exists.
+- [ ] Run targeted tests and prove no pick is duplicated and the Cron-secret route rejects ordinary users.
+- [ ] Commit `feat(arena): implement transactional captain draft`.
+
+## Task 8: Tournament Generators and Standings
+
+**Files:** `_shared/pvp/algorithms/schedule.ts`, `standings.ts`, repository/service calls; tests `tests/pvp/schedule.test.ts`, `tests/server/pvp.test.ts`.
+
+**Interfaces:** Generate Round Robin (including odd teams/byes), Single Elimination (including BYE), and configurable group stage/playoffs. Store a stable generation seed and stage/round/match links. `computeStandings(matches, tiebreakRules)` returns a preview; server transition computes official places and only advances after an approved result.
+
+- [ ] Write failing tests for no duplicate pairings, no simultaneous team matches, odd-team rests, valid BYEs, supported bracket sizes, group distributions, organizer-selected playoff qualifiers, points (3/0), head-to-head, round difference, rounds won and additional tiebreak matches.
+- [ ] Run `npx vitest run tests/pvp/schedule.test.ts`; confirm each generator/standing rule fails for its expected missing function.
+- [ ] Implement deterministic local generators and server validation/persistence; retain preview without database writes until organizer confirms.
+- [ ] Run pure and server tests, including no promotion before final approval.
+- [ ] Commit `feat(arena): generate schedules and standings`.
+
+## Task 9: Matches, Judge Panel, Disputes, and Corrections
+
+**Files:** `_shared/pvp/service.ts`, `repository.ts`, `contracts/pvp.ts`; tests `tests/server/pvp.test.ts`, pgTAP.
+
+**Interfaces:** Implement match detail/list, readiness, start, round score/draw/replay/warning/comment, BO1/BO3/BO5 final approval, captain dispute before judge approval, organizer resolution, technical result, result correction with reason, and guarded dependent progression. Preserve actual lineup per match.
+
+- [ ] Write failing tests for judge assignment and participant exclusion, ready checks, round counts to win, repeated score posts, captain challenge window, organizer resolution, no-show/tie/replay rules from the tournament contract, correction after approval, audit details, and dependent matches already started/completed.
+- [ ] Run `npm run test:server -- tests/server/pvp.test.ts`; confirm state/authorization assertions fail before implementation.
+- [ ] Implement locked, transactional actions and idempotency keys; do not silently rewrite started/completed dependent matches.
+- [ ] Run server tests and pgTAP, including simultaneous judge actions and participant-as-judge denial.
+- [ ] Commit `feat(arena): add judging and dispute workflow`.
+
+## Task 10: Rewards, Results, Personal History, and Hall of Fame
+
+**Files:** `_shared/pvp/service.ts`, `repository.ts`, `contracts/pvp.ts`; tests `tests/server/pvp.test.ts`.
+
+**Interfaces:** Persist configurable prize places/items/currency and per-player award status without transferring game assets. Add large-list API operations for tournament archive, all tournament matches, personal matches, judge matches, hall of fame, teams, entries and draft pool. Use the approved cursor order plus `id`; small team roster, requests and dispute lists are capped at 50.
+
+- [ ] Write failing tests for award allocation/status, completed-only hall of fame, format filters, cursor page continuity across insertions, filter reset, response limits, and no service key/data leakage.
+- [ ] Run the server tests and confirm unauthorized filters/page cursors fail.
+- [ ] Implement cursor repositories with `limit + 1`, `encodeCursor`/`decodeCursor`/`splitPage`, server filtering/search and narrow selections.
+- [ ] Run server tests and query-plan checks for the new cursor indexes.
+- [ ] Commit `feat(arena): add tournament history and prize records`.
+
+## Task 11: Audit and Notifications
+
+**Files:** `_shared/pvp/notifications.ts`, `_shared/pvp/service.ts`, existing Telegram/MAX/VK gateways and repositories, `_shared/notifications/service.ts` only if a shared extension is needed; tests `tests/server/pvp.test.ts`, messenger server tests.
+
+**Interfaces:** Use `notify(tx, …)` for the bell and existing push queue. After the Arena transaction commits, send a concise private message to every active linked Telegram/MAX/VK account. Notification sources include invitation/acceptance, registration opening, check-in, draft turn, schedule/match changes, advancement, tournament completion, and award. One failed channel does not cancel the Arena action or erase the site notification.
+
+- [ ] Write failing fake-gateway tests for each event recipient, self-notification exclusion, duplicate source, all three linked channel combinations, inactive/unlinked channel, failure isolation, and no secrets/full request bodies in logs.
+- [ ] Run targeted notification and gateway tests; confirm the new events do not currently send.
+- [ ] Implement post-commit delivery through existing gateways, preserving bell/push rows and catching failures per channel.
+- [ ] Run server tests for Telegram, MAX and VK separately and together.
+- [ ] Commit `feat(arena): notify players through linked channels`.
+
+## Task 12: Member and Organizer Data Hooks and Overview
+
+**Files:** `src/features/arena/api.ts`, `query-keys.ts`, overview/list/tournament detail components, route component; tests `tests/pvp/arena-page.test.tsx`.
+
+**Interfaces:** Use typed `callApi` operations only. Large lists use `useInfiniteQuery`; small lists use `useQuery`. Every write uses `useMutation` and updates only the affected Arena cache keys in `onSuccess`. Format route is the source of the 3×3/6×6 filter.
+
+- [ ] Write failing component/API tests for each format route, role-specific actions, loading/error/empty states, tournament filters, page continuation, and mutation cache updates.
+- [ ] Run the targeted Vitest tests; confirm expected routes and components are missing.
+- [ ] Implement the member overview, tournament list/detail, teams, my-matches and hall-of-fame interfaces using existing page states and virtual lists.
+- [ ] Run targeted component tests and check desktop and 320 px layouts in the local browser after the full module is ready.
+- [ ] Commit `feat(arena): add member tournament views`.
+
+## Task 13: Tournament Builder and Registration UI
+
+**Files:** `src/features/arena/tournament-editor.tsx`, `registration-panel.tsx`, `check-in-panel.tsx`, shared form components; tests `tests/pvp/arena-page.test.tsx`.
+
+**Interfaces:** Build a multi-section responsive form for every approved field in AR-07, draft save/preview, validation before publish, participant character/role selection, consent, cancellation before close, reserve list, and check-in. Use TanStack Form/Zod and `useUnsavedChangesGuard`.
+
+- [ ] Write failing tests for required fields, opening/closing windows, 3×3/6×6 defaults, draft preview, invalid publish, unsaved navigation warning, character selection, one user/one entry, self-cancel cutoff and check-in status.
+- [ ] Run targeted tests and confirm the form behavior fails as expected.
+- [ ] Implement tournament builder and player registration/check-in views; keep all server decisions authoritative.
+- [ ] Run tests and inspect validation/errors, keyboard operation and safe-area mobile layout.
+- [ ] Commit `feat(arena): build tournament and registration forms`.
+
+## Task 14: Team, Balance, and Draft UI
+
+**Files:** `src/features/arena/team-panel.tsx`, `balance-panel.tsx`, `draft-panel.tsx`, team cards and player list; tests `tests/pvp/arena-page.test.tsx`.
+
+- [ ] Write failing tests for premade application/invitation, captain-only actions, balance preview and locked players, warning display, confirm-final-roster flow, draft queue/history/timer, organizer override, and keyboard/mobile one-handed controls.
+- [ ] Run targeted tests and confirm the new controls are absent.
+- [ ] Implement responsive team comparison cards, available-player virtual list, captain queue, live team MPI, history and mobile tabbed views; no critical control is hover-only.
+- [ ] Run tests and verify losing Realtime connection shows stale state and resynchronizes from server on reconnect.
+- [ ] Commit `feat(arena): add team formation and draft controls`.
+
+## Task 15: Bracket, Match, Judge, Dispute, and Reward UI
+
+**Files:** `src/features/arena/bracket.tsx`, `match-card.tsx`, `judge-panel.tsx`, `dispute-panel.tsx`, `reward-panel.tsx`; tests `tests/pvp/arena-page.test.tsx`.
+
+- [ ] Write failing tests for desktop rounds/columns, mobile round cards, current/next match, BO1/3/5 buttons, readiness, score idempotency state, challenge-before-approval, organizer resolution, correction reason, and award recording.
+- [ ] Run targeted tests and confirm the new panels/controls are absent.
+- [ ] Implement full-width bracket and mobile stage-by-stage presentation; implement large, clear judge controls and states without per-second requests.
+- [ ] Run tests and confirm no horizontal page overflow at 320 px and no results are shown as approved before server confirmation.
+- [ ] Commit `feat(arena): add bracket, judging, and rewards views`.
+
+## Task 16: Seed Data and End-to-End Acceptance
+
+**Files:** `scripts/seed-dev.ts`, `e2e/pvp-arena.spec.ts`, any final API/client fixes; `tests/pvp/*`, `tests/server/pvp.test.ts`, `supabase/tests/database/pvp_arena.test.sql`.
+
+- [ ] Add local-only sample tournaments for both formats, registrations, teams, judge assignments, active/completed matches, award statuses, and users with/without `pvp.manage`. Do not add or copy data to production.
+- [ ] Write Playwright cases for both formats, member access, organizer permission, create/publish/register, Premade, Balanced, Draft, check-in/lock, round robin and elimination, judge score, dispute, completion, notification, archive, and mobile layouts. Exercise the fake bot endpoints for Telegram/MAX/VK where linked delivery is shown.
+- [ ] Run unit/component tests, `npm run test:server`, `npm run supabase:test`, `npm run check:quick`, and `npm run security:check`. Do not run E2E locally; CI runs it after the owner accepts and the site is pushed at step 6.
+- [ ] Review all AR-01–AR-37/OFP-15–16 criteria against code and tests; verify resource estimates without claiming cloud measurements.
+- [ ] Commit `feat(arena): complete PvP tournament module` with clean `git status`.
+
+## Manual Review Setup (Project Step 4)
+
+Run `npm run review:prepare`; keep `npm run e2e:functions` and `npm run dev` in the background. Provide `http://127.0.0.1:5173`, the temporary seed logins and `TEST_PASSWORD`, and a check list for member, captain, judge, organizer, master and admin. Show both formats, a full tournament cycle, an officer with/without `pvp.manage`, draft/judge/bracket at 320 px and on desktop, linked notifications through the local bot mocks, and confirm an ordinary event was not created automatically. Check widths 3440, 2560, 1920, 1600, 1440, 1366, 1280, tablet, and 320 px. Wait for «Принять и выложить на сайт» or «Есть замечания» before proceeding.
+
+## Release (Project Step 6)
+
+Only after explicit manual acceptance: run the project’s clean-status and security checks, push `main`, inspect the release plan and CI, use `npm run release -- --yes`, verify `https://pwmurr.ru`, then stop local site/functions/Supabase processes. Do not publish, push, or run cloud release commands before acceptance.
