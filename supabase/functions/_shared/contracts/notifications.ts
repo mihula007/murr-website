@@ -32,6 +32,14 @@ export const NOTIFICATION_KINDS = [
   'group_leader',
   'role_changed',
   'messenger_reminder',
+  'pvp_team_invitation',
+  'pvp_registration_open',
+  'pvp_check_in',
+  'pvp_draft_turn',
+  'pvp_match_update',
+  'pvp_result_update',
+  'pvp_tournament_complete',
+  'pvp_reward',
 ] as const
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number]
 

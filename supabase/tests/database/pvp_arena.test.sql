@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(51);
+select plan(52);
 
 select has_table('app', 'pvp_tournaments', 'таблица турниров создана');
 select has_table('app', 'pvp_registrations', 'таблица регистраций создана');
@@ -172,6 +172,17 @@ select ok(
       and pg_get_constraintdef(oid) ilike '%pvp.manage%'
   ),
   'право pvp.manage разрешено в каталоге офицеров'
+);
+
+select ok(
+  exists (
+    select 1 from pg_constraint
+    where conrelid = 'app.user_notifications'::regclass
+      and conname = 'user_notifications_kind_check'
+      and pg_get_constraintdef(oid) ilike '%pvp_team_invitation%'
+      and pg_get_constraintdef(oid) ilike '%pvp_reward%'
+  ),
+  'колокольчик принимает уведомления PvP Arena'
 );
 
 select * from finish();

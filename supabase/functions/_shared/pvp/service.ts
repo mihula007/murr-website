@@ -17,6 +17,10 @@ import { INTERNAL_ROLES } from '../membership.ts'
 import { requireOfficerPermission } from '../officer-permissions/service.ts'
 import { decodeCursor, splitPage } from '../http/cursor.ts'
 import { withTransaction, type Executor } from '../db/client.ts'
+import {
+  savePvpNotifications,
+  deliverPvpNotifications,
+} from './notifications.ts'
 import { pvpRepository } from './repository.ts'
 import { balanceEntries, type BalanceEntry } from './algorithms/balance.ts'
 import {
@@ -273,7 +277,7 @@ export async function publishPvpTournament(
 ) {
   const organizer = await requireOrganizer(deps, actor)
   const tournamentId = parseTournamentId(body)
-  return withTransaction(deps.db, async (tx) => {
+  const { updated, notices } = await withTransaction(deps.db, async (tx) => {
     const tournament = await pvpRepository.lockTournament(tx, tournamentId)
     if (!tournament) {
       throw new ApiError('not_found')
@@ -302,8 +306,20 @@ export async function publishPvpTournament(
       targetId: tournamentId,
       details: {},
     })
-    return updated
+    const recipients = await pvpRepository.listInternalUserIds(tx)
+    const notices = await savePvpNotifications(tx, {
+      recipientIds: recipients.map(({ id }) => id),
+      actorId: organizer.userId,
+      kind: 'pvp_registration_open',
+      title: 'Открыта регистрация на PvP-турнир',
+      body: tournament.title,
+      source: { kind: 'pvp_tournament_registration', id: tournamentId },
+      target: { kind: 'pvp_tournament', id: tournamentId },
+    })
+    return { updated, notices }
   })
+  await deliverPvpNotifications(deps, notices)
+  return updated
 }
 
 export async function transitionPvpTournament(
@@ -475,7 +491,7 @@ export async function checkInPvpPlayer(
 ) {
   const participant = requireRole(actor, INTERNAL_ROLES)
   const tournamentId = parseTournamentId(body)
-  return withTransaction(deps.db, async (tx) => {
+  const { result, notices } = await withTransaction(deps.db, async (tx) => {
     const tournament = await pvpRepository.lockTournament(tx, tournamentId)
     if (!tournament) {
       throw new ApiError('not_found')
@@ -500,8 +516,20 @@ export async function checkInPvpPlayer(
     if (!registration) {
       throw new ApiError('not_found')
     }
-    return { checkedIn: true }
+    const managers = await pvpRepository.listPvpManagerIds(tx)
+    const notices = await savePvpNotifications(tx, {
+      recipientIds: managers,
+      actorId: participant.userId,
+      kind: 'pvp_check_in',
+      title: 'Участник отметился на PvP-турнир',
+      body: tournament.title,
+      source: { kind: 'pvp_check_in', id: registration.id },
+      target: { kind: 'pvp_tournament', id: tournament.id },
+    })
+    return { result: { checkedIn: true }, notices }
   })
+  await deliverPvpNotifications(deps, notices)
+  return result
 }
 
 export async function removePvpRegistration(
@@ -687,7 +715,7 @@ export async function invitePvpTeamMember(
 ) {
   const captain = requireRole(actor, INTERNAL_ROLES)
   const input = parseBody(teamMemberRequestSchema, body)
-  return withTransaction(deps.db, async (tx) => {
+  const { result, notices } = await withTransaction(deps.db, async (tx) => {
     const tournament = await lockOpenTeamTournament(
       deps,
       tx,
@@ -730,8 +758,18 @@ export async function invitePvpTeamMember(
       position: input.position,
       createdBy: captain.userId,
     })
-    return { id: request.id, state: request.state }
+    const notices = await savePvpNotifications(tx, {
+      recipientIds: [input.profileId],
+      actorId: captain.userId,
+      kind: 'pvp_team_invitation',
+      title: 'Вас пригласили в команду PvP-турнира',
+      source: { kind: 'pvp_team_invitation', id: request.id },
+      target: { kind: 'pvp_tournament', id: tournament.id },
+    })
+    return { result: { id: request.id, state: request.state }, notices }
   })
+  await deliverPvpNotifications(deps, notices)
+  return result
 }
 
 export async function respondPvpTeamRequest(
@@ -744,7 +782,7 @@ export async function respondPvpTeamRequest(
     z.object({ requestId: z.uuid(), accept: z.boolean() }),
     body,
   )
-  return withTransaction(deps.db, async (tx) => {
+  const { result, notices } = await withTransaction(deps.db, async (tx) => {
     const request = await pvpRepository.findTeamRequest(tx, input.requestId)
     if (!request) {
       throw new ApiError('not_found')
@@ -831,8 +869,21 @@ export async function respondPvpTeamRequest(
       targetId: request.id,
       details: { teamId: team.id, profileId: request.profile_id },
     })
-    return { accepted: input.accept }
+    const notices = input.accept
+      ? await savePvpNotifications(tx, {
+          recipientIds: [request.created_by],
+          actorId: responder.userId,
+          kind: 'pvp_team_invitation',
+          title: 'Ответ на запрос в команду PvP-турнира',
+          body: 'Запрос принят.',
+          source: { kind: 'pvp_team_request_response', id: request.id },
+          target: { kind: 'pvp_tournament', id: tournament.id },
+        })
+      : []
+    return { result: { accepted: input.accept }, notices }
   })
+  await deliverPvpNotifications(deps, notices)
+  return result
 }
 
 export async function leavePvpTeam(deps: AppDeps, actor: Actor, body: unknown) {
@@ -1648,7 +1699,7 @@ export async function pickPvpDraftPlayer(
     }),
     body,
   )
-  return withTransaction(deps.db, async (tx) => {
+  const { result, notices } = await withTransaction(deps.db, async (tx) => {
     const tournament = await pvpRepository.lockTournament(
       tx,
       input.tournamentId,
@@ -1681,7 +1732,7 @@ export async function pickPvpDraftPlayer(
     ) {
       throw new ApiError('state_conflict')
     }
-    return applyDraftPick(
+    const result = await applyDraftPick(
       deps,
       tx,
       tournament,
@@ -1691,7 +1742,26 @@ export async function pickPvpDraftPlayer(
       input.overrideReason ? 'draft_pick_overridden' : 'draft_pick',
       input.overrideReason,
     )
+    const nextTeam = result.currentTeamId
+      ? teams.find((team) => team.teamId === result.currentTeamId)
+      : null
+    const notices = nextTeam
+      ? await savePvpNotifications(tx, {
+          recipientIds: [nextTeam.captainId],
+          actorId: participant.userId,
+          kind: 'pvp_draft_turn',
+          title: 'Ваш ход в драфте PvP-турнира',
+          source: {
+            kind: 'pvp_draft_turn',
+            id: `${tournament.id}:${result.turnNo}`,
+          },
+          target: { kind: 'pvp_tournament', id: tournament.id },
+        })
+      : []
+    return { result, notices }
   })
+  await deliverPvpNotifications(deps, notices)
+  return result
 }
 
 export async function correctPvpDraftPick(
@@ -1934,7 +2004,7 @@ export async function generatePvpSchedule(
 ) {
   const organizer = await requireOrganizer(deps, actor)
   const input = parseBody(pvpScheduleSchema, body)
-  return withTransaction(deps.db, async (tx) => {
+  const { result, notices } = await withTransaction(deps.db, async (tx) => {
     const tournament = await pvpRepository.lockTournament(
       tx,
       input.tournamentId,
@@ -2020,8 +2090,26 @@ export async function generatePvpSchedule(
         seed,
       },
     })
-    return { scheduleGenerated: true, matchCount: matches.length }
+    const recipients = await pvpRepository.listTournamentParticipantIds(
+      tx,
+      tournament.id,
+    )
+    const notices = await savePvpNotifications(tx, {
+      recipientIds: recipients.map(({ id }) => id),
+      actorId: organizer.userId,
+      kind: 'pvp_match_update',
+      title: 'Опубликовано расписание PvP-турнира',
+      body: tournament.title,
+      source: { kind: 'pvp_schedule_generated', id: tournament.id },
+      target: { kind: 'pvp_tournament', id: tournament.id },
+    })
+    return {
+      result: { scheduleGenerated: true, matchCount: matches.length },
+      notices,
+    }
   })
+  await deliverPvpNotifications(deps, notices)
+  return result
 }
 
 export async function selectPvpQualifiers(
@@ -2584,7 +2672,7 @@ export async function approvePvpMatch(
 ) {
   requireRole(actor, INTERNAL_ROLES)
   const input = parseBody(matchIdSchema, body)
-  return withTransaction(deps.db, async (tx) => {
+  const { result, notices } = await withTransaction(deps.db, async (tx) => {
     const { tournament, match } = await lockPvpMatch(tx, input.matchId)
     const judge = validateJudgeMatch(actor, match.judge_id)
     if (match.status !== 'pending_approval' || !match.winner_team_id) {
@@ -2609,8 +2697,30 @@ export async function approvePvpMatch(
       targetId: match.id,
       details: { winnerTeamId: match.winner_team_id },
     })
-    return { approved: true, winnerTeamId: match.winner_team_id }
+    const recipientIds = (
+      await Promise.all(
+        [match.team_a_id, match.team_b_id]
+          .filter((teamId): teamId is string => teamId !== null)
+          .map((teamId) =>
+            pvpRepository.listTeamMembers(tx, tournament.id, teamId),
+          ),
+      )
+    ).flatMap((members) => members.map(({ profile_id }) => profile_id))
+    const notices = await savePvpNotifications(tx, {
+      recipientIds,
+      actorId: judge.userId,
+      kind: 'pvp_match_update',
+      title: 'Судья утвердил результат PvP-матча',
+      source: { kind: 'pvp_match_approved', id: match.id },
+      target: { kind: 'pvp_tournament', id: tournament.id },
+    })
+    return {
+      result: { approved: true, winnerTeamId: match.winner_team_id },
+      notices,
+    }
   })
+  await deliverPvpNotifications(deps, notices)
+  return result
 }
 
 export async function openPvpDispute(
@@ -2872,7 +2982,7 @@ export async function completePvpTournament(
 ) {
   const organizer = await requireOrganizer(deps, actor)
   const tournamentId = parseTournamentId(body)
-  return withTransaction(deps.db, async (tx) => {
+  const { result, notices } = await withTransaction(deps.db, async (tx) => {
     const tournament = await pvpRepository.lockTournament(tx, tournamentId)
     if (!tournament) {
       throw new ApiError('not_found')
@@ -3165,8 +3275,19 @@ export async function completePvpTournament(
         rewardCount: rewards.length,
       },
     })
-    return { completed: true, standings: officialRows }
+    const notices = await savePvpNotifications(tx, {
+      recipientIds: playerResults.map(({ profileId }) => profileId),
+      actorId: organizer.userId,
+      kind: 'pvp_tournament_complete',
+      title: 'PvP-турнир завершён, результаты утверждены',
+      body: tournament.title,
+      source: { kind: 'pvp_tournament_completed', id: tournament.id },
+      target: { kind: 'pvp_tournament', id: tournament.id },
+    })
+    return { result: { completed: true, standings: officialRows }, notices }
   })
+  await deliverPvpNotifications(deps, notices)
+  return result
 }
 
 export async function issuePvpReward(
@@ -3176,7 +3297,7 @@ export async function issuePvpReward(
 ) {
   const organizer = await requireOrganizer(deps, actor)
   const input = parseBody(z.object({ rewardId: z.uuid() }), body)
-  return withTransaction(deps.db, async (tx) => {
+  const { result, notices } = await withTransaction(deps.db, async (tx) => {
     const reward = await pvpRepository.findReward(tx, input.rewardId)
     if (!reward) {
       throw new ApiError('not_found')
@@ -3208,8 +3329,30 @@ export async function issuePvpReward(
       targetId: reward.id,
       details: { profileId: reward.profile_id, place: reward.place },
     })
-    return { issued: true }
+    const rewardRecipients = reward.profile_id
+      ? [reward.profile_id]
+      : reward.team_id
+        ? (
+            await pvpRepository.listTeamMembers(
+              tx,
+              tournament.id,
+              reward.team_id,
+            )
+          ).map(({ profile_id }) => profile_id)
+        : []
+    const notices = await savePvpNotifications(tx, {
+      recipientIds: rewardRecipients,
+      actorId: organizer.userId,
+      kind: 'pvp_reward',
+      title: 'Отмечена выдача награды за PvP-турнир',
+      body: reward.description,
+      source: { kind: 'pvp_reward_issued', id: reward.id },
+      target: { kind: 'pvp_tournament', id: tournament.id },
+    })
+    return { result: { issued: true }, notices }
   })
+  await deliverPvpNotifications(deps, notices)
+  return result
 }
 
 export async function confirmPvpRewardReceived(

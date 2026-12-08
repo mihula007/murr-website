@@ -4,6 +4,39 @@ import { sql } from 'kysely'
 import type { PvpFormat, PvpTournamentState } from '../contracts/pvp.ts'
 
 export const pvpRepository = {
+  listInternalUserIds(tx: Executor) {
+    return tx
+      .selectFrom('app.profiles')
+      .select('id')
+      .where('access_role', 'in', [
+        'reader',
+        'member',
+        'officer',
+        'admin',
+        'master',
+      ])
+      .execute()
+  },
+  listTournamentParticipantIds(tx: Executor, tournamentId: string) {
+    return tx
+      .selectFrom('app.pvp_registrations')
+      .select('profile_id as id')
+      .where('tournament_id', '=', tournamentId)
+      .execute()
+  },
+  async listPvpManagerIds(tx: Executor) {
+    const managers = await tx
+      .selectFrom('app.profiles')
+      .select('id')
+      .where('access_role', 'in', ['admin', 'master'])
+      .execute()
+    const officers = await tx
+      .selectFrom('app.officer_permissions')
+      .select('officer_id as id')
+      .where('permission_code', '=', 'pvp.manage')
+      .execute()
+    return [...new Set([...managers, ...officers].map(({ id }) => id))]
+  },
   createTournament(
     tx: Executor,
     values: {

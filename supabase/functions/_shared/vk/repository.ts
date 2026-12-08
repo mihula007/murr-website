@@ -180,6 +180,34 @@ export const vkRepository = {
       .execute()
   },
 
+  async activeArenaLinks(db: Executor, userIds: readonly string[]) {
+    if (userIds.length === 0) {
+      return []
+    }
+    const rows = await db
+      .selectFrom('app.vk_links as l')
+      .innerJoin('app.profiles as p', 'p.id', 'l.user_id')
+      .select(['l.user_id', 'l.chat_id'])
+      .where('l.user_id', 'in', [...userIds])
+      .where('p.access_role', 'in', INTERNAL_ROLES)
+      .where('l.blocked_at', 'is', null)
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('app.user_deletions as d')
+              .select('d.user_id')
+              .whereRef('d.user_id', '=', 'l.user_id'),
+          ),
+        ),
+      )
+      .execute()
+    return rows.map((row) => ({
+      userId: row.user_id,
+      peerId: Number(row.chat_id),
+    }))
+  },
+
   /**
    * Получатели анонса во ВКонтакте (VK-05, как TGM-14): член, офицер, администратор с активной
    * связью, кроме удаляемых аккаунтов; для анонса события — без ответивших на него (Q-109).

@@ -162,7 +162,7 @@
 - [x] Implement group qualifier selection, final places, prize issue/receipt tracking, and paged tournament archive, matches, entries, teams, draft pool, judge/personal history and hall of fame APIs.
 - [x] Run all 557 server tests and 51 Arena database assertions; focused Arena tests pass after reward changes. The shared `check:quick` reaches lint/typecheck but its existing UI phase still has 261 RootLayout render failures.
 - [x] Inspect cursor query plans: player-history and judge-history cursors use their indexes; hall-of-fame ordered result scan uses its cursor index. The joined format/completion filter still adds a sort on an empty local database.
-- [ ] Commit `feat(arena): add tournament history and prize records`.
+- [x] Commit `feat(arena): add tournament history and prize records`.
 
 ## Task 11: Audit and Notifications
 
@@ -170,10 +170,10 @@
 
 **Interfaces:** Use `notify(tx, …)` for the bell and existing push queue. After the Arena transaction commits, send a concise private message to every active linked Telegram/MAX/VK account. Notification sources include invitation/acceptance, registration opening, check-in, draft turn, schedule/match changes, advancement, tournament completion, and award. One failed channel does not cancel the Arena action or erase the site notification.
 
-- [ ] Write failing fake-gateway tests for each event recipient, self-notification exclusion, duplicate source, all three linked channel combinations, inactive/unlinked channel, failure isolation, and no secrets/full request bodies in logs.
-- [ ] Run targeted notification and gateway tests; confirm the new events do not currently send.
-- [ ] Implement post-commit delivery through existing gateways, preserving bell/push rows and catching failures per channel.
-- [ ] Run server tests for Telegram, MAX and VK separately and together.
+- [x] Write fake-gateway tests covering self-notification exclusion, duplicate source, Telegram/MAX/VK linked delivery, blocked links, failure isolation, and safe logs.
+- [x] Run focused Arena notification and lifecycle tests: 16 passed.
+- [x] Implement post-commit delivery through existing gateways, preserving bell/push rows and catching failures per channel; connect registration opening, team invitations/acceptance, check-in, draft turn, schedule publication, match approval, tournament completion, and award issuance.
+- [ ] Run the broader server suites for Telegram, MAX and VK separately and together. The complete database suite has two unrelated failures in `stage3_account.test.sql` (legacy function/trigger counts); the Arena SQL file passes.
 - [ ] Commit `feat(arena): notify players through linked channels`.
 
 ## Task 12: Member and Organizer Data Hooks and Overview

@@ -49,6 +49,12 @@ import {
   transitionPvpTournament,
 } from '../../supabase/functions/_shared/pvp/service.ts'
 import {
+  savePvpNotifications,
+  deliverPvpNotifications,
+} from '../../supabase/functions/_shared/pvp/notifications.ts'
+import { withTransaction } from '../../supabase/functions/_shared/db/client.ts'
+import { fakeMax, fakeTelegram, fakeVk } from './support.ts'
+import {
   actorOf,
   createProfiledUser,
   resetAppData,
@@ -75,6 +81,137 @@ const tournament = {
 }
 
 describe('Murr Arena tournament lifecycle', () => {
+  it('stores deduplicated bell notices and delivers to active linked channels independently', async () => {
+    const actorUser = await createProfiledUser(db, 'member')
+    const threeChannelUser = await createProfiledUser(db, 'member')
+    const telegramOnlyUser = await createProfiledUser(db, 'member')
+    const blockedUser = await createProfiledUser(db, 'member')
+    const at = now.toISOString()
+    for (const [user, telegramId, chatId] of [
+      [threeChannelUser, 910001, 920001],
+      [telegramOnlyUser, 910002, 920002],
+      [blockedUser, 910003, 920003],
+    ] as const) {
+      await db
+        .insertInto('app.telegram_links')
+        .values({
+          user_id: user.id,
+          telegram_user_id: telegramId,
+          chat_id: chatId,
+          display_name: 'Игрок',
+          linked_at: at,
+          blocked_at: user.id === blockedUser.id ? at : null,
+        })
+        .execute()
+    }
+    await db
+      .insertInto('app.max_links')
+      .values({
+        user_id: threeChannelUser.id,
+        max_user_id: 930001,
+        chat_id: 940001,
+        display_name: 'Игрок MAX',
+        linked_at: at,
+      })
+      .execute()
+    await db
+      .insertInto('app.vk_links')
+      .values({
+        user_id: threeChannelUser.id,
+        vk_user_id: 950001,
+        chat_id: 960001,
+        display_name: 'Игрок VK',
+        linked_at: at,
+      })
+      .execute()
+    const telegram = fakeTelegram()
+    const max = fakeMax()
+    const vk = fakeVk()
+    const notice = {
+      kind: 'pvp_registration_open' as const,
+      title: 'Открыта регистрация',
+      body: 'Запись на Murr Arena уже доступна.',
+      source: { kind: 'pvp_registration_open', id: 'notice-source-1' },
+      target: { kind: 'pvp_tournament', id: 'tournament-1' },
+    }
+    const queued = await withTransaction(db, (tx) =>
+      savePvpNotifications(tx, {
+        ...notice,
+        actorId: actorUser.id,
+        recipientIds: [actorUser.id, threeChannelUser.id],
+      }),
+    )
+    expect(queued.map((item) => item.recipientId)).toEqual([
+      threeChannelUser.id,
+    ])
+    const repeated = await withTransaction(db, (tx) =>
+      savePvpNotifications(tx, {
+        ...notice,
+        actorId: actorUser.id,
+        recipientIds: [actorUser.id, threeChannelUser.id],
+      }),
+    )
+    expect(repeated).toEqual([])
+
+    const allChannels = await withTransaction(db, (tx) =>
+      savePvpNotifications(tx, {
+        ...notice,
+        source: { kind: 'pvp_registration_open', id: 'notice-source-2' },
+        actorId: null,
+        recipientIds: [
+          threeChannelUser.id,
+          telegramOnlyUser.id,
+          blockedUser.id,
+        ],
+      }),
+    )
+    telegram.blocked.add(920002)
+    let maxAttempts = 0
+    max.max.gateway.sendText = async () => {
+      maxAttempts += 1
+      throw new Error('test-token-and-private-message-body')
+    }
+    const originalWarn = console.warn
+    const warnings: unknown[][] = []
+    console.warn = (...args: unknown[]) => warnings.push(args)
+    try {
+      await deliverPvpNotifications(
+        { ...baseDeps, telegram: telegram.telegram, max: max.max, vk: vk.vk },
+        allChannels,
+      )
+    } finally {
+      console.warn = originalWarn
+    }
+    expect(
+      telegram.calls.filter((call) => call.method === 'sendText'),
+    ).toHaveLength(2)
+    expect(maxAttempts).toBe(1)
+    expect(vk.calls.filter((call) => call.method === 'send')).toHaveLength(1)
+    expect(warnings).toEqual([
+      [
+        'Arena personal message delivery failed',
+        { channel: 'max', status: 'error' },
+      ],
+    ])
+    expect(JSON.stringify(warnings)).not.toContain('test-token')
+    expect(
+      await db
+        .selectFrom('app.user_notifications')
+        .select('id')
+        .where('kind', '=', 'pvp_registration_open')
+        .execute(),
+    ).toHaveLength(4)
+    expect(
+      (
+        await db
+          .selectFrom('app.telegram_links')
+          .select('blocked_at')
+          .where('user_id', '=', telegramOnlyUser.id)
+          .executeTakeFirstOrThrow()
+      ).blocked_at,
+    ).not.toBeNull()
+  })
+
   it('lets an organizer select group qualifiers only after every group match is approved', async () => {
     const organizerUser = await createProfiledUser(db, 'master')
     const organizer = await actorOf(db, organizerUser.id)
