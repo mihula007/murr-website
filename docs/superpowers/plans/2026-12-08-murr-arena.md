@@ -74,10 +74,10 @@
 
 **Interfaces:** `computeClassBaselines(roster)` returns per-class medians; `calculateMpi(stats, baselines, weights)` returns a versioned score plus missing/invalid-field metadata; `balanceEntries(entries, constraints, seed)` returns a reproducible preview; `snakePickOrder(captainCount, round)` returns the turn sequence.
 
-- [ ] Write failing tests for the 25/25/10/30/10 weighted normalized formula, medians for odd/even data, missing values, invalid/zero baselines, absent class data, normalized valid weights, repeated classes, role coverage, locked players, imperfect balances, and deterministic seeds.
-- [ ] Run `npx vitest run tests/pvp/mpi.test.ts tests/pvp/balance.test.ts tests/pvp/draft.test.ts`; confirm failures are about missing calculations.
-- [ ] Implement pure deterministic functions. Do not write to the database during previews; return explicit warnings for incomplete stats or unsatisfied constraints.
-- [ ] Run the targeted tests and verify identical inputs/seed yield identical output.
+- [x] Write failing tests for the 25/25/10/30/10 weighted normalized formula, medians for odd/even data, missing values, invalid/zero baselines, absent class data, normalized valid weights, repeated classes, role coverage, locked players, imperfect balances, and deterministic seeds.
+- [x] Run `npx vitest run tests/pvp/mpi.test.ts tests/pvp/balance.test.ts tests/pvp/draft.test.ts`; confirm failures are about missing calculations.
+- [x] Implement pure deterministic functions. Do not write to the database during previews; return explicit warnings for incomplete stats or unsatisfied constraints.
+- [x] Run the targeted tests and verify identical inputs/seed yield identical output.
 - [ ] Commit `feat(arena): calculate MPI and balance previews`.
 
 ## Task 4: Tournament Lifecycle, Registration, and Check-in
