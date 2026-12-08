@@ -2274,6 +2274,56 @@ export type Database = {
           },
         ]
       }
+      pvp_player_results: {
+        Row: {
+          created_at: string
+          id: string
+          place: number
+          profile_id: string
+          team_id: string
+          tournament_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          place: number
+          profile_id: string
+          team_id: string
+          tournament_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          place?: number
+          profile_id?: string
+          team_id?: string
+          tournament_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'pvp_player_results_profile_id_fkey'
+            columns: ['profile_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_player_results_tournament_id_fkey'
+            columns: ['tournament_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_tournaments'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_player_results_tournament_id_team_id_fkey'
+            columns: ['tournament_id', 'team_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_teams'
+            referencedColumns: ['tournament_id', 'id']
+          },
+        ]
+      }
       pvp_registrations: {
         Row: {
           character_class: string
@@ -2335,9 +2385,14 @@ export type Database = {
           awarded_by: string | null
           created_at: string
           description: string
+          distribution: string
           id: string
           place: number
-          profile_id: string
+          profile_id: string | null
+          quantity: number
+          received_at: string | null
+          received_by: string | null
+          reward_kind: string
           team_id: string | null
           tournament_id: string
         }
@@ -2347,9 +2402,14 @@ export type Database = {
           awarded_by?: string | null
           created_at?: string
           description: string
+          distribution?: string
           id?: string
           place: number
-          profile_id: string
+          profile_id?: string | null
+          quantity?: number
+          received_at?: string | null
+          received_by?: string | null
+          reward_kind?: string
           team_id?: string | null
           tournament_id: string
         }
@@ -2358,9 +2418,14 @@ export type Database = {
           awarded_by?: string | null
           created_at?: string
           description?: string
+          distribution?: string
           id?: string
           place?: number
-          profile_id?: string
+          profile_id?: string | null
+          quantity?: number
+          received_at?: string | null
+          received_by?: string | null
+          reward_kind?: string
           team_id?: string | null
           tournament_id?: string
         }
@@ -2375,6 +2440,13 @@ export type Database = {
           {
             foreignKeyName: 'pvp_rewards_profile_id_fkey'
             columns: ['profile_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_rewards_received_by_fkey'
+            columns: ['received_by']
             isOneToOne: false
             referencedRelation: 'profiles'
             referencedColumns: ['id']
@@ -2570,6 +2642,64 @@ export type Database = {
           },
         ]
       }
+      pvp_team_results: {
+        Row: {
+          created_at: string
+          id: string
+          losses: number
+          place: number
+          played: number
+          points: number
+          rounds_lost: number
+          rounds_won: number
+          team_id: string
+          tournament_id: string
+          wins: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          losses?: number
+          place: number
+          played?: number
+          points?: number
+          rounds_lost?: number
+          rounds_won?: number
+          team_id: string
+          tournament_id: string
+          wins?: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          losses?: number
+          place?: number
+          played?: number
+          points?: number
+          rounds_lost?: number
+          rounds_won?: number
+          team_id?: string
+          tournament_id?: string
+          wins?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'pvp_team_results_tournament_id_fkey'
+            columns: ['tournament_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_tournaments'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_team_results_tournament_id_team_id_fkey'
+            columns: ['tournament_id', 'team_id']
+            isOneToOne: true
+            referencedRelation: 'pvp_teams'
+            referencedColumns: ['tournament_id', 'id']
+          },
+        ]
+      }
       pvp_teams: {
         Row: {
           created_at: string
@@ -2617,6 +2747,7 @@ export type Database = {
         Row: {
           check_in_closes_at: string | null
           check_in_opens_at: string | null
+          completed_at: string | null
           created_at: string
           created_by: string
           draft_auto_pick: boolean
@@ -2648,6 +2779,7 @@ export type Database = {
         Insert: {
           check_in_closes_at?: string | null
           check_in_opens_at?: string | null
+          completed_at?: string | null
           created_at?: string
           created_by: string
           draft_auto_pick?: boolean
@@ -2678,6 +2810,7 @@ export type Database = {
         Update: {
           check_in_closes_at?: string | null
           check_in_opens_at?: string | null
+          completed_at?: string | null
           created_at?: string
           created_by?: string
           draft_auto_pick?: boolean

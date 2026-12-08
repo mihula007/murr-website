@@ -223,6 +223,18 @@ import {
   createPvpTeam,
   createPvpTournament,
   getPvpTournament,
+  getPvpHallOfFame,
+  getPvpPersonalHistory,
+  getPvpPersonalMatches,
+  getPvpJudgeMatches,
+  listPvpTournamentEntries,
+  listPvpTournamentTeams,
+  listPvpTournamentMatches,
+  listPvpDraftPool,
+  completePvpTournament,
+  configurePvpRewards,
+  issuePvpReward,
+  confirmPvpRewardReceived,
   freezePvpMpiSnapshot,
   invitePvpTeamMember,
   leavePvpTeam,
@@ -239,6 +251,7 @@ import {
   autoPickPvpDrafts,
   previewPvpSchedule,
   generatePvpSchedule,
+  selectPvpQualifiers,
   assignPvpJudge,
   setPvpMatchReady,
   startPvpMatch,
@@ -437,6 +450,28 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
       publishPvpTournament(deps, actor, body),
     'pvp/tournament-transition': ({ actor, body }) =>
       transitionPvpTournament(deps, actor, body),
+    'pvp/tournament-complete': ({ actor, body }) =>
+      completePvpTournament(deps, actor, body),
+    'pvp/rewards-configure': ({ actor, body }) =>
+      configurePvpRewards(deps, actor, body),
+    'pvp/reward-issue': ({ actor, body }) => issuePvpReward(deps, actor, body),
+    'pvp/reward-received': ({ actor, body }) =>
+      confirmPvpRewardReceived(deps, actor, body),
+    'pvp/hall-of-fame': ({ actor, body }) =>
+      getPvpHallOfFame(deps, actor, body),
+    'pvp/personal-history': ({ actor, body }) =>
+      getPvpPersonalHistory(deps, actor, body),
+    'pvp/personal-matches': ({ actor, body }) =>
+      getPvpPersonalMatches(deps, actor, body),
+    'pvp/judge-matches': ({ actor, body }) =>
+      getPvpJudgeMatches(deps, actor, body),
+    'pvp/tournament-entries': ({ actor, body }) =>
+      listPvpTournamentEntries(deps, actor, body),
+    'pvp/tournament-teams': ({ actor, body }) =>
+      listPvpTournamentTeams(deps, actor, body),
+    'pvp/tournament-matches': ({ actor, body }) =>
+      listPvpTournamentMatches(deps, actor, body),
+    'pvp/draft-pool': ({ actor, body }) => listPvpDraftPool(deps, actor, body),
     'pvp/mpi-freeze': ({ actor, body }) =>
       freezePvpMpiSnapshot(deps, actor, body),
     'pvp/balance-preview': ({ actor, body }) =>
@@ -456,6 +491,8 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
       previewPvpSchedule(deps, actor, body),
     'pvp/schedule-generate': ({ actor, body }) =>
       generatePvpSchedule(deps, actor, body),
+    'pvp/select-qualifiers': ({ actor, body }) =>
+      selectPvpQualifiers(deps, actor, body),
     'pvp/match-assign-judge': ({ actor, body }) =>
       assignPvpJudge(deps, actor, body),
     'pvp/match': ({ actor, body }) => getPvpMatch(deps, actor, body),

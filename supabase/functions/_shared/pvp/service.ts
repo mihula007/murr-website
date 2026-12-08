@@ -7,6 +7,7 @@ import {
   pvpTournamentStateSchema,
   pvpRegistrationSchema,
   pvpScheduleSchema,
+  pvpCursorPageSchema,
   type PvpTournamentState,
 } from '../contracts/pvp.ts'
 import { requireRole, type Actor } from '../auth/actor.ts'
@@ -32,6 +33,7 @@ import {
   generateRoundRobin,
   generateSingleElimination,
 } from './algorithms/schedule.ts'
+import { computeStandings } from './algorithms/standings.ts'
 
 const tournamentCursorSchema = z.tuple([z.string().max(64), z.uuid()])
 const teamNameSchema = pvpTournamentIdSchema.extend({
@@ -339,6 +341,9 @@ export async function transitionPvpTournament(
       !allowed[currentState.data].includes(input.state)
     ) {
       throw new ApiError('state_conflict')
+    }
+    if (input.state === 'completed') {
+      throw new ApiError('state_conflict', { state: 'use_tournament_complete' })
     }
     if (
       currentState.data === 'drafting' &&
@@ -1984,7 +1989,13 @@ export async function generatePvpSchedule(
     const settings = JSON.parse(
       JSON.stringify({
         ...currentSettings,
-        schedule: { system: input.system, groups: generated.groups },
+        schedule: {
+          system: input.system,
+          groups: generated.groups,
+          groupCount: input.groupCount ?? null,
+          qualifiersPerGroup: input.qualifiersPerGroup ?? null,
+          qualifiersSelected: false,
+        },
       }),
     ) as NonNullable<Json>
     await pvpRepository.saveScheduleSettings(tx, tournament.id, settings, at)
@@ -2010,6 +2021,168 @@ export async function generatePvpSchedule(
       },
     })
     return { scheduleGenerated: true, matchCount: matches.length }
+  })
+}
+
+export async function selectPvpQualifiers(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const organizer = await requireOrganizer(deps, actor)
+  const input = parseBody(
+    pvpTournamentIdSchema.extend({
+      groups: z
+        .record(
+          z.string().regex(/^group[1-9]\d*$/),
+          z.array(z.uuid()).min(1).max(100),
+        )
+        .refine((value) => Object.keys(value).length <= 100),
+    }),
+    body,
+  )
+  return withTransaction(deps.db, async (tx) => {
+    const tournament = await pvpRepository.lockTournament(
+      tx,
+      input.tournamentId,
+    )
+    if (!tournament) {
+      throw new ApiError('not_found')
+    }
+    if (tournament.state !== 'scheduled') {
+      throw new ApiError('state_conflict')
+    }
+    const settings =
+      typeof tournament.settings === 'object' &&
+      tournament.settings !== null &&
+      !Array.isArray(tournament.settings)
+        ? tournament.settings
+        : {}
+    const schedule = settings.schedule
+    if (
+      !schedule ||
+      typeof schedule !== 'object' ||
+      Array.isArray(schedule) ||
+      schedule.system !== 'groups_playoffs' ||
+      schedule.qualifiersSelected === true
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    const sourceGroups = schedule.groups
+    if (
+      !sourceGroups ||
+      typeof sourceGroups !== 'object' ||
+      Array.isArray(sourceGroups)
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    const groupEntries = Object.entries(sourceGroups).filter(
+      (entry): entry is [string, string[]] =>
+        Array.isArray(entry[1]) &&
+        entry[1].every((id) => typeof id === 'string'),
+    )
+    const expectedPerGroup = Number(schedule.qualifiersPerGroup)
+    if (
+      !Number.isInteger(expectedPerGroup) ||
+      expectedPerGroup < 1 ||
+      groupEntries.length < 2 ||
+      Object.keys(input.groups).length !== groupEntries.length
+    ) {
+      throw new ApiError('validation_failed', { groups: 'invalid' })
+    }
+    const matches = await pvpRepository.listTournamentMatchesForResults(
+      tx,
+      tournament.id,
+    )
+    for (let index = 0; index < groupEntries.length; index += 1) {
+      const key = `group${index + 1}`
+      const teamsInGroup = groupEntries[index]?.[1] ?? []
+      const selected = input.groups[key]
+      if (
+        !selected ||
+        selected.length !== expectedPerGroup ||
+        new Set(selected).size !== selected.length ||
+        selected.some((teamId) => !teamsInGroup.includes(teamId))
+      ) {
+        throw new ApiError('validation_failed', { groups: 'invalid_selection' })
+      }
+      if (
+        matches.some(
+          (match) =>
+            match.stage === `group-${index + 1}` &&
+            (match.team_a_id !== null || match.team_b_id !== null) &&
+            !['approved', 'cancelled'].includes(match.status),
+        )
+      ) {
+        throw new ApiError('state_conflict')
+      }
+    }
+    const selectedIds = groupEntries.flatMap(
+      (_, index) => input.groups[`group${index + 1}`] ?? [],
+    )
+    if (new Set(selectedIds).size !== selectedIds.length) {
+      throw new ApiError('validation_failed', { groups: 'duplicate_team' })
+    }
+    const playoffMatches = matches
+      .filter((match) => match.stage === 'playoff' && match.round_no === 1)
+      .sort((a, b) => a.match_no - b.match_no)
+    if (
+      playoffMatches.length === 0 ||
+      selectedIds.length > playoffMatches.length * 2
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    const byeCount = playoffMatches.length * 2 - selectedIds.length
+    let teamIndex = 0
+    const at = deps.now().toISOString()
+    for (let index = 0; index < playoffMatches.length; index += 1) {
+      const match = playoffMatches[index]!
+      if (index < byeCount) {
+        const winnerTeamId = selectedIds[teamIndex++]
+        if (!winnerTeamId) {
+          throw new ApiError('state_conflict')
+        }
+        await pvpRepository.setMatch(tx, match.id, {
+          teamAId: winnerTeamId,
+          teamBId: null,
+          status: 'approved',
+          winnerTeamId,
+          approvedAt: at,
+        })
+        await advanceKnockoutWinner(tx, {
+          ...match,
+          status: 'approved',
+          winner_team_id: winnerTeamId,
+          stage: 'playoff',
+        })
+      } else {
+        const teamAId = selectedIds[teamIndex++] ?? null
+        const teamBId = selectedIds[teamIndex++] ?? null
+        await pvpRepository.setMatch(tx, match.id, { teamAId, teamBId })
+      }
+    }
+    await pvpRepository.saveScheduleSettings(
+      tx,
+      tournament.id,
+      {
+        ...settings,
+        schedule: {
+          ...schedule,
+          qualifiersSelected: true,
+          selectedTeams: selectedIds,
+        },
+      } as NonNullable<Json>,
+      at,
+    )
+    await pvpRepository.writeAudit(tx, {
+      tournamentId: tournament.id,
+      actorId: organizer.userId,
+      action: 'playoff_qualifiers_selected',
+      targetKind: 'tournament',
+      targetId: tournament.id,
+      details: { qualifierCount: selectedIds.length },
+    })
+    return { selected: selectedIds.length }
   })
 }
 
@@ -2331,7 +2504,10 @@ async function advanceKnockoutWinner(
   tx: Executor,
   match: NonNullable<Awaited<ReturnType<typeof pvpRepository.findMatch>>>,
 ) {
-  if (match.stage !== 'elimination' || !match.winner_team_id) {
+  if (
+    !['elimination', 'playoff'].includes(match.stage) ||
+    !match.winner_team_id
+  ) {
     return
   }
   const next = await pvpRepository.findNextEliminationMatch(
@@ -2348,6 +2524,56 @@ async function advanceKnockoutWinner(
     ...(match.match_no % 2 === 1
       ? { teamAId: match.winner_team_id }
       : { teamBId: match.winner_team_id }),
+  })
+}
+
+async function updateThirdPlaceMatch(
+  tx: Executor,
+  tournamentId: string,
+  stage: string,
+) {
+  if (!['elimination', 'playoff'].includes(stage)) {
+    return
+  }
+  const matches = await pvpRepository.listTournamentMatchesForResults(
+    tx,
+    tournamentId,
+  )
+  const thirdPlace = matches.find((match) => match.stage === 'third_place')
+  if (!thirdPlace || thirdPlace.status !== 'scheduled') {
+    return
+  }
+  const semifinals = matches.filter(
+    (match) =>
+      match.stage === stage && match.round_no === thirdPlace.round_no - 1,
+  )
+  if (
+    semifinals.length !== 2 ||
+    semifinals.some(
+      (match) => !['approved', 'cancelled'].includes(match.status),
+    )
+  ) {
+    return
+  }
+  const losers = semifinals.flatMap((match) =>
+    match.status === 'approved' &&
+    match.winner_team_id &&
+    match.team_a_id &&
+    match.team_b_id
+      ? [
+          match.team_a_id === match.winner_team_id
+            ? match.team_b_id
+            : match.team_a_id,
+        ]
+      : [],
+  )
+  if (losers.length !== 2) {
+    await pvpRepository.setMatch(tx, thirdPlace.id, { status: 'cancelled' })
+    return
+  }
+  await pvpRepository.setMatch(tx, thirdPlace.id, {
+    teamAId: losers[0]!,
+    teamBId: losers[1]!,
   })
 }
 
@@ -2374,6 +2600,7 @@ export async function approvePvpMatch(
       approvedAt: at,
     })
     await advanceKnockoutWinner(tx, match)
+    await updateThirdPlaceMatch(tx, tournament.id, match.stage)
     await pvpRepository.writeAudit(tx, {
       tournamentId: tournament.id,
       actorId: judge.userId,
@@ -2516,17 +2743,29 @@ export async function correctPvpResult(
     ) {
       throw new ApiError('state_conflict')
     }
-    const next =
-      match.stage === 'elimination'
-        ? await pvpRepository.findNextEliminationMatch(
-            tx,
-            tournament.id,
-            match.stage,
-            match.round_no,
-            match.match_no,
-          )
-        : null
+    const next = ['elimination', 'playoff'].includes(match.stage)
+      ? await pvpRepository.findNextEliminationMatch(
+          tx,
+          tournament.id,
+          match.stage,
+          match.round_no,
+          match.match_no,
+        )
+      : null
     if (next && (next.status !== 'scheduled' || next.started_at !== null)) {
+      throw new ApiError('state_conflict')
+    }
+    const tournamentMatches =
+      await pvpRepository.listTournamentMatchesForResults(tx, tournament.id)
+    const thirdPlace = tournamentMatches.find(
+      (item) => item.stage === 'third_place',
+    )
+    if (
+      thirdPlace &&
+      ['elimination', 'playoff'].includes(match.stage) &&
+      match.round_no === thirdPlace.round_no - 1 &&
+      thirdPlace.status !== 'scheduled'
+    ) {
       throw new ApiError('state_conflict')
     }
     await pvpRepository.setMatch(tx, match.id, {
@@ -2538,6 +2777,13 @@ export async function correctPvpResult(
           ? { teamAId: input.winnerTeamId }
           : { teamBId: input.winnerTeamId }),
       })
+    }
+    if (
+      thirdPlace &&
+      match.round_no === thirdPlace.round_no - 1 &&
+      ['elimination', 'playoff'].includes(match.stage)
+    ) {
+      await updateThirdPlaceMatch(tx, tournament.id, match.stage)
     }
     await pvpRepository.writeAudit(tx, {
       tournamentId: tournament.id,
@@ -2553,4 +2799,624 @@ export async function correctPvpResult(
     })
     return { corrected: true }
   })
+}
+
+const hallCursorSchema = z.tuple([
+  z.number().int().positive(),
+  z.string().max(64),
+  z.uuid(),
+])
+const rewardPlanSchema = z
+  .array(
+    z.object({
+      place: z.number().int().positive().max(100),
+      description: z.string().trim().min(1).max(500),
+      kind: z.enum(['currency', 'item', 'resource', 'other']),
+      quantity: z.number().positive().max(1_000_000_000_000),
+      distribution: z.enum(['team', 'per_player']),
+    }),
+  )
+  .max(100)
+
+export async function configurePvpRewards(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const organizer = await requireOrganizer(deps, actor)
+  const input = parseBody(
+    pvpTournamentIdSchema.extend({ rewards: rewardPlanSchema }),
+    body,
+  )
+  return withTransaction(deps.db, async (tx) => {
+    const tournament = await pvpRepository.lockTournament(
+      tx,
+      input.tournamentId,
+    )
+    if (!tournament) {
+      throw new ApiError('not_found')
+    }
+    if (tournament.state === 'completed' || tournament.state === 'cancelled') {
+      throw new ApiError('state_conflict')
+    }
+    const settings = {
+      ...(typeof tournament.settings === 'object' &&
+      tournament.settings !== null &&
+      !Array.isArray(tournament.settings)
+        ? tournament.settings
+        : {}),
+      rewards: input.rewards,
+    } as Json
+    await pvpRepository.saveSettings(
+      tx,
+      tournament.id,
+      settings as NonNullable<Json>,
+      deps.now().toISOString(),
+    )
+    await pvpRepository.writeAudit(tx, {
+      tournamentId: tournament.id,
+      actorId: organizer.userId,
+      action: 'reward_plan_changed',
+      targetKind: 'tournament',
+      targetId: tournament.id,
+      details: { rewardPlacesCount: input.rewards.length },
+    })
+    return { saved: true }
+  })
+}
+
+export async function completePvpTournament(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const organizer = await requireOrganizer(deps, actor)
+  const tournamentId = parseTournamentId(body)
+  return withTransaction(deps.db, async (tx) => {
+    const tournament = await pvpRepository.lockTournament(tx, tournamentId)
+    if (!tournament) {
+      throw new ApiError('not_found')
+    }
+    if (tournament.state !== 'running' || tournament.completed_at) {
+      throw new ApiError('state_conflict')
+    }
+    if (
+      Number(
+        (await pvpRepository.countOpenTournamentDisputes(tx, tournament.id))
+          .count,
+      ) > 0
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    const teams = (
+      await pvpRepository.listTournamentTeams(tx, tournament.id)
+    ).filter((team) => team.status === 'locked')
+    if (teams.length < 2) {
+      throw new ApiError('state_conflict')
+    }
+    const matches = await pvpRepository.listTournamentMatchesForResults(
+      tx,
+      tournament.id,
+    )
+    if (
+      !matches.length ||
+      matches.some(
+        (match) =>
+          (match.team_a_id !== null || match.team_b_id !== null) &&
+          !['approved', 'cancelled'].includes(match.status),
+      )
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    const scoreRows = await pvpRepository.listTournamentRoundScores(
+      tx,
+      tournament.id,
+    )
+    const scoresByMatch = new Map<string, typeof scoreRows>()
+    for (const score of scoreRows) {
+      const current = scoresByMatch.get(score.match_id) ?? []
+      current.push(score)
+      scoresByMatch.set(score.match_id, current)
+    }
+    const standingsMatches = matches.flatMap((match) => {
+      if (
+        match.status !== 'approved' ||
+        !match.team_a_id ||
+        !match.team_b_id ||
+        !match.winner_team_id
+      ) {
+        return []
+      }
+      const scores = scoresByMatch.get(match.id) ?? []
+      return [
+        {
+          teamAId: match.team_a_id,
+          teamBId: match.team_b_id,
+          winnerTeamId: match.winner_team_id,
+          roundsA: scores.filter(
+            (score) => score.winner_team_id === match.team_a_id,
+          ).length,
+          roundsB: scores.filter(
+            (score) => score.winner_team_id === match.team_b_id,
+          ).length,
+          approved: true,
+        },
+      ]
+    })
+    const settings =
+      typeof tournament.settings === 'object' &&
+      tournament.settings !== null &&
+      !Array.isArray(tournament.settings)
+        ? tournament.settings
+        : {}
+    const savedSchedule = settings.schedule
+    if (
+      savedSchedule &&
+      typeof savedSchedule === 'object' &&
+      !Array.isArray(savedSchedule) &&
+      savedSchedule.system === 'groups_playoffs' &&
+      savedSchedule.qualifiersSelected !== true
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    const tiebreakRules = Array.isArray(settings.tiebreakRules)
+      ? settings.tiebreakRules.filter(
+          (
+            rule,
+          ): rule is
+            | 'points'
+            | 'head_to_head'
+            | 'round_difference'
+            | 'rounds_won'
+            | 'additional_match' =>
+            [
+              'points',
+              'head_to_head',
+              'round_difference',
+              'rounds_won',
+              'additional_match',
+            ].includes(String(rule)),
+        )
+      : (['points', 'head_to_head', 'round_difference', 'rounds_won'] as const)
+    const standings = computeStandings(
+      teams.map((team) => team.id),
+      standingsMatches,
+      tiebreakRules,
+    )
+    const knockoutMatches = matches.filter(
+      (match) =>
+        ['elimination', 'playoff'].includes(match.stage) &&
+        match.status === 'approved' &&
+        match.team_a_id !== null &&
+        match.team_b_id !== null,
+    )
+    if (!knockoutMatches.length && standings.additionalMatchTeams.length) {
+      throw new ApiError('state_conflict', {
+        standings: 'additional_match_required',
+      })
+    }
+    let officialRows = standings.rows
+    if (knockoutMatches.length) {
+      const rankedByLeague = new Map(
+        standings.rows.map((row) => [row.teamId, row.place]),
+      )
+      const deepestRound = Math.max(
+        ...knockoutMatches.map((match) => match.round_no),
+      )
+      const final = knockoutMatches.find(
+        (match) => match.round_no === deepestRound,
+      )
+      const podium = new Map<string, number>()
+      if (final?.winner_team_id && final.team_a_id && final.team_b_id) {
+        podium.set(final.winner_team_id, 1)
+        podium.set(
+          final.team_a_id === final.winner_team_id
+            ? final.team_b_id
+            : final.team_a_id,
+          2,
+        )
+      }
+      const thirdPlace = matches.find(
+        (match) =>
+          match.stage === 'third_place' &&
+          match.status === 'approved' &&
+          match.winner_team_id,
+      )
+      if (
+        thirdPlace?.winner_team_id &&
+        thirdPlace.team_a_id &&
+        thirdPlace.team_b_id
+      ) {
+        podium.set(thirdPlace.winner_team_id, 3)
+        podium.set(
+          thirdPlace.team_a_id === thirdPlace.winner_team_id
+            ? thirdPlace.team_b_id
+            : thirdPlace.team_a_id,
+          4,
+        )
+      }
+      const furthestRound = new Map<string, number>()
+      for (const match of knockoutMatches) {
+        for (const teamId of [match.team_a_id, match.team_b_id]) {
+          if (teamId) {
+            furthestRound.set(
+              teamId,
+              Math.max(furthestRound.get(teamId) ?? 0, match.round_no),
+            )
+          }
+        }
+      }
+      const orderedIds = [...teams.map((team) => team.id)].sort((a, b) => {
+        const placeA = podium.get(a)
+        const placeB = podium.get(b)
+        if (placeA !== undefined || placeB !== undefined) {
+          return (placeA ?? 999) - (placeB ?? 999)
+        }
+        return (
+          (furthestRound.get(b) ?? 0) - (furthestRound.get(a) ?? 0) ||
+          (rankedByLeague.get(a) ?? 999) - (rankedByLeague.get(b) ?? 999)
+        )
+      })
+      officialRows = orderedIds.map((teamId, index) => ({
+        ...(standings.rows.find((row) => row.teamId === teamId) ?? {
+          teamId,
+          played: 0,
+          wins: 0,
+          losses: 0,
+          roundsWon: 0,
+          roundsLost: 0,
+          roundDifference: 0,
+          points: 0,
+        }),
+        place: index + 1,
+      }))
+    }
+    await pvpRepository.saveTeamResults(
+      tx,
+      officialRows.map((row) => ({
+        tournamentId: tournament.id,
+        teamId: row.teamId,
+        place: row.place,
+        played: row.played,
+        wins: row.wins,
+        losses: row.losses,
+        roundsWon: row.roundsWon,
+        roundsLost: row.roundsLost,
+        points: row.points,
+      })),
+    )
+    const playerResults: Array<{
+      tournamentId: string
+      teamId: string
+      profileId: string
+      place: number
+    }> = []
+    for (const row of officialRows) {
+      for (const member of await pvpRepository.listTeamMembers(
+        tx,
+        tournament.id,
+        row.teamId,
+      )) {
+        playerResults.push({
+          tournamentId: tournament.id,
+          teamId: row.teamId,
+          profileId: member.profile_id,
+          place: row.place,
+        })
+      }
+    }
+    await pvpRepository.savePlayerResults(tx, playerResults)
+    const rewardPlan = rewardPlanSchema.safeParse(settings.rewards ?? [])
+    if (!rewardPlan.success) {
+      throw new ApiError('state_conflict', { rewards: 'invalid_plan' })
+    }
+    const rewards: Array<{
+      tournamentId: string
+      teamId: string
+      profileId: string | null
+      place: number
+      description: string
+      rewardKind: 'currency' | 'item' | 'resource' | 'other'
+      quantity: number
+      distribution: 'team' | 'per_player'
+    }> = []
+    for (const prize of rewardPlan.data) {
+      for (const row of officialRows.filter(
+        (item) => item.place === prize.place,
+      )) {
+        const base = {
+          tournamentId: tournament.id,
+          teamId: row.teamId,
+          place: row.place,
+          description: prize.description,
+          rewardKind: prize.kind,
+          quantity: prize.quantity,
+          distribution: prize.distribution,
+        }
+        if (prize.distribution === 'team') {
+          rewards.push({ ...base, profileId: null })
+        } else {
+          for (const member of playerResults.filter(
+            (item) => item.teamId === row.teamId,
+          )) {
+            rewards.push({ ...base, profileId: member.profileId })
+          }
+        }
+      }
+    }
+    await pvpRepository.createPvpRewards(tx, rewards)
+    const at = deps.now().toISOString()
+    await pvpRepository.setState(
+      tx,
+      tournament.id,
+      'completed',
+      tournament.version,
+      at,
+    )
+    await pvpRepository.saveTournamentCompletedAt(tx, tournament.id, at)
+    await pvpRepository.writeAudit(tx, {
+      tournamentId: tournament.id,
+      actorId: organizer.userId,
+      action: 'tournament_completed',
+      targetKind: 'tournament',
+      targetId: tournament.id,
+      details: {
+        teamCount: officialRows.length,
+        rewardCount: rewards.length,
+      },
+    })
+    return { completed: true, standings: officialRows }
+  })
+}
+
+export async function issuePvpReward(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const organizer = await requireOrganizer(deps, actor)
+  const input = parseBody(z.object({ rewardId: z.uuid() }), body)
+  return withTransaction(deps.db, async (tx) => {
+    const reward = await pvpRepository.findReward(tx, input.rewardId)
+    if (!reward) {
+      throw new ApiError('not_found')
+    }
+    const tournament = await pvpRepository.lockTournament(
+      tx,
+      reward.tournament_id,
+    )
+    if (!tournament || tournament.state !== 'completed') {
+      throw new ApiError('state_conflict')
+    }
+    if (reward.awarded_at) {
+      throw new ApiError('state_conflict')
+    }
+    const issued = await pvpRepository.markRewardIssued(
+      tx,
+      reward.id,
+      organizer.userId,
+      deps.now().toISOString(),
+    )
+    if (Number(issued.numUpdatedRows) !== 1) {
+      throw new ApiError('state_conflict')
+    }
+    await pvpRepository.writeAudit(tx, {
+      tournamentId: tournament.id,
+      actorId: organizer.userId,
+      action: 'reward_recorded',
+      targetKind: 'reward',
+      targetId: reward.id,
+      details: { profileId: reward.profile_id, place: reward.place },
+    })
+    return { issued: true }
+  })
+}
+
+export async function confirmPvpRewardReceived(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const member = requireRole(actor, INTERNAL_ROLES)
+  const input = parseBody(z.object({ rewardId: z.uuid() }), body)
+  return withTransaction(deps.db, async (tx) => {
+    const reward = await pvpRepository.findReward(tx, input.rewardId)
+    if (!reward || reward.profile_id !== member.userId) {
+      throw new ApiError('not_found')
+    }
+    const tournament = await pvpRepository.lockTournament(
+      tx,
+      reward.tournament_id,
+    )
+    if (
+      !tournament ||
+      tournament.state !== 'completed' ||
+      !reward.awarded_at ||
+      reward.received_at
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    const received = await pvpRepository.markRewardReceived(
+      tx,
+      reward.id,
+      member.userId,
+      deps.now().toISOString(),
+    )
+    if (Number(received.numUpdatedRows) !== 1) {
+      throw new ApiError('state_conflict')
+    }
+    await pvpRepository.writeAudit(tx, {
+      tournamentId: tournament.id,
+      actorId: member.userId,
+      action: 'reward_received',
+      targetKind: 'reward',
+      targetId: reward.id,
+      details: { place: reward.place },
+    })
+    return { received: true }
+  })
+}
+
+export async function getPvpHallOfFame(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  requireRole(actor, INTERNAL_ROLES)
+  const input = parseBody(
+    pvpTournamentListSchema.pick({ format: true, cursor: true, limit: true }),
+    body,
+  )
+  const after = input.cursor
+    ? decodeCursor(hallCursorSchema, input.cursor)
+    : null
+  const rows = await pvpRepository.listHallOfFame(
+    deps.db,
+    input.format,
+    after ? { place: after[0], createdAt: after[1], id: after[2] } : null,
+    input.limit + 1,
+  )
+  const page = splitPage(rows, input.limit, (row) => [
+    row.place,
+    row.created_at,
+    row.id,
+  ])
+  const details = await pvpRepository.getHallDetails(
+    deps.db,
+    page.rows.map((row) => row.id),
+  )
+  const detailById = new Map(details.map((row) => [row.id, row]))
+  return {
+    items: page.rows.map((row) => ({ ...row, ...detailById.get(row.id) })),
+    nextCursor: page.nextCursor,
+  }
+}
+
+export async function getPvpPersonalHistory(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const member = requireRole(actor, INTERNAL_ROLES)
+  const input = parseBody(pvpCursorPageSchema, body)
+  const cursorSchema = z.tuple([z.string().max(64), z.uuid()])
+  const after = input.cursor ? decodeCursor(cursorSchema, input.cursor) : null
+  const rows = await pvpRepository.listPlayerHistory(
+    deps.db,
+    member.userId,
+    after ? { createdAt: after[0], id: after[1] } : null,
+    input.limit + 1,
+  )
+  const page = splitPage(rows, input.limit, (row) => [row.created_at, row.id])
+  return { items: page.rows, nextCursor: page.nextCursor }
+}
+
+const tournamentCursorPageSchema = pvpTournamentIdSchema.extend({
+  cursor: z.string().max(512).nullish(),
+  limit: pvpCursorPageSchema.shape.limit,
+})
+const standardHistoryCursorSchema = z.tuple([z.string().max(64), z.uuid()])
+
+async function getTournamentPage<T extends { created_at: string; id: string }>(
+  actor: Actor,
+  body: unknown,
+  list: (
+    tournamentId: string,
+    after: { createdAt: string; id: string } | null,
+    limit: number,
+  ) => Promise<T[]>,
+) {
+  requireRole(actor, INTERNAL_ROLES)
+  const input = parseBody(tournamentCursorPageSchema, body)
+  const after = input.cursor
+    ? decodeCursor(standardHistoryCursorSchema, input.cursor)
+    : null
+  const rows = await list(
+    input.tournamentId,
+    after ? { createdAt: after[0], id: after[1] } : null,
+    input.limit + 1,
+  )
+  const page = splitPage(rows, input.limit, (row) => [row.created_at, row.id])
+  return { items: page.rows, nextCursor: page.nextCursor }
+}
+
+export function listPvpTournamentEntries(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  return getTournamentPage(actor, body, (tournamentId, after, limit) =>
+    pvpRepository.listTournamentEntries(deps.db, tournamentId, after, limit),
+  )
+}
+
+export function listPvpTournamentTeams(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  return getTournamentPage(actor, body, (tournamentId, after, limit) =>
+    pvpRepository.listTournamentTeamsPage(deps.db, tournamentId, after, limit),
+  )
+}
+
+export function listPvpTournamentMatches(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  return getTournamentPage(actor, body, (tournamentId, after, limit) =>
+    pvpRepository.listTournamentMatchesPage(
+      deps.db,
+      tournamentId,
+      after,
+      limit,
+    ),
+  )
+}
+
+export function listPvpDraftPool(deps: AppDeps, actor: Actor, body: unknown) {
+  return getTournamentPage(actor, body, (tournamentId, after, limit) =>
+    pvpRepository.listTournamentDraftPool(deps.db, tournamentId, after, limit),
+  )
+}
+
+export async function getPvpPersonalMatches(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const member = requireRole(actor, INTERNAL_ROLES)
+  const input = parseBody(pvpCursorPageSchema, body)
+  const after = input.cursor
+    ? decodeCursor(standardHistoryCursorSchema, input.cursor)
+    : null
+  const rows = await pvpRepository.listPersonalMatches(
+    deps.db,
+    member.userId,
+    after ? { createdAt: after[0], id: after[1] } : null,
+    input.limit + 1,
+  )
+  const page = splitPage(rows, input.limit, (row) => [row.created_at, row.id])
+  return { items: page.rows, nextCursor: page.nextCursor }
+}
+
+export async function getPvpJudgeMatches(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const judge = requireRole(actor, INTERNAL_ROLES)
+  const input = parseBody(pvpCursorPageSchema, body)
+  const after = input.cursor
+    ? decodeCursor(standardHistoryCursorSchema, input.cursor)
+    : null
+  const rows = await pvpRepository.listJudgeMatches(
+    deps.db,
+    judge.userId,
+    after ? { createdAt: after[0], id: after[1] } : null,
+    input.limit + 1,
+  )
+  const page = splitPage(rows, input.limit, (row) => [row.created_at, row.id])
+  return { items: page.rows, nextCursor: page.nextCursor }
 }

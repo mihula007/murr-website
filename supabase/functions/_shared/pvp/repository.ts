@@ -334,12 +334,569 @@ export const pvpRepository = {
       .execute()
   },
 
+  listTournamentEntries(
+    db: Executor,
+    tournamentId: string,
+    after: { createdAt: string; id: string } | null,
+    limit: number,
+  ) {
+    let query = db
+      .selectFrom('app.pvp_registrations')
+      .select([
+        'id',
+        'profile_id',
+        'character_name',
+        'character_class',
+        'role_preference',
+        'checked_in_at',
+        'mpi_snapshot',
+        'created_at',
+      ])
+      .where('tournament_id', '=', tournamentId)
+    if (after) {
+      query = query.where((eb) =>
+        eb(
+          eb.refTuple('created_at', 'id'),
+          '>',
+          eb.tuple(after.createdAt, after.id),
+        ),
+      )
+    }
+    return query
+      .orderBy('created_at', 'asc')
+      .orderBy('id', 'asc')
+      .limit(limit)
+      .execute()
+  },
+
+  listTournamentTeamsPage(
+    db: Executor,
+    tournamentId: string,
+    after: { createdAt: string; id: string } | null,
+    limit: number,
+  ) {
+    let query = db
+      .selectFrom('app.pvp_teams')
+      .select(['id', 'name', 'status', 'created_at'])
+      .where('tournament_id', '=', tournamentId)
+    if (after) {
+      query = query.where((eb) =>
+        eb(
+          eb.refTuple('created_at', 'id'),
+          '>',
+          eb.tuple(after.createdAt, after.id),
+        ),
+      )
+    }
+    return query
+      .orderBy('created_at', 'asc')
+      .orderBy('id', 'asc')
+      .limit(limit)
+      .execute()
+  },
+
+  listTournamentMatchesPage(
+    db: Executor,
+    tournamentId: string,
+    after: { createdAt: string; id: string } | null,
+    limit: number,
+  ) {
+    let query = db
+      .selectFrom('app.pvp_matches')
+      .select([
+        'id',
+        'stage',
+        'round_no',
+        'match_no',
+        'team_a_id',
+        'team_b_id',
+        'winner_team_id',
+        'judge_id',
+        'status',
+        'best_of',
+        'scheduled_at',
+        'approved_at',
+        'created_at',
+      ])
+      .where('tournament_id', '=', tournamentId)
+    if (after) {
+      query = query.where((eb) =>
+        eb(
+          eb.refTuple('created_at', 'id'),
+          '>',
+          eb.tuple(after.createdAt, after.id),
+        ),
+      )
+    }
+    return query
+      .orderBy('created_at', 'asc')
+      .orderBy('id', 'asc')
+      .limit(limit)
+      .execute()
+  },
+
+  listTournamentDraftPool(
+    db: Executor,
+    tournamentId: string,
+    after: { createdAt: string; id: string } | null,
+    limit: number,
+  ) {
+    let query = db
+      .selectFrom('app.pvp_registrations as r')
+      .select([
+        'r.id',
+        'r.profile_id',
+        'r.character_name',
+        'r.character_class',
+        'r.role_preference',
+        'r.mpi_snapshot',
+        'r.created_at',
+      ])
+      .where('r.tournament_id', '=', tournamentId)
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('app.pvp_draft_picks as p')
+              .select('p.id')
+              .whereRef('p.tournament_id', '=', 'r.tournament_id')
+              .whereRef('p.profile_id', '=', 'r.profile_id'),
+          ),
+        ),
+      )
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('app.pvp_team_members as m')
+              .select('m.id')
+              .whereRef('m.tournament_id', '=', 'r.tournament_id')
+              .whereRef('m.profile_id', '=', 'r.profile_id'),
+          ),
+        ),
+      )
+    if (after) {
+      query = query.where((eb) =>
+        eb(
+          eb.refTuple('r.created_at', 'r.id'),
+          '>',
+          eb.tuple(after.createdAt, after.id),
+        ),
+      )
+    }
+    return query
+      .orderBy('r.created_at', 'asc')
+      .orderBy('r.id', 'asc')
+      .limit(limit)
+      .execute()
+  },
+
+  listPersonalMatches(
+    db: Executor,
+    profileId: string,
+    after: { createdAt: string; id: string } | null,
+    limit: number,
+  ) {
+    let query = db
+      .selectFrom('app.pvp_match_lineups as l')
+      .innerJoin('app.pvp_matches as m', 'm.id', 'l.match_id')
+      .innerJoin('app.pvp_tournaments as t', 't.id', 'm.tournament_id')
+      .select([
+        'm.id',
+        'm.tournament_id',
+        't.title as tournament_title',
+        't.format',
+        'm.stage',
+        'm.round_no',
+        'm.match_no',
+        'm.team_a_id',
+        'm.team_b_id',
+        'm.winner_team_id',
+        'm.status',
+        'l.team_id as player_team_id',
+        'm.created_at',
+      ])
+      .where('l.profile_id', '=', profileId)
+    if (after) {
+      query = query.where((eb) =>
+        eb(
+          eb.refTuple('m.created_at', 'm.id'),
+          '<',
+          eb.tuple(after.createdAt, after.id),
+        ),
+      )
+    }
+    return query
+      .distinct()
+      .orderBy('m.created_at', 'desc')
+      .orderBy('m.id', 'desc')
+      .limit(limit)
+      .execute()
+  },
+
+  listJudgeMatches(
+    db: Executor,
+    judgeId: string,
+    after: { createdAt: string; id: string } | null,
+    limit: number,
+  ) {
+    let query = db
+      .selectFrom('app.pvp_matches as m')
+      .innerJoin('app.pvp_tournaments as t', 't.id', 'm.tournament_id')
+      .select([
+        'm.id',
+        'm.tournament_id',
+        't.title as tournament_title',
+        't.format',
+        'm.stage',
+        'm.round_no',
+        'm.match_no',
+        'm.team_a_id',
+        'm.team_b_id',
+        'm.winner_team_id',
+        'm.status',
+        'm.scheduled_at',
+        'm.created_at',
+      ])
+      .where('m.judge_id', '=', judgeId)
+    if (after) {
+      query = query.where((eb) =>
+        eb(
+          eb.refTuple('m.created_at', 'm.id'),
+          '<',
+          eb.tuple(after.createdAt, after.id),
+        ),
+      )
+    }
+    return query
+      .orderBy('m.created_at', 'desc')
+      .orderBy('m.id', 'desc')
+      .limit(limit)
+      .execute()
+  },
+
   countMatches(tx: Executor, tournamentId: string) {
     return tx
       .selectFrom('app.pvp_matches')
       .select((eb) => eb.fn.countAll<string>().as('count'))
       .where('tournament_id', '=', tournamentId)
       .executeTakeFirstOrThrow()
+  },
+
+  listTournamentMatchesForResults(tx: Executor, tournamentId: string) {
+    return tx
+      .selectFrom('app.pvp_matches')
+      .selectAll()
+      .where('tournament_id', '=', tournamentId)
+      .orderBy('stage', 'asc')
+      .orderBy('round_no', 'asc')
+      .orderBy('match_no', 'asc')
+      .execute()
+  },
+
+  listTournamentRoundScores(tx: Executor, tournamentId: string) {
+    return tx
+      .selectFrom('app.pvp_round_scores as s')
+      .innerJoin('app.pvp_matches as m', 'm.id', 's.match_id')
+      .select(['s.match_id', 's.round_no', 's.result', 's.winner_team_id'])
+      .where('m.tournament_id', '=', tournamentId)
+      .orderBy('s.match_id', 'asc')
+      .orderBy('s.round_no', 'asc')
+      .execute()
+  },
+
+  countOpenTournamentDisputes(tx: Executor, tournamentId: string) {
+    return tx
+      .selectFrom('app.pvp_disputes')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .where('tournament_id', '=', tournamentId)
+      .where('state', '=', 'open')
+      .executeTakeFirstOrThrow()
+  },
+
+  saveTeamResults(
+    tx: Executor,
+    results: Array<{
+      tournamentId: string
+      teamId: string
+      place: number
+      played: number
+      wins: number
+      losses: number
+      roundsWon: number
+      roundsLost: number
+      points: number
+    }>,
+  ) {
+    if (results.length === 0) {
+      return Promise.resolve([])
+    }
+    return tx
+      .insertInto('app.pvp_team_results')
+      .values(
+        results.map((result) => ({
+          tournament_id: result.tournamentId,
+          team_id: result.teamId,
+          place: result.place,
+          played: result.played,
+          wins: result.wins,
+          losses: result.losses,
+          rounds_won: result.roundsWon,
+          rounds_lost: result.roundsLost,
+          points: result.points,
+        })),
+      )
+      .returningAll()
+      .execute()
+  },
+
+  savePlayerResults(
+    tx: Executor,
+    results: Array<{
+      tournamentId: string
+      teamId: string
+      profileId: string
+      place: number
+    }>,
+  ) {
+    if (results.length === 0) {
+      return Promise.resolve([])
+    }
+    return tx
+      .insertInto('app.pvp_player_results')
+      .values(
+        results.map((result) => ({
+          tournament_id: result.tournamentId,
+          team_id: result.teamId,
+          profile_id: result.profileId,
+          place: result.place,
+        })),
+      )
+      .returningAll()
+      .execute()
+  },
+
+  saveTournamentCompletedAt(tx: Executor, tournamentId: string, at: string) {
+    return tx
+      .updateTable('app.pvp_tournaments')
+      .set({ completed_at: at, updated_at: at })
+      .where('id', '=', tournamentId)
+      .executeTakeFirst()
+  },
+
+  createPvpRewards(
+    tx: Executor,
+    rewards: Array<{
+      tournamentId: string
+      teamId: string
+      profileId: string | null
+      place: number
+      description: string
+      rewardKind: 'currency' | 'item' | 'resource' | 'other'
+      quantity: number
+      distribution: 'team' | 'per_player'
+    }>,
+  ) {
+    if (rewards.length === 0) {
+      return Promise.resolve([])
+    }
+    return tx
+      .insertInto('app.pvp_rewards')
+      .values(
+        rewards.map((reward) => ({
+          tournament_id: reward.tournamentId,
+          team_id: reward.teamId,
+          profile_id: reward.profileId,
+          place: reward.place,
+          description: reward.description,
+          reward_kind: reward.rewardKind,
+          quantity: reward.quantity,
+          distribution: reward.distribution,
+        })),
+      )
+      .returningAll()
+      .execute()
+  },
+
+  findReward(tx: Executor, rewardId: string) {
+    return tx
+      .selectFrom('app.pvp_rewards')
+      .selectAll()
+      .where('id', '=', rewardId)
+      .executeTakeFirst()
+  },
+
+  markRewardIssued(
+    tx: Executor,
+    rewardId: string,
+    actorId: string,
+    at: string,
+  ) {
+    return tx
+      .updateTable('app.pvp_rewards')
+      .set({ awarded_by: actorId, awarded_at: at })
+      .where('id', '=', rewardId)
+      .where('awarded_at', 'is', null)
+      .executeTakeFirst()
+  },
+
+  markRewardReceived(
+    tx: Executor,
+    rewardId: string,
+    profileId: string,
+    at: string,
+  ) {
+    return tx
+      .updateTable('app.pvp_rewards')
+      .set({ received_by: profileId, received_at: at })
+      .where('id', '=', rewardId)
+      .where('profile_id', '=', profileId)
+      .where('awarded_at', 'is not', null)
+      .where('received_at', 'is', null)
+      .executeTakeFirst()
+  },
+
+  listTournamentRewards(tx: Executor, tournamentId: string) {
+    return tx
+      .selectFrom('app.pvp_rewards')
+      .selectAll()
+      .where('tournament_id', '=', tournamentId)
+      .orderBy('place', 'asc')
+      .orderBy('created_at', 'asc')
+      .orderBy('id', 'asc')
+      .execute()
+  },
+
+  listTeamResults(tx: Executor, tournamentId: string) {
+    return tx
+      .selectFrom('app.pvp_team_results')
+      .selectAll()
+      .where('tournament_id', '=', tournamentId)
+      .orderBy('place', 'asc')
+      .execute()
+  },
+
+  listHallOfFame(
+    db: Executor,
+    format: PvpFormat,
+    after: { place: number; createdAt: string; id: string } | null,
+    limit: number,
+  ) {
+    let query = db
+      .selectFrom('app.pvp_team_results as r')
+      .select([
+        'r.id',
+        'r.tournament_id',
+        'r.team_id',
+        'r.place',
+        'r.created_at',
+      ])
+      .where((eb) =>
+        eb.exists(
+          eb
+            .selectFrom('app.pvp_tournaments as t')
+            .select('t.id')
+            .whereRef('t.id', '=', 'r.tournament_id')
+            .where('t.format', '=', format)
+            .where('t.completed_at', 'is not', null),
+        ),
+      )
+    if (after) {
+      query = query.where((eb) =>
+        eb.or([
+          eb('r.place', '>', after.place),
+          eb.and([
+            eb('r.place', '=', after.place),
+            eb.or([
+              eb('r.created_at', '<', after.createdAt),
+              eb.and([
+                eb('r.created_at', '=', after.createdAt),
+                eb('r.id', '<', after.id),
+              ]),
+            ]),
+          ]),
+        ]),
+      )
+    }
+    return query
+      .orderBy('r.place', 'asc')
+      .orderBy('r.created_at', 'desc')
+      .orderBy('r.id', 'desc')
+      .limit(limit)
+      .execute()
+  },
+
+  getHallDetails(db: Executor, resultIds: readonly string[]) {
+    if (resultIds.length === 0) {
+      return Promise.resolve([])
+    }
+    return db
+      .selectFrom('app.pvp_team_results as r')
+      .innerJoin('app.pvp_tournaments as t', 't.id', 'r.tournament_id')
+      .innerJoin('app.pvp_teams as tm', 'tm.id', 'r.team_id')
+      .select([
+        'r.id',
+        't.title as tournament_title',
+        't.format',
+        'tm.name as team_name',
+      ])
+      .where('r.id', 'in', [...resultIds])
+      .execute()
+  },
+
+  listPlayerHistory(
+    db: Executor,
+    profileId: string,
+    after: { createdAt: string; id: string } | null,
+    limit: number,
+  ) {
+    let query = db
+      .selectFrom('app.pvp_player_results as r')
+      .innerJoin('app.pvp_tournaments as t', 't.id', 'r.tournament_id')
+      .innerJoin('app.pvp_teams as tm', 'tm.id', 'r.team_id')
+      .select([
+        'r.id',
+        'r.tournament_id',
+        'r.team_id',
+        'r.place',
+        'r.created_at',
+        't.title as tournament_title',
+        't.format',
+        'tm.name as team_name',
+      ])
+      .where('r.profile_id', '=', profileId)
+    if (after) {
+      query = query.where((eb) =>
+        eb(
+          eb.refTuple('r.created_at', 'r.id'),
+          '<',
+          eb.tuple(after.createdAt, after.id),
+        ),
+      )
+    }
+    return query
+      .orderBy('r.created_at', 'desc')
+      .orderBy('r.id', 'desc')
+      .limit(limit)
+      .execute()
+  },
+
+  saveSettings(
+    tx: Executor,
+    tournamentId: string,
+    settings: NonNullable<Json>,
+    at: string,
+  ) {
+    return tx
+      .updateTable('app.pvp_tournaments')
+      .set((eb) => ({
+        settings,
+        settings_version: eb('settings_version', '+', 1),
+        version: eb('version', '+', 1),
+        updated_at: at,
+      }))
+      .where('id', '=', tournamentId)
+      .executeTakeFirst()
   },
 
   createMatches(

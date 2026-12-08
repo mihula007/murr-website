@@ -14,6 +14,7 @@ import {
   autoPickPvpDrafts,
   previewPvpSchedule,
   generatePvpSchedule,
+  selectPvpQualifiers,
   assignPvpJudge,
   setPvpMatchReady,
   startPvpMatch,
@@ -22,6 +23,18 @@ import {
   openPvpDispute,
   resolvePvpDispute,
   correctPvpResult,
+  completePvpTournament,
+  configurePvpRewards,
+  issuePvpReward,
+  confirmPvpRewardReceived,
+  getPvpHallOfFame,
+  getPvpPersonalHistory,
+  getPvpPersonalMatches,
+  getPvpJudgeMatches,
+  listPvpTournamentEntries,
+  listPvpTournamentTeams,
+  listPvpTournamentMatches,
+  listPvpDraftPool,
   invitePvpTeamMember,
   leavePvpTeam,
   lockPvpTeamRoster,
@@ -62,6 +75,424 @@ const tournament = {
 }
 
 describe('Murr Arena tournament lifecycle', () => {
+  it('lets an organizer select group qualifiers only after every group match is approved', async () => {
+    const organizerUser = await createProfiledUser(db, 'master')
+    const organizer = await actorOf(db, organizerUser.id)
+    const created = await createPvpTournament(deps, organizer, tournament)
+    const teams = [] as Array<{ id: string }>
+    for (let index = 1; index <= 4; index += 1) {
+      teams.push(
+        await db
+          .insertInto('app.pvp_teams')
+          .values({
+            tournament_id: created.id,
+            name: `Группа ${index}`,
+            status: 'locked',
+            created_by: organizerUser.id,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow(),
+      )
+    }
+    const groupOne = await db
+      .insertInto('app.pvp_matches')
+      .values({
+        tournament_id: created.id,
+        stage: 'group-1',
+        round_no: 1,
+        match_no: 1,
+        team_a_id: teams[0]!.id,
+        team_b_id: teams[1]!.id,
+        winner_team_id: teams[0]!.id,
+        status: 'approved',
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    await db
+      .insertInto('app.pvp_matches')
+      .values({
+        tournament_id: created.id,
+        stage: 'group-2',
+        round_no: 1,
+        match_no: 1,
+        team_a_id: teams[2]!.id,
+        team_b_id: teams[3]!.id,
+        winner_team_id: teams[2]!.id,
+        status: 'pending_approval',
+      })
+      .execute()
+    const playoff = await db
+      .insertInto('app.pvp_matches')
+      .values({
+        tournament_id: created.id,
+        stage: 'playoff',
+        round_no: 1,
+        match_no: 1,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    await db
+      .updateTable('app.pvp_tournaments')
+      .set({
+        state: 'scheduled',
+        settings: {
+          schedule: {
+            system: 'groups_playoffs',
+            groups: {
+              group1: [teams[0]!.id, teams[1]!.id],
+              group2: [teams[2]!.id, teams[3]!.id],
+            },
+            groupCount: 2,
+            qualifiersPerGroup: 1,
+            qualifiersSelected: false,
+          },
+        },
+      })
+      .where('id', '=', created.id)
+      .execute()
+
+    await expect(
+      selectPvpQualifiers(deps, organizer, {
+        tournamentId: created.id,
+        groups: { group1: [teams[0]!.id], group2: [teams[2]!.id] },
+      }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+    await db
+      .updateTable('app.pvp_matches')
+      .set({ status: 'approved' })
+      .where(
+        'id',
+        '=',
+        (
+          await db
+            .selectFrom('app.pvp_matches')
+            .select('id')
+            .where('tournament_id', '=', created.id)
+            .where('stage', '=', 'group-2')
+            .executeTakeFirstOrThrow()
+        ).id,
+      )
+      .execute()
+    const result = await selectPvpQualifiers(deps, organizer, {
+      tournamentId: created.id,
+      groups: { group1: [teams[0]!.id], group2: [teams[2]!.id] },
+    })
+    expect(result).toEqual({ selected: 2 })
+    expect(
+      await db
+        .selectFrom('app.pvp_matches')
+        .select(['team_a_id', 'team_b_id'])
+        .where('id', '=', playoff.id)
+        .executeTakeFirstOrThrow(),
+    ).toMatchObject({ team_a_id: teams[0]!.id, team_b_id: teams[2]!.id })
+    await expect(
+      selectPvpQualifiers(deps, organizer, {
+        tournamentId: created.id,
+        groups: { group1: [teams[0]!.id], group2: [teams[2]!.id] },
+      }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+    expect(groupOne.id).toBeTruthy()
+  })
+
+  it('paginates bounded Arena collections and scopes personal and judge match lists', async () => {
+    const organizerUser = await createProfiledUser(db, 'master')
+    const playerOne = await createProfiledUser(db, 'member')
+    const playerTwo = await createProfiledUser(db, 'member')
+    const judge = await createProfiledUser(db, 'member')
+    const organizer = await actorOf(db, organizerUser.id)
+    const created = await createPvpTournament(deps, organizer, tournament)
+    for (const [index, player] of [playerOne, playerTwo].entries()) {
+      await db
+        .insertInto('app.pvp_registrations')
+        .values({
+          tournament_id: created.id,
+          profile_id: player.id,
+          character_name: `Игрок${index + 1}`,
+          character_class: 'Воин',
+        })
+        .execute()
+    }
+    const teamOne = await db
+      .insertInto('app.pvp_teams')
+      .values({
+        tournament_id: created.id,
+        name: 'Первые',
+        created_by: organizerUser.id,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const teamTwo = await db
+      .insertInto('app.pvp_teams')
+      .values({
+        tournament_id: created.id,
+        name: 'Вторые',
+        created_by: organizerUser.id,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const match = await db
+      .insertInto('app.pvp_matches')
+      .values({
+        tournament_id: created.id,
+        stage: 'round_robin',
+        round_no: 1,
+        match_no: 1,
+        team_a_id: teamOne.id,
+        team_b_id: teamTwo.id,
+        judge_id: judge.id,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    await db
+      .insertInto('app.pvp_match_lineups')
+      .values({
+        match_id: match.id,
+        profile_id: playerOne.id,
+        team_id: teamOne.id,
+      })
+      .execute()
+
+    const first = await listPvpTournamentEntries(deps, organizer, {
+      tournamentId: created.id,
+      limit: 1,
+    })
+    expect(first.items).toHaveLength(1)
+    expect(first.nextCursor).toBeTruthy()
+    const second = await listPvpTournamentEntries(deps, organizer, {
+      tournamentId: created.id,
+      limit: 1,
+      cursor: first.nextCursor,
+    })
+    expect(second.items).toHaveLength(1)
+    expect(second.items[0]?.id).not.toBe(first.items[0]?.id)
+    expect(
+      (
+        await listPvpTournamentTeams(deps, organizer, {
+          tournamentId: created.id,
+          limit: 1,
+        })
+      ).nextCursor,
+    ).toBeTruthy()
+    expect(
+      (
+        await listPvpTournamentMatches(deps, organizer, {
+          tournamentId: created.id,
+          limit: 1,
+        })
+      ).items,
+    ).toHaveLength(1)
+    expect(
+      (
+        await listPvpDraftPool(deps, organizer, {
+          tournamentId: created.id,
+          limit: 1,
+        })
+      ).items,
+    ).toHaveLength(1)
+    expect(
+      (
+        await getPvpPersonalMatches(deps, await actorOf(db, playerOne.id), {
+          limit: 5,
+        })
+      ).items,
+    ).toHaveLength(1)
+    expect(
+      (
+        await getPvpJudgeMatches(deps, await actorOf(db, judge.id), {
+          limit: 5,
+        })
+      ).items,
+    ).toHaveLength(1)
+    await expect(
+      listPvpTournamentEntries(deps, organizer, {
+        tournamentId: created.id,
+        limit: 1,
+        cursor: 'bad',
+      }),
+    ).rejects.toMatchObject({ code: 'validation_failed' })
+    await expect(
+      getPvpPersonalMatches(deps, organizer, { limit: 101 }),
+    ).rejects.toMatchObject({ code: 'validation_failed' })
+  })
+
+  it('stores final places and waits for every real match and dispute before completion', async () => {
+    const organizerUser = await createProfiledUser(db, 'officer', {
+      officerPermissions: ['pvp.manage'],
+    })
+    const playerOne = await createProfiledUser(db, 'member')
+    const playerTwo = await createProfiledUser(db, 'member')
+    const organizer = await actorOf(db, organizerUser.id)
+    const draft = await createPvpTournament(deps, organizer, tournament)
+    const teamOne = await db
+      .insertInto('app.pvp_teams')
+      .values({
+        tournament_id: draft.id,
+        name: 'Команда 1',
+        created_by: organizerUser.id,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    const teamTwo = await db
+      .insertInto('app.pvp_teams')
+      .values({
+        tournament_id: draft.id,
+        name: 'Команда 2',
+        created_by: organizerUser.id,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    await db
+      .insertInto('app.pvp_team_members')
+      .values({
+        tournament_id: draft.id,
+        team_id: teamOne.id,
+        profile_id: playerOne.id,
+        position: 'captain',
+      })
+      .execute()
+    await db
+      .insertInto('app.pvp_team_members')
+      .values({
+        tournament_id: draft.id,
+        team_id: teamTwo.id,
+        profile_id: playerTwo.id,
+        position: 'captain',
+      })
+      .execute()
+    const match = await db
+      .insertInto('app.pvp_matches')
+      .values({
+        tournament_id: draft.id,
+        stage: 'round_robin',
+        round_no: 1,
+        match_no: 1,
+        team_a_id: teamOne.id,
+        team_b_id: teamTwo.id,
+        status: 'pending_approval',
+        winner_team_id: teamOne.id,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+
+    await expect(
+      completePvpTournament(deps, organizer, { tournamentId: draft.id }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+    await db
+      .updateTable('app.pvp_matches')
+      .set({ status: 'approved' })
+      .where('id', '=', match.id)
+      .execute()
+    await db
+      .updateTable('app.pvp_teams')
+      .set({ status: 'locked' })
+      .where('tournament_id', '=', draft.id)
+      .execute()
+    await db
+      .updateTable('app.pvp_tournaments')
+      .set({ state: 'running' })
+      .where('id', '=', draft.id)
+      .execute()
+    await db
+      .insertInto('app.pvp_disputes')
+      .values({
+        tournament_id: draft.id,
+        match_id: match.id,
+        opened_by: playerTwo.id,
+        reason: 'Проверка спорного результата',
+      })
+      .execute()
+    await expect(
+      completePvpTournament(deps, organizer, { tournamentId: draft.id }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+    await db
+      .updateTable('app.pvp_disputes')
+      .set({ state: 'resolved' })
+      .where('match_id', '=', match.id)
+      .execute()
+    await expect(
+      transitionPvpTournament(deps, organizer, {
+        tournamentId: draft.id,
+        state: 'completed',
+      }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+    await configurePvpRewards(deps, organizer, {
+      tournamentId: draft.id,
+      rewards: [
+        {
+          place: 1,
+          description: 'Золотая награда',
+          kind: 'item',
+          quantity: 1,
+          distribution: 'per_player',
+        },
+        {
+          place: 1,
+          description: 'Монеты команды',
+          kind: 'currency',
+          quantity: 500,
+          distribution: 'team',
+        },
+      ],
+    })
+    await completePvpTournament(deps, organizer, { tournamentId: draft.id })
+    await expect(
+      completePvpTournament(deps, organizer, { tournamentId: draft.id }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+    const places = await db
+      .selectFrom('app.pvp_team_results')
+      .select(['team_id', 'place'])
+      .where('tournament_id', '=', draft.id)
+      .execute()
+    expect(places).toHaveLength(2)
+    expect(places.find((row) => row.team_id === teamOne.id)?.place).toBe(1)
+    const hall = await getPvpHallOfFame(deps, organizer, {
+      format: '3x3',
+      limit: 10,
+    })
+    expect(hall.items.some((row) => row.tournament_id === draft.id)).toBe(true)
+    expect(
+      (await getPvpHallOfFame(deps, organizer, { format: '6x6', limit: 10 }))
+        .items,
+    ).toEqual([])
+    const reward = await db
+      .selectFrom('app.pvp_rewards')
+      .selectAll()
+      .where('tournament_id', '=', draft.id)
+      .where('profile_id', 'is not', null)
+      .executeTakeFirstOrThrow()
+    expect(
+      await db
+        .selectFrom('app.pvp_rewards')
+        .select('id')
+        .where('tournament_id', '=', draft.id)
+        .where('profile_id', 'is', null)
+        .execute(),
+    ).toHaveLength(1)
+    await issuePvpReward(deps, organizer, { rewardId: reward.id })
+    await expect(
+      issuePvpReward(deps, organizer, { rewardId: reward.id }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+    await confirmPvpRewardReceived(deps, await actorOf(db, playerOne.id), {
+      rewardId: reward.id,
+    })
+    expect(
+      (
+        await db
+          .selectFrom('app.pvp_rewards')
+          .select('awarded_at')
+          .where('id', '=', reward.id)
+          .executeTakeFirstOrThrow()
+      ).awarded_at,
+    ).not.toBeNull()
+    const history = await getPvpPersonalHistory(
+      deps,
+      await actorOf(db, playerOne.id),
+      { limit: 10 },
+    )
+    expect(history.items.some((row) => row.tournament_id === draft.id)).toBe(
+      true,
+    )
+  })
   it('lets only an authorized organizer create and publish a tournament', async () => {
     const member = await createProfiledUser(db, 'member')
     const memberActor = await actorOf(db, member.id)

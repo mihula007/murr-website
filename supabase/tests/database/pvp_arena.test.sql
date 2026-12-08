@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(42);
+select plan(51);
 
 select has_table('app', 'pvp_tournaments', 'таблица турниров создана');
 select has_table('app', 'pvp_registrations', 'таблица регистраций создана');
@@ -15,6 +15,33 @@ select has_table('app', 'pvp_match_lineups', 'таблица составов м
 select has_table('app', 'pvp_disputes', 'таблица споров создана');
 select has_table('app', 'pvp_rewards', 'таблица наград создана');
 select has_table('app', 'pvp_audit', 'таблица истории Arena создана');
+select has_table('app', 'pvp_team_results', 'итоги команд хранятся отдельными записями');
+select has_table('app', 'pvp_player_results', 'личная история участников хранится отдельно');
+select has_column('app', 'pvp_tournaments', 'completed_at',
+  'дата завершения турнира отдельно индексирует зал славы');
+select has_column('app', 'pvp_rewards', 'reward_kind',
+  'награда хранит тип предмета, ресурса или валюты');
+select has_column('app', 'pvp_rewards', 'distribution',
+  'награда хранит распределение между командой и игроками');
+select has_column('app', 'pvp_rewards', 'received_at',
+  'получение награды подтверждается отдельно от выдачи');
+select ok(
+  exists (select 1 from information_schema.columns where table_schema = 'app' and table_name = 'pvp_rewards' and column_name = 'profile_id' and is_nullable = 'YES'),
+  'командная награда может существовать без персонального получателя'
+);
+select ok(
+  exists (select 1 from pg_indexes where schemaname = 'app' and indexname = 'pvp_player_results_history_cursor')
+  and exists (select 1 from pg_indexes where schemaname = 'app' and indexname = 'pvp_team_results_hall_cursor')
+  and exists (select 1 from pg_indexes where schemaname = 'app' and indexname = 'pvp_matches_judge_history_cursor'),
+  'история, зал славы и список судьи имеют курсорные индексы'
+);
+select ok(
+  has_table_privilege('service_role', 'app.pvp_team_results', 'select,insert,update,delete')
+  and has_table_privilege('service_role', 'app.pvp_player_results', 'select,insert,update,delete')
+  and not has_table_privilege('authenticated', 'app.pvp_team_results', 'select')
+  and not has_table_privilege('authenticated', 'app.pvp_player_results', 'select'),
+  'итоги доступны только серверной роли'
+);
 select has_column('app', 'pvp_tournaments', 'require_check_in',
   'подтверждение присутствия настраивается турниром');
 select has_column('app', 'pvp_tournaments', 'check_in_opens_at',

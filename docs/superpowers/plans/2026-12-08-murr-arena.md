@@ -150,18 +150,18 @@
 - [x] Run focused server tests against the isolated local stack; confirm the judge, readiness, result and dispute paths were missing.
 - [x] Implement match lineups, judge assignment, readiness/start, BO1/BO3/BO5 scoring, replay/warning/technical results, idempotent round entries, dispute resolution, audited correction and guarded knockout advancement.
 - [x] Run server and pgTAP checks; verify 12 server scenarios and 42 database assertions. The shared `check:quick` checks pass through typecheck; its broad UI phase still hits the existing RootLayout render failures.
-- [ ] Commit `feat(arena): add judging and dispute workflow`.
+- [x] Commit `feat(arena): add judging and dispute workflow`.
 
 ## Task 10: Rewards, Results, Personal History, and Hall of Fame
 
 **Files:** `_shared/pvp/service.ts`, `repository.ts`, `contracts/pvp.ts`; tests `tests/server/pvp.test.ts`.
 
-**Interfaces:** Persist configurable prize places/items/currency and per-player award status without transferring game assets. Add large-list API operations for tournament archive, all tournament matches, personal matches, judge matches, hall of fame, teams, entries and draft pool. Use the approved cursor order plus `id`; small team roster, requests and dispute lists are capped at 50.
+**Interfaces:** Persist configurable currency/items/resources and custom rewards by place, distributed to a team or each player; track issue status and optional personal receipt without transferring game assets. Select group-playoff qualifiers after all group matches are approved. Add large-list API operations for tournament archive, all tournament matches, personal matches, judge matches, hall of fame, teams, entries and draft pool. Use the approved cursor order plus `id`; small team roster, requests and dispute lists are capped at 50.
 
-- [ ] Write failing tests for award allocation/status, completed-only hall of fame, format filters, cursor page continuity across insertions, filter reset, response limits, and no service key/data leakage.
-- [ ] Run the server tests and confirm unauthorized filters/page cursors fail.
-- [ ] Implement cursor repositories with `limit + 1`, `encodeCursor`/`decodeCursor`/`splitPage`, server filtering/search and narrow selections.
-- [ ] Run server tests and query-plan checks for the new cursor indexes.
+- [x] Write server tests for team/player award allocation, issue and receipt status, completed-only hall of fame, format filters, cursor continuity, malformed cursor and response-limit validation.
+- [x] Implement group qualifier selection, final places, prize issue/receipt tracking, and paged tournament archive, matches, entries, teams, draft pool, judge/personal history and hall of fame APIs.
+- [x] Run all 557 server tests and 51 Arena database assertions; focused Arena tests pass after reward changes. The shared `check:quick` reaches lint/typecheck but its existing UI phase still has 261 RootLayout render failures.
+- [x] Inspect cursor query plans: player-history and judge-history cursors use their indexes; hall-of-fame ordered result scan uses its cursor index. The joined format/completion filter still adds a sort on an empty local database.
 - [ ] Commit `feat(arena): add tournament history and prize records`.
 
 ## Task 11: Audit and Notifications
