@@ -173,8 +173,8 @@
 - [x] Write fake-gateway tests covering self-notification exclusion, duplicate source, Telegram/MAX/VK linked delivery, blocked links, failure isolation, and safe logs.
 - [x] Run focused Arena notification and lifecycle tests: 16 passed.
 - [x] Implement post-commit delivery through existing gateways, preserving bell/push rows and catching failures per channel; connect registration opening, team invitations/acceptance, check-in, draft turn, schedule publication, match approval, tournament completion, and award issuance.
-- [ ] Run the broader server suites for Telegram, MAX and VK separately and together. The complete database suite has two unrelated failures in `stage3_account.test.sql` (legacy function/trigger counts); the Arena SQL file passes.
-- [ ] Commit `feat(arena): notify players through linked channels`.
+- [x] Run all 558 server tests, including the Telegram, MAX and VK gateways. The complete database suite has two unrelated failures in `stage3_account.test.sql` (legacy function/trigger counts); the Arena SQL file passes.
+- [x] Commit `feat(arena): notify players through linked channels` (`fa0e06a`).
 
 ## Task 12: Member and Organizer Data Hooks and Overview
 
@@ -186,7 +186,7 @@
 - [ ] Run the targeted Vitest tests; confirm expected routes and components are missing.
 - [ ] Implement the member overview, tournament list/detail, teams, my-matches and hall-of-fame interfaces using existing page states and virtual lists.
 - [ ] Run targeted component tests and check desktop and 320 px layouts in the local browser after the full module is ready.
-- [ ] Commit `feat(arena): add member tournament views`.
+- [x] Сохранить доступную часть интерфейса коммитом `feat(arena): add tournament screens and review seed`. Полный перечень сценариев для фильтров, пагинации и обновления кеша остаётся непроверенным.
 
 ## Task 13: Tournament Builder and Registration UI
 
@@ -224,15 +224,17 @@
 
 **Files:** `scripts/seed-dev.ts`, `e2e/pvp-arena.spec.ts`, any final API/client fixes; `tests/pvp/*`, `tests/server/pvp.test.ts`, `supabase/tests/database/pvp_arena.test.sql`.
 
-- [ ] Add local-only sample tournaments for both formats, registrations, teams, judge assignments, active/completed matches, award statuses, and users with/without `pvp.manage`. Do not add or copy data to production.
-- [ ] Write Playwright cases for both formats, member access, organizer permission, create/publish/register, Premade, Balanced, Draft, check-in/lock, round robin and elimination, judge score, dispute, completion, notification, archive, and mobile layouts. Exercise the fake bot endpoints for Telegram/MAX/VK where linked delivery is shown.
+- [x] Add local-only sample tournaments for both formats, registrations, teams, a completed match, award status, and officers with/without `pvp.manage`. Do not add or copy data to production.
+- [ ] Add active-match and judge-assignment samples; expand end-to-end coverage before publication.
+- [x] Write Playwright cases for both formats, member access, officer permission, create/publish/register consent, no auto-created ordinary event, and 320 px layout. Per the project rule, do not run E2E locally.
+- [ ] Add Playwright cases for Premade, Balanced, Draft, check-in/lock, bracket, judge score, dispute, completion, notifications, and archive; exercise fake bot endpoints for Telegram/MAX/VK.
 - [ ] Run unit/component tests, `npm run test:server`, `npm run supabase:test`, `npm run check:quick`, and `npm run security:check`. Do not run E2E locally; CI runs it after the owner accepts and the site is pushed at step 6.
 - [ ] Review all AR-01–AR-37/OFP-15–16 criteria against code and tests; verify resource estimates without claiming cloud measurements.
 - [ ] Commit `feat(arena): complete PvP tournament module` with clean `git status`.
 
 ## Manual Review Setup (Project Step 4)
 
-Run `npm run review:prepare`; keep `npm run e2e:functions` and `npm run dev` in the background. Provide `http://127.0.0.1:5173`, the temporary seed logins and `TEST_PASSWORD`, and a check list for member, captain, judge, organizer, master and admin. Show both formats, a full tournament cycle, an officer with/without `pvp.manage`, draft/judge/bracket at 320 px and on desktop, linked notifications through the local bot mocks, and confirm an ordinary event was not created automatically. Check widths 3440, 2560, 1920, 1600, 1440, 1366, 1280, tablet, and 320 px. Wait for «Принять и выложить на сайт» or «Есть замечания» before proceeding.
+Run `npm run review:prepare`; keep `npm run e2e:functions` and `npm run dev` in the background. In this session, the default local ports were occupied by another workspace, so the review stack was prepared on isolated ports 55431–55434 and the seed was written only there. Provide `http://127.0.0.1:5173`, the temporary seed logins and `TEST_PASSWORD`, and a check list for member, captain, judge, organizer, master and admin. Show both formats, a full tournament cycle, an officer with/without `pvp.manage`, draft/judge/bracket at 320 px and on desktop, linked notifications through the local bot mocks, and confirm an ordinary event was not created automatically. The 320, 768, 1366, 1440, 1920, 2560, and 3440 px page widths were checked for horizontal overflow. Wait for «Принять и выложить на сайт» or «Есть замечания» before proceeding.
 
 ## Release (Project Step 6)
 

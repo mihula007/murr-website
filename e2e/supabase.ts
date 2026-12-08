@@ -93,6 +93,10 @@ test.afterEach(async () => {
       return
     }
 
+    await db`delete from app.pvp_audit where tournament_id in (
+      select id from app.pvp_tournaments where created_by in ${db(ids)}
+    )`
+    await db`delete from app.pvp_tournaments where created_by in ${db(ids)}`
     await db`delete from app.market_listings
       where author_id in ${db(ids)} and status = 'draft'`
     await db`delete from app.publications
