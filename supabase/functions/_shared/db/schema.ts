@@ -65,6 +65,18 @@ export type DB = {
   'app.discussion_reactions': KyselyTable<Generated['discussion_reactions']>
   'app.discussion_reads': KyselyTable<Generated['discussion_reads']>
   'app.section_views': KyselyTable<Generated['section_views']>
+  'app.pvp_tournaments': KyselyTable<Generated['pvp_tournaments']>
+  'app.pvp_registrations': KyselyTable<Generated['pvp_registrations']>
+  'app.pvp_teams': KyselyTable<Generated['pvp_teams']>
+  'app.pvp_team_members': KyselyTable<Generated['pvp_team_members']>
+  'app.pvp_team_requests': KyselyTable<Generated['pvp_team_requests']>
+  'app.pvp_draft_picks': KyselyTable<Generated['pvp_draft_picks']>
+  'app.pvp_matches': KyselyTable<Generated['pvp_matches']>
+  'app.pvp_round_scores': KyselyTable<Generated['pvp_round_scores']>
+  'app.pvp_match_lineups': KyselyTable<Generated['pvp_match_lineups']>
+  'app.pvp_disputes': KyselyTable<Generated['pvp_disputes']>
+  'app.pvp_rewards': KyselyTable<Generated['pvp_rewards']>
+  'app.pvp_audit': KyselyTable<Generated['pvp_audit']>
   'app.broadcast_drafts': KyselyTable<Generated['broadcast_drafts']>
   'app.broadcast_templates': KyselyTable<Generated['broadcast_templates']>
   'app.board_sessions': KyselyTable<Generated['board_sessions']>

@@ -196,6 +196,49 @@ export type Database = {
           },
         ]
       }
+      board_chat_messages: {
+        Row: {
+          author_id: string | null
+          author_nickname: string
+          created_at: string
+          id: string
+          message: string
+          session_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          author_id?: string | null
+          author_nickname: string
+          created_at?: string
+          id: string
+          message: string
+          session_id: string
+        }
+        Update: {
+          author_id?: string | null
+          author_nickname?: string
+          created_at?: string
+          id?: string
+          message?: string
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'board_chat_messages_author_id_fkey'
+            columns: ['author_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'board_chat_messages_session_id_fkey'
+            columns: ['session_id']
+            isOneToOne: false
+            referencedRelation: 'board_sessions'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       board_members: {
         Row: {
           joined_at: string
@@ -286,9 +329,9 @@ export type Database = {
         Row: {
           action_count: number
           allow_member_drawing: boolean
-          camera_zoom: number
           camera_x: number
           camera_y: number
+          camera_zoom: number
           cleanup_attempts: number
           cleanup_error: string | null
           created_at: string
@@ -306,9 +349,9 @@ export type Database = {
         Insert: {
           action_count?: number
           allow_member_drawing?: boolean
-          camera_zoom?: number
           camera_x?: number
           camera_y?: number
+          camera_zoom?: number
           cleanup_attempts?: number
           cleanup_error?: string | null
           created_at?: string
@@ -325,9 +368,9 @@ export type Database = {
         Update: {
           action_count?: number
           allow_member_drawing?: boolean
-          camera_zoom?: number
           camera_x?: number
           camera_y?: number
+          camera_zoom?: number
           cleanup_attempts?: number
           cleanup_error?: string | null
           created_at?: string
@@ -345,49 +388,6 @@ export type Database = {
           {
             foreignKeyName: 'board_sessions_owner_id_fkey'
             columns: ['owner_id']
-            isOneToOne: false
-            referencedRelation: 'profiles'
-            referencedColumns: ['id']
-          },
-        ]
-      }
-      board_chat_messages: {
-        Row: {
-          id: string
-          session_id: string
-          author_id: string | null
-          author_nickname: string
-          message: string
-          created_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          id: string
-          session_id: string
-          author_id?: string | null
-          author_nickname: string
-          message: string
-          created_at?: string
-        }
-        Update: {
-          id?: string
-          session_id?: string
-          author_id?: string | null
-          author_nickname?: string
-          message?: string
-          created_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: 'board_chat_messages_session_id_fkey'
-            columns: ['session_id']
-            isOneToOne: false
-            referencedRelation: 'board_sessions'
-            referencedColumns: ['id']
-          },
-          {
-            foreignKeyName: 'board_chat_messages_author_id_fkey'
-            columns: ['author_id']
             isOneToOne: false
             referencedRelation: 'profiles'
             referencedColumns: ['id']
@@ -1940,6 +1940,718 @@ export type Database = {
           {
             foreignKeyName: 'push_subscriptions_user_id_fkey'
             columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      pvp_audit: {
+        Row: {
+          action: string
+          actor_id: string | null
+          created_at: string
+          details: NonNullable<Json>
+          id: number
+          target_id: string | null
+          target_kind: string
+          tournament_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id?: string | null
+          created_at?: string
+          details?: NonNullable<Json>
+          id?: never
+          target_id?: string | null
+          target_kind: string
+          tournament_id: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          created_at?: string
+          details?: NonNullable<Json>
+          id?: never
+          target_id?: string | null
+          target_kind?: string
+          tournament_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'pvp_audit_actor_id_fkey'
+            columns: ['actor_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_audit_tournament_id_fkey'
+            columns: ['tournament_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_tournaments'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      pvp_disputes: {
+        Row: {
+          created_at: string
+          id: string
+          match_id: string
+          opened_by: string
+          reason: string
+          resolution: string | null
+          resolved_at: string | null
+          resolved_by: string | null
+          state: string
+          tournament_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          match_id: string
+          opened_by: string
+          reason: string
+          resolution?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          state?: string
+          tournament_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          match_id?: string
+          opened_by?: string
+          reason?: string
+          resolution?: string | null
+          resolved_at?: string | null
+          resolved_by?: string | null
+          state?: string
+          tournament_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'pvp_disputes_opened_by_fkey'
+            columns: ['opened_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_disputes_resolved_by_fkey'
+            columns: ['resolved_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_disputes_tournament_id_fkey'
+            columns: ['tournament_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_tournaments'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_disputes_tournament_id_match_id_fkey'
+            columns: ['tournament_id', 'match_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_matches'
+            referencedColumns: ['tournament_id', 'id']
+          },
+        ]
+      }
+      pvp_draft_picks: {
+        Row: {
+          id: string
+          picked_at: string
+          picked_by: string
+          profile_id: string
+          team_id: string
+          tournament_id: string
+          turn_no: number
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          picked_at?: string
+          picked_by: string
+          profile_id: string
+          team_id: string
+          tournament_id: string
+          turn_no: number
+        }
+        Update: {
+          id?: string
+          picked_at?: string
+          picked_by?: string
+          profile_id?: string
+          team_id?: string
+          tournament_id?: string
+          turn_no?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'pvp_draft_picks_picked_by_fkey'
+            columns: ['picked_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_draft_picks_profile_id_fkey'
+            columns: ['profile_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_draft_picks_tournament_id_fkey'
+            columns: ['tournament_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_tournaments'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_draft_picks_tournament_id_team_id_fkey'
+            columns: ['tournament_id', 'team_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_teams'
+            referencedColumns: ['tournament_id', 'id']
+          },
+        ]
+      }
+      pvp_match_lineups: {
+        Row: {
+          id: string
+          match_id: string
+          profile_id: string
+          recorded_at: string
+          team_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          match_id: string
+          profile_id: string
+          recorded_at?: string
+          team_id: string
+        }
+        Update: {
+          id?: string
+          match_id?: string
+          profile_id?: string
+          recorded_at?: string
+          team_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'pvp_match_lineups_match_id_fkey'
+            columns: ['match_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_matches'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_match_lineups_profile_id_fkey'
+            columns: ['profile_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_match_lineups_team_id_fkey'
+            columns: ['team_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_teams'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      pvp_matches: {
+        Row: {
+          approved_at: string | null
+          best_of: number
+          created_at: string
+          id: string
+          judge_id: string | null
+          match_no: number
+          round_no: number
+          scheduled_at: string | null
+          stage: string
+          status: string
+          team_a_id: string | null
+          team_b_id: string | null
+          tournament_id: string
+          version: number
+          winner_team_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          approved_at?: string | null
+          best_of?: number
+          created_at?: string
+          id?: string
+          judge_id?: string | null
+          match_no: number
+          round_no: number
+          scheduled_at?: string | null
+          stage: string
+          status?: string
+          team_a_id?: string | null
+          team_b_id?: string | null
+          tournament_id: string
+          version?: number
+          winner_team_id?: string | null
+        }
+        Update: {
+          approved_at?: string | null
+          best_of?: number
+          created_at?: string
+          id?: string
+          judge_id?: string | null
+          match_no?: number
+          round_no?: number
+          scheduled_at?: string | null
+          stage?: string
+          status?: string
+          team_a_id?: string | null
+          team_b_id?: string | null
+          tournament_id?: string
+          version?: number
+          winner_team_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'pvp_matches_judge_id_fkey'
+            columns: ['judge_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_matches_tournament_id_fkey'
+            columns: ['tournament_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_tournaments'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_matches_tournament_id_team_a_id_fkey'
+            columns: ['tournament_id', 'team_a_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_teams'
+            referencedColumns: ['tournament_id', 'id']
+          },
+          {
+            foreignKeyName: 'pvp_matches_tournament_id_team_b_id_fkey'
+            columns: ['tournament_id', 'team_b_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_teams'
+            referencedColumns: ['tournament_id', 'id']
+          },
+          {
+            foreignKeyName: 'pvp_matches_tournament_id_winner_team_id_fkey'
+            columns: ['tournament_id', 'winner_team_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_teams'
+            referencedColumns: ['tournament_id', 'id']
+          },
+        ]
+      }
+      pvp_registrations: {
+        Row: {
+          character_class: string
+          character_name: string
+          checked_in_at: string | null
+          consented_at: string
+          created_at: string
+          id: string
+          mpi_snapshot: Json | null
+          profile_id: string
+          role_preference: string | null
+          tournament_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          character_class: string
+          character_name: string
+          checked_in_at?: string | null
+          consented_at?: string
+          created_at?: string
+          id?: string
+          mpi_snapshot?: Json | null
+          profile_id: string
+          role_preference?: string | null
+          tournament_id: string
+        }
+        Update: {
+          character_class?: string
+          character_name?: string
+          checked_in_at?: string | null
+          consented_at?: string
+          created_at?: string
+          id?: string
+          mpi_snapshot?: Json | null
+          profile_id?: string
+          role_preference?: string | null
+          tournament_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'pvp_registrations_profile_id_fkey'
+            columns: ['profile_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_registrations_tournament_id_fkey'
+            columns: ['tournament_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_tournaments'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      pvp_rewards: {
+        Row: {
+          awarded_at: string | null
+          awarded_by: string | null
+          created_at: string
+          description: string
+          id: string
+          place: number
+          profile_id: string
+          team_id: string | null
+          tournament_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          awarded_at?: string | null
+          awarded_by?: string | null
+          created_at?: string
+          description: string
+          id?: string
+          place: number
+          profile_id: string
+          team_id?: string | null
+          tournament_id: string
+        }
+        Update: {
+          awarded_at?: string | null
+          awarded_by?: string | null
+          created_at?: string
+          description?: string
+          id?: string
+          place?: number
+          profile_id?: string
+          team_id?: string | null
+          tournament_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'pvp_rewards_awarded_by_fkey'
+            columns: ['awarded_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_rewards_profile_id_fkey'
+            columns: ['profile_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_rewards_team_id_fkey'
+            columns: ['team_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_teams'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_rewards_tournament_id_fkey'
+            columns: ['tournament_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_tournaments'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      pvp_round_scores: {
+        Row: {
+          comment: string | null
+          created_at: string
+          id: string
+          match_id: string
+          recorded_by: string
+          result: string
+          round_no: number
+          winner_team_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          comment?: string | null
+          created_at?: string
+          id?: string
+          match_id: string
+          recorded_by: string
+          result: string
+          round_no: number
+          winner_team_id?: string | null
+        }
+        Update: {
+          comment?: string | null
+          created_at?: string
+          id?: string
+          match_id?: string
+          recorded_by?: string
+          result?: string
+          round_no?: number
+          winner_team_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'pvp_round_scores_match_id_fkey'
+            columns: ['match_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_matches'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_round_scores_recorded_by_fkey'
+            columns: ['recorded_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_round_scores_winner_team_id_fkey'
+            columns: ['winner_team_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_teams'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      pvp_team_members: {
+        Row: {
+          id: string
+          joined_at: string
+          position: string
+          profile_id: string
+          ready: boolean
+          team_id: string
+          tournament_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          joined_at?: string
+          position: string
+          profile_id: string
+          ready?: boolean
+          team_id: string
+          tournament_id: string
+        }
+        Update: {
+          id?: string
+          joined_at?: string
+          position?: string
+          profile_id?: string
+          ready?: boolean
+          team_id?: string
+          tournament_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'pvp_team_members_profile_id_fkey'
+            columns: ['profile_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_team_members_tournament_id_fkey'
+            columns: ['tournament_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_tournaments'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_team_members_tournament_id_team_id_fkey'
+            columns: ['tournament_id', 'team_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_teams'
+            referencedColumns: ['tournament_id', 'id']
+          },
+        ]
+      }
+      pvp_team_requests: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          kind: string
+          profile_id: string
+          state: string
+          team_id: string
+          tournament_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          kind: string
+          profile_id: string
+          state?: string
+          team_id: string
+          tournament_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          kind?: string
+          profile_id?: string
+          state?: string
+          team_id?: string
+          tournament_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'pvp_team_requests_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_team_requests_profile_id_fkey'
+            columns: ['profile_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_team_requests_tournament_id_fkey'
+            columns: ['tournament_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_tournaments'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_team_requests_tournament_id_team_id_fkey'
+            columns: ['tournament_id', 'team_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_teams'
+            referencedColumns: ['tournament_id', 'id']
+          },
+        ]
+      }
+      pvp_teams: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          name: string
+          status: string
+          tournament_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          name: string
+          status?: string
+          tournament_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          name?: string
+          status?: string
+          tournament_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'pvp_teams_created_by_fkey'
+            columns: ['created_by']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_teams_tournament_id_fkey'
+            columns: ['tournament_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_tournaments'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      pvp_tournaments: {
+        Row: {
+          created_at: string
+          created_by: string
+          format: string
+          generation_seed: number | null
+          id: string
+          mpi_snapshot: NonNullable<Json>
+          registration_closes_at: string
+          settings: NonNullable<Json>
+          settings_version: number
+          starts_at: string
+          state: string
+          title: string
+          updated_at: string
+          version: number
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by: string
+          format: string
+          generation_seed?: number | null
+          id?: string
+          mpi_snapshot?: NonNullable<Json>
+          registration_closes_at: string
+          settings?: NonNullable<Json>
+          settings_version?: number
+          starts_at: string
+          state?: string
+          title: string
+          updated_at?: string
+          version?: number
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          format?: string
+          generation_seed?: number | null
+          id?: string
+          mpi_snapshot?: NonNullable<Json>
+          registration_closes_at?: string
+          settings?: NonNullable<Json>
+          settings_version?: number
+          starts_at?: string
+          state?: string
+          title?: string
+          updated_at?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'pvp_tournaments_created_by_fkey'
+            columns: ['created_by']
             isOneToOne: false
             referencedRelation: 'profiles'
             referencedColumns: ['id']

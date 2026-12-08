@@ -1,0 +1,83 @@
+begin;
+create extension if not exists pgtap with schema extensions;
+
+select plan(22);
+
+select has_table('app', 'pvp_tournaments', 'таблица турниров создана');
+select has_table('app', 'pvp_registrations', 'таблица регистраций создана');
+select has_table('app', 'pvp_teams', 'таблица команд турниров создана');
+select has_table('app', 'pvp_team_members', 'таблица состава команд создана');
+select has_table('app', 'pvp_team_requests', 'таблица заявок и приглашений создана');
+select has_table('app', 'pvp_draft_picks', 'таблица выборов драфта создана');
+select has_table('app', 'pvp_matches', 'таблица матчей создана');
+select has_table('app', 'pvp_round_scores', 'таблица раундов создана');
+select has_table('app', 'pvp_match_lineups', 'таблица составов матчей создана');
+select has_table('app', 'pvp_disputes', 'таблица споров создана');
+select has_table('app', 'pvp_rewards', 'таблица наград создана');
+select has_table('app', 'pvp_audit', 'таблица истории Arena создана');
+
+select ok(
+  (select bool_and(rowsecurity) from pg_tables
+    where schemaname = 'app'
+      and tablename like 'pvp_%'),
+  'RLS включён на всех таблицах Arena'
+);
+
+select ok(
+  not exists (
+    select 1
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    cross join unnest(array['anon', 'authenticated']) as r(role)
+    where n.nspname = 'app'
+      and c.relname like 'pvp_%'
+      and has_table_privilege(r.role, c.oid, 'select,insert,update,delete')
+  ),
+  'браузерные роли не имеют прямого доступа к Arena'
+);
+
+select ok(
+  (select bool_and(has_table_privilege('service_role', 'app.' || tablename, 'select,insert,update,delete'))
+   from pg_tables where schemaname = 'app' and tablename like 'pvp_%'),
+  'Edge Function с ролью service_role имеет доступ к таблицам Arena'
+);
+
+select ok(
+  exists (
+    select 1 from pg_constraint
+    where conrelid = 'app.pvp_tournaments'::regclass
+      and pg_get_constraintdef(oid) ilike '%3x3%6x6%'
+  ),
+  'турнир допускает только форматы 3×3 и 6×6'
+);
+
+select ok(
+  exists (
+    select 1 from pg_constraint
+    where conrelid = 'app.pvp_registrations'::regclass
+      and conname = 'pvp_registrations_tournament_id_profile_id_key'
+  ),
+  'на одного игрока приходится одна регистрация в турнире'
+);
+
+select has_trigger('app', 'pvp_team_members', 'pvp_team_members_cap',
+  'состав команды ограничен 50 игроками включая запасных');
+select has_trigger('app', 'pvp_team_requests', 'pvp_team_requests_cap',
+  'заявки и приглашения одной команды ограничены 50 записями');
+select has_trigger('app', 'pvp_disputes', 'pvp_disputes_cap',
+  'споры турнира ограничены 50 записями');
+select has_trigger('app', 'pvp_audit', 'pvp_audit_no_update',
+  'историю Arena нельзя редактировать или удалять');
+
+select ok(
+  exists (
+    select 1 from pg_constraint
+    where conrelid = 'app.officer_permissions'::regclass
+      and conname = 'officer_permissions_permission_code_check'
+      and pg_get_constraintdef(oid) ilike '%pvp.manage%'
+  ),
+  'право pvp.manage разрешено в каталоге офицеров'
+);
+
+select * from finish();
+rollback;

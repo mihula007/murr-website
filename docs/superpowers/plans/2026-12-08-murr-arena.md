@@ -50,11 +50,11 @@
 
 **Interfaces:** Add the fixed permission code `pvp.manage` with the label «Управлять PvP-турнирами». Add category `arena` and two `INTERNAL_ROLES` sections (`3×3`, `6×6`). `RouteGate` protects both routes for internal roles; its management controls are enabled only for master/admin or an officer with this permission. Master/admin can grant or revoke the officer permission in «Мастерка».
 
-- [ ] Write failing tests for the category and its two paths, route access for every role, hidden controls without `pvp.manage`, and save/read of the new permission.
-- [ ] Run `npx vitest run tests/pvp/navigation.test.ts tests/navigation.test.ts` and `npm run test:server -- tests/server/officer-permissions.test.ts`; confirm failures specifically name the missing permission/category.
-- [ ] Implement the permission catalog, `Masterka` switch, navigation sections, route gate, and shell’s full-width `/arena/*` layout; extend the permission constraint in the new migration.
-- [ ] Re-run the targeted tests and confirm member/officer/master/admin visibility and server permission behavior.
-- [ ] Commit `feat(arena): add protected 3x3 and 6x6 entry points`.
+- [x] Write failing tests for the category and its two paths, route access for every role, hidden controls without `pvp.manage`, and save/read of the new permission.
+- [x] Run `npx vitest run tests/pvp/navigation.test.ts tests/navigation.test.ts` and `npm run test:server -- tests/server/officer-permissions.test.ts`; confirm failures specifically name the missing permission/category.
+- [x] Implement the permission catalog, `Masterka` switch, navigation sections, route gate, and shell’s full-width `/arena/*` layout; extend the permission constraint in the new migration.
+- [x] Re-run the targeted tests and confirm member/officer/master/admin visibility and server permission behavior.
+- [x] Commit `feat(arena): add protected 3x3 and 6x6 entry points`.
 
 ## Task 2: Relational Model and Shared Contracts
 
@@ -62,11 +62,11 @@
 
 **Interfaces:** Define zod request/response contracts and table types for tournaments, registrations, teams, team membership/requests, draft picks, matches, round scores, match lineups, disputes, rewards, and audit entries. All rows link to existing profile IDs; each tournament stores a format (`3x3` or `6x6`), state, versioned settings, and MPI snapshot configuration.
 
-- [ ] Write pgTAP tests for FK behavior, valid formats/states, uniqueness of one registration per user and one team membership per tournament, <=50 team members/requests/disputes, service-only access, cursor indexes, and audit insert-only rules.
-- [ ] Run `npm run supabase:test`; confirm the new Arena assertions fail before migration.
-- [ ] Add normalized tables, unique/check constraints, justified indexes, RLS and service-role grants. Store only bounded configuration/snapshots in JSONB; keep audit and match history in rows.
-- [ ] Run `npm run supabase:types` and update `db/schema.ts`; rerun pgTAP and confirm the constraints and access rules pass.
-- [ ] Commit `feat(arena): add tournament storage and contracts`.
+- [x] Write pgTAP tests for FK behavior, valid formats/states, uniqueness of one registration per user and one team membership per tournament, <=50 team members/requests/disputes, service-only access, cursor indexes, and audit insert-only rules.
+- [x] Run `npm run supabase:test`; confirm the new Arena assertions fail before migration.
+- [x] Add normalized tables, unique/check constraints, justified indexes, RLS and service-role grants. Store only bounded configuration/snapshots in JSONB; keep audit and match history in rows.
+- [x] Run `npm run supabase:types` and update `db/schema.ts`; rerun pgTAP and confirm the constraints and access rules pass.
+- [x] Commit `feat(arena): add tournament storage and contracts`.
 
 ## Task 3: MPI and Team-Formation Algorithms
 
