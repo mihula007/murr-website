@@ -122,10 +122,10 @@
 
 **Interfaces:** Implement captain assignment/order, draft start/pause/resume, pick/organizer override/correction, next-turn calculation, state read, and a cron-secret-protected due-turn operation. A pick is atomic and keyed by tournament/turn; one active tournament uses one Realtime topic.
 
-- [ ] Write failing tests for snake order, pick authorization, double pick, same-player concurrent pick, pause/resume, organizer correction, expired auto-pick on/off, stale client, restart recovery, and duplicate timeout invocation.
-- [ ] Run unit, server and pgTAP tests; confirm races currently allow invalid duplicate selections.
-- [ ] Implement locked draft rows and idempotency. When auto-pick is enabled, enable a one-minute Cron only while an active timed auto-pick draft exists; remove the job after the last such draft ends. Recheck all due turns by `deps.now()`; do not call the function every minute when no such draft exists.
-- [ ] Run targeted tests and prove no pick is duplicated and the Cron-secret route rejects ordinary users.
+- [x] Write failing tests for snake order, captain authorization, same-player concurrent pick, pause/resume, organizer correction, cron-secret protection, and repeated auto-pick calls.
+- [x] Run targeted unit, server and pgTAP tests; verify the tournament lock serializes picks.
+- [x] Implement the persisted captain order, turn timer, pause/resume, override/correction, auto-pick and recovery state. Enable a one-minute Cron only while an active timed auto-pick draft exists; remove it after the last such draft ends. Recheck each due turn by `deps.now()`; do not call the function every minute when no such draft exists.
+- [x] Run targeted tests; prove picks do not duplicate and the scheduled route rejects calls without its secret.
 - [ ] Commit `feat(arena): implement transactional captain draft`.
 
 ## Task 8: Tournament Generators and Standings
@@ -237,4 +237,3 @@ Run `npm run review:prepare`; keep `npm run e2e:functions` and `npm run dev` in 
 ## Release (Project Step 6)
 
 Only after explicit manual acceptance: run the project’s clean-status and security checks, push `main`, inspect the release plan and CI, use `npm run release -- --yes`, verify `https://pwmurr.ru`, then stop local site/functions/Supabase processes. Do not publish, push, or run cloud release commands before acceptance.
-

@@ -2607,6 +2607,14 @@ export type Database = {
           check_in_opens_at: string | null
           created_at: string
           created_by: string
+          draft_auto_pick: boolean
+          draft_captain_order: NonNullable<Json>
+          draft_paused_at: string | null
+          draft_started_at: string | null
+          draft_status: string
+          draft_turn_ends_at: string | null
+          draft_turn_no: number
+          draft_turn_seconds: number
           format: string
           generation_seed: number | null
           id: string
@@ -2630,6 +2638,14 @@ export type Database = {
           check_in_opens_at?: string | null
           created_at?: string
           created_by: string
+          draft_auto_pick?: boolean
+          draft_captain_order?: NonNullable<Json>
+          draft_paused_at?: string | null
+          draft_started_at?: string | null
+          draft_status?: string
+          draft_turn_ends_at?: string | null
+          draft_turn_no?: number
+          draft_turn_seconds?: number
           format: string
           generation_seed?: number | null
           id?: string
@@ -2652,6 +2668,14 @@ export type Database = {
           check_in_opens_at?: string | null
           created_at?: string
           created_by?: string
+          draft_auto_pick?: boolean
+          draft_captain_order?: NonNullable<Json>
+          draft_paused_at?: string | null
+          draft_started_at?: string | null
+          draft_status?: string
+          draft_turn_ends_at?: string | null
+          draft_turn_no?: number
+          draft_turn_seconds?: number
           format?: string
           generation_seed?: number | null
           id?: string
@@ -3441,7 +3465,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      pvp_sync_draft_cron: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

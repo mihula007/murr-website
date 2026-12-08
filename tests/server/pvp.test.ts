@@ -6,6 +6,12 @@ import {
   createPvpTeam,
   createPvpTournament,
   freezePvpMpiSnapshot,
+  startPvpDraft,
+  pausePvpDraft,
+  resumePvpDraft,
+  pickPvpDraftPlayer,
+  correctPvpDraftPick,
+  autoPickPvpDrafts,
   invitePvpTeamMember,
   leavePvpTeam,
   lockPvpTeamRoster,
@@ -447,5 +453,181 @@ describe('Murr Arena tournament lifecycle', () => {
     expect(
       await db.selectFrom('app.pvp_team_members').select('id').execute(),
     ).toHaveLength(6)
+  })
+
+  it('runs snake draft atomically, enforces captain turns, pause and correction', async () => {
+    const organizerUser = await createProfiledUser(db, 'master')
+    const captainOne = await createProfiledUser(db, 'member')
+    const captainTwo = await createProfiledUser(db, 'member')
+    const players = await Promise.all(
+      Array.from({ length: 4 }, () => createProfiledUser(db, 'member')),
+    )
+    const organizer = await actorOf(db, organizerUser.id)
+    const draft = await createPvpTournament(deps, organizer, tournament)
+    await publishPvpTournament(deps, organizer, { tournamentId: draft.id })
+    for (const player of [captainOne, captainTwo, ...players]) {
+      await registerPvpPlayer(deps, await actorOf(db, player.id), {
+        tournamentId: draft.id,
+        consent: true,
+      })
+    }
+    await freezePvpMpiSnapshot(deps, organizer, {
+      tournamentId: draft.id,
+    })
+    const teamOne = await createPvpTeam(
+      deps,
+      await actorOf(db, captainOne.id),
+      {
+        tournamentId: draft.id,
+        name: 'Команда A',
+      },
+    )
+    const teamTwo = await createPvpTeam(
+      deps,
+      await actorOf(db, captainTwo.id),
+      {
+        tournamentId: draft.id,
+        name: 'Команда B',
+      },
+    )
+    now = new Date('2027-01-01T13:00:00.000Z')
+    await transitionPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+      state: 'check_in',
+    })
+    await transitionPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+      state: 'team_formation',
+    })
+    const started = await startPvpDraft(deps, organizer, {
+      tournamentId: draft.id,
+      captainOrder: [teamOne.id, teamTwo.id],
+      turnSeconds: 60,
+      autoPick: true,
+    })
+    expect(started.currentTeamId).toBe(teamOne.id)
+
+    const firstPick = {
+      tournamentId: draft.id,
+      profileId: players[0]!.id,
+    }
+    const attempts = await Promise.allSettled([
+      pickPvpDraftPlayer(deps, await actorOf(db, captainOne.id), firstPick),
+      pickPvpDraftPlayer(deps, await actorOf(db, captainOne.id), firstPick),
+    ])
+    expect(
+      attempts.filter((attempt) => attempt.status === 'fulfilled'),
+    ).toHaveLength(1)
+    await expect(
+      pickPvpDraftPlayer(deps, await actorOf(db, captainOne.id), {
+        tournamentId: draft.id,
+        profileId: players[1]!.id,
+      }),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+    expect(
+      await pausePvpDraft(deps, organizer, { tournamentId: draft.id }),
+    ).toMatchObject({ status: 'paused' })
+    await expect(
+      pickPvpDraftPlayer(deps, await actorOf(db, captainTwo.id), {
+        tournamentId: draft.id,
+        profileId: players[1]!.id,
+      }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+    await resumePvpDraft(deps, organizer, { tournamentId: draft.id })
+    await correctPvpDraftPick(deps, organizer, {
+      tournamentId: draft.id,
+      turnNo: 1,
+      profileId: players[1]!.id,
+      reason: 'Исправлена ошибка выбора',
+    })
+    const picks = await db
+      .selectFrom('app.pvp_draft_picks')
+      .select(['turn_no', 'profile_id', 'team_id'])
+      .where('tournament_id', '=', draft.id)
+      .orderBy('turn_no')
+      .execute()
+    expect(picks).toHaveLength(1)
+    expect(picks[0]).toMatchObject({
+      turn_no: 1,
+      profile_id: players[1]!.id,
+      team_id: teamOne.id,
+    })
+  })
+
+  it('rejects draft auto-pick calls without the schedule secret', async () => {
+    await expect(autoPickPvpDrafts(deps, null)).rejects.toMatchObject({
+      code: 'forbidden',
+    })
+    const secured = { ...deps, cronSecret: 'test-secret' }
+    await expect(
+      autoPickPvpDrafts(secured, 'wrong-secret'),
+    ).rejects.toMatchObject({
+      code: 'forbidden',
+    })
+  })
+
+  it('auto-picks one due turn once and leaves the next turn for its own deadline', async () => {
+    const organizerUser = await createProfiledUser(db, 'master')
+    const captainOne = await createProfiledUser(db, 'member')
+    const captainTwo = await createProfiledUser(db, 'member')
+    const players = await Promise.all(
+      Array.from({ length: 4 }, () => createProfiledUser(db, 'member')),
+    )
+    const organizer = await actorOf(db, organizerUser.id)
+    const draft = await createPvpTournament(deps, organizer, tournament)
+    await publishPvpTournament(deps, organizer, { tournamentId: draft.id })
+    for (const player of [captainOne, captainTwo, ...players]) {
+      await registerPvpPlayer(deps, await actorOf(db, player.id), {
+        tournamentId: draft.id,
+        consent: true,
+      })
+    }
+    const teamOne = await createPvpTeam(
+      deps,
+      await actorOf(db, captainOne.id),
+      {
+        tournamentId: draft.id,
+        name: 'Команда A',
+      },
+    )
+    const teamTwo = await createPvpTeam(
+      deps,
+      await actorOf(db, captainTwo.id),
+      {
+        tournamentId: draft.id,
+        name: 'Команда B',
+      },
+    )
+    await freezePvpMpiSnapshot(deps, organizer, { tournamentId: draft.id })
+    now = new Date('2027-01-01T13:00:00.000Z')
+    await transitionPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+      state: 'check_in',
+    })
+    await transitionPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+      state: 'team_formation',
+    })
+    await startPvpDraft(deps, organizer, {
+      tournamentId: draft.id,
+      captainOrder: [teamOne.id, teamTwo.id],
+      turnSeconds: 60,
+      autoPick: true,
+    })
+    now = new Date('2027-01-01T13:01:01.000Z')
+    const secured = { ...deps, cronSecret: 'test-secret' }
+    await expect(autoPickPvpDrafts(secured, 'test-secret')).resolves.toEqual({
+      picked: 1,
+    })
+    await expect(autoPickPvpDrafts(secured, 'test-secret')).resolves.toEqual({
+      picked: 0,
+    })
+    const picks = await db
+      .selectFrom('app.pvp_draft_picks')
+      .select(['turn_no', 'team_id'])
+      .where('tournament_id', '=', draft.id)
+      .execute()
+    expect(picks).toEqual([{ turn_no: 1, team_id: teamOne.id }])
+    await pausePvpDraft(deps, organizer, { tournamentId: draft.id })
   })
 })

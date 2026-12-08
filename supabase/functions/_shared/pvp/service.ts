@@ -24,6 +24,8 @@ import {
   type MpiStats,
 } from './algorithms/mpi.ts'
 import type { Json } from '../db/database.types.ts'
+import { snakePickOrder } from './algorithms/draft.ts'
+import { isValidCronSecret } from '../http/cron-secret.ts'
 
 const tournamentCursorSchema = z.tuple([z.string().max(64), z.uuid()])
 const teamNameSchema = pvpTournamentIdSchema.extend({
@@ -58,6 +60,24 @@ const mpiSnapshotParticipantSchema = z.object({
   mpi: z.coerce.number().nullable(),
   profileUpdatedAt: z.string(),
 })
+const draftStartSchema = pvpTournamentIdSchema.extend({
+  captainOrder: z.array(z.uuid()).min(2).max(100),
+  turnSeconds: z.number().int().min(15).max(600).default(60),
+  autoPick: z.boolean().default(false),
+})
+const draftOrderSchema = z.array(z.uuid()).min(2).max(100)
+const draftCorrectionSchema = pvpTournamentIdSchema.extend({
+  turnNo: z.number().int().positive(),
+  profileId: z.uuid(),
+  reason: z.string().trim().min(5).max(500),
+})
+
+function currentDraftTeam(order: readonly string[], completedTurns: number) {
+  const round = Math.floor(completedTurns / order.length) + 1
+  const indexInRound = completedTurns % order.length
+  const captainIndex = snakePickOrder(order.length, round)[indexInRound]
+  return captainIndex === undefined ? null : (order[captainIndex] ?? null)
+}
 
 async function lockOpenTeamTournament(
   deps: AppDeps,
@@ -248,6 +268,20 @@ export async function transitionPvpTournament(
       throw new ApiError('state_conflict')
     }
     if (
+      currentState.data === 'drafting' &&
+      input.state === 'scheduled' &&
+      tournament.draft_status !== 'completed'
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    if (
+      currentState.data === 'drafting' &&
+      tournament.draft_status === 'active' &&
+      input.state !== 'cancelled'
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    if (
       currentState.data === 'registration' &&
       input.state === 'check_in' &&
       deps.now() < new Date(tournament.registration_closes_at)
@@ -261,6 +295,15 @@ export async function transitionPvpTournament(
       tournament.version,
       deps.now().toISOString(),
     )
+    if (currentState.data === 'drafting' && input.state === 'cancelled') {
+      await pvpRepository.setDraftState(tx, tournament.id, {
+        status: 'completed',
+        turnNo: tournament.draft_turn_no,
+        turnEndsAt: null,
+        at: deps.now().toISOString(),
+      })
+      await pvpRepository.syncDraftCron(tx)
+    }
     await pvpRepository.writeAudit(tx, {
       tournamentId: tournament.id,
       actorId: organizer.userId,
@@ -1279,4 +1322,468 @@ export async function commitPvpBalance(
     })
     return { teamsCreated: teamNos.length }
   })
+}
+
+export async function startPvpDraft(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const organizer = await requireOrganizer(deps, actor)
+  const input = parseBody(draftStartSchema, body)
+  return withTransaction(deps.db, async (tx) => {
+    const tournament = await pvpRepository.lockTournament(
+      tx,
+      input.tournamentId,
+    )
+    if (
+      !tournament ||
+      tournament.state !== 'team_formation' ||
+      tournament.draft_status !== 'idle'
+    ) {
+      throw new ApiError(tournament ? 'state_conflict' : 'not_found')
+    }
+    const teams = await pvpRepository.listDraftTeams(tx, tournament.id)
+    if (
+      teams.length < 2 ||
+      teams.length > tournament.team_limit ||
+      input.captainOrder.length !== teams.length ||
+      new Set(input.captainOrder).size !== teams.length ||
+      teams.some((team) => !input.captainOrder.includes(team.teamId))
+    ) {
+      throw new ApiError('validation_failed', { captainOrder: 'invalid' })
+    }
+    const registrations = await pvpRepository.listRegistrationSnapshots(
+      tx,
+      tournament.id,
+    )
+    if (
+      !tournament.mpi_snapshot ||
+      registrations.some((registration) => !registration.mpi_snapshot)
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    const registered = new Set(registrations.map((entry) => entry.profile_id))
+    if (teams.some((team) => !registered.has(team.captainId))) {
+      throw new ApiError('state_conflict')
+    }
+    for (const team of teams) {
+      if (
+        Number(
+          (
+            await pvpRepository.countMainTeamMembers(
+              tx,
+              tournament.id,
+              team.teamId,
+            )
+          ).count,
+        ) !== 1
+      ) {
+        throw new ApiError('state_conflict')
+      }
+    }
+    const at = deps.now()
+    await pvpRepository.setDraftState(tx, tournament.id, {
+      state: 'drafting',
+      status: 'active',
+      captainOrder: input.captainOrder as unknown as NonNullable<Json>,
+      turnNo: 0,
+      turnEndsAt: new Date(
+        at.getTime() + input.turnSeconds * 1000,
+      ).toISOString(),
+      turnSeconds: input.turnSeconds,
+      autoPick: input.autoPick,
+      startedAt: at.toISOString(),
+      pausedAt: null,
+      at: at.toISOString(),
+    })
+    await pvpRepository.syncDraftCron(tx)
+    await pvpRepository.writeAudit(tx, {
+      tournamentId: tournament.id,
+      actorId: organizer.userId,
+      action: 'draft_started',
+      targetKind: 'tournament',
+      targetId: tournament.id,
+      details: { captainCount: teams.length, autoPick: input.autoPick },
+    })
+    return { status: 'active', currentTeamId: input.captainOrder[0] }
+  })
+}
+
+export async function pausePvpDraft(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const organizer = await requireOrganizer(deps, actor)
+  const tournamentId = parseTournamentId(body)
+  return withTransaction(deps.db, async (tx) => {
+    const tournament = await pvpRepository.lockTournament(tx, tournamentId)
+    if (!tournament || tournament.draft_status !== 'active') {
+      throw new ApiError(tournament ? 'state_conflict' : 'not_found')
+    }
+    const at = deps.now().toISOString()
+    await pvpRepository.setDraftState(tx, tournament.id, {
+      status: 'paused',
+      turnNo: tournament.draft_turn_no,
+      turnEndsAt: null,
+      pausedAt: at,
+      at,
+    })
+    await pvpRepository.syncDraftCron(tx)
+    await pvpRepository.writeAudit(tx, {
+      tournamentId,
+      actorId: organizer.userId,
+      action: 'draft_paused',
+      targetKind: 'tournament',
+      targetId: tournamentId,
+      details: {},
+    })
+    return { status: 'paused' }
+  })
+}
+
+export async function resumePvpDraft(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const organizer = await requireOrganizer(deps, actor)
+  const tournamentId = parseTournamentId(body)
+  return withTransaction(deps.db, async (tx) => {
+    const tournament = await pvpRepository.lockTournament(tx, tournamentId)
+    if (!tournament || tournament.draft_status !== 'paused') {
+      throw new ApiError(tournament ? 'state_conflict' : 'not_found')
+    }
+    const at = deps.now()
+    await pvpRepository.setDraftState(tx, tournament.id, {
+      status: 'active',
+      turnNo: tournament.draft_turn_no,
+      turnEndsAt: new Date(
+        at.getTime() + tournament.draft_turn_seconds * 1000,
+      ).toISOString(),
+      pausedAt: null,
+      at: at.toISOString(),
+    })
+    await pvpRepository.syncDraftCron(tx)
+    await pvpRepository.writeAudit(tx, {
+      tournamentId,
+      actorId: organizer.userId,
+      action: 'draft_resumed',
+      targetKind: 'tournament',
+      targetId: tournamentId,
+      details: {},
+    })
+    return { status: 'active' }
+  })
+}
+
+async function applyDraftPick(
+  deps: AppDeps,
+  tx: Executor,
+  tournament: Awaited<ReturnType<typeof pvpRepository.lockTournament>> & {},
+  teamId: string,
+  profileId: string,
+  pickedBy: string,
+  action: 'draft_pick' | 'draft_auto_pick' | 'draft_pick_overridden',
+  reason?: string,
+) {
+  if (!tournament) {
+    throw new ApiError('not_found')
+  }
+  if (!(await pvpRepository.findRegistration(tx, tournament.id, profileId))) {
+    throw new ApiError('not_found')
+  }
+  if (await pvpRepository.findMembership(tx, tournament.id, profileId)) {
+    throw new ApiError('state_conflict')
+  }
+  await pvpRepository.addTeamMember(tx, {
+    tournamentId: tournament.id,
+    teamId,
+    profileId,
+    position: 'player',
+  })
+  const turnNo = tournament.draft_turn_no + 1
+  await pvpRepository.insertDraftPick(tx, {
+    tournamentId: tournament.id,
+    teamId,
+    profileId,
+    turnNo,
+    pickedBy,
+  })
+  const order = draftOrderSchema.parse(tournament.draft_captain_order)
+  const size = tournament.format === '3x3' ? 3 : 6
+  const full = await Promise.all(
+    order.map(
+      async (candidateTeamId) =>
+        Number(
+          (
+            await pvpRepository.countMainTeamMembers(
+              tx,
+              tournament.id,
+              candidateTeamId,
+            )
+          ).count,
+        ) >= size,
+    ),
+  )
+  const complete = full.every(Boolean)
+  const at = deps.now()
+  await pvpRepository.setDraftState(tx, tournament.id, {
+    status: complete ? 'completed' : 'active',
+    turnNo,
+    turnEndsAt: complete
+      ? null
+      : new Date(
+          at.getTime() + tournament.draft_turn_seconds * 1000,
+        ).toISOString(),
+    at: at.toISOString(),
+  })
+  await pvpRepository.syncDraftCron(tx)
+  await pvpRepository.writeAudit(tx, {
+    tournamentId: tournament.id,
+    actorId: pickedBy,
+    action,
+    targetKind: 'draft_pick',
+    targetId: profileId,
+    details: { turnNo, teamId, reason: reason ?? null },
+  })
+  return {
+    turnNo,
+    teamId,
+    profileId,
+    status: complete ? 'completed' : 'active',
+    currentTeamId: complete ? null : currentDraftTeam(order, turnNo),
+  }
+}
+
+export async function pickPvpDraftPlayer(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const participant = requireRole(actor, INTERNAL_ROLES)
+  const input = parseBody(
+    pvpTournamentIdSchema.extend({
+      profileId: z.uuid(),
+      overrideReason: z.string().trim().min(5).max(500).optional(),
+    }),
+    body,
+  )
+  return withTransaction(deps.db, async (tx) => {
+    const tournament = await pvpRepository.lockTournament(
+      tx,
+      input.tournamentId,
+    )
+    if (!tournament || tournament.draft_status !== 'active') {
+      throw new ApiError(tournament ? 'state_conflict' : 'not_found')
+    }
+    const order = draftOrderSchema.parse(tournament.draft_captain_order)
+    const teamId = currentDraftTeam(order, tournament.draft_turn_no)
+    if (!teamId) {
+      throw new ApiError('state_conflict')
+    }
+    const teams = await pvpRepository.listDraftTeams(tx, tournament.id)
+    const currentTeam = teams.find((team) => team.teamId === teamId)
+    if (!currentTeam) {
+      throw new ApiError('state_conflict')
+    }
+    let authorized = currentTeam.captainId === participant.userId
+    if (!authorized && input.overrideReason) {
+      await requireOrganizer(deps, actor)
+      authorized = true
+    }
+    if (!authorized) {
+      throw new ApiError('forbidden')
+    }
+    if (
+      (!tournament.draft_turn_ends_at ||
+        deps.now() >= new Date(tournament.draft_turn_ends_at)) &&
+      !input.overrideReason
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    return applyDraftPick(
+      deps,
+      tx,
+      tournament,
+      teamId,
+      input.profileId,
+      participant.userId,
+      input.overrideReason ? 'draft_pick_overridden' : 'draft_pick',
+      input.overrideReason,
+    )
+  })
+}
+
+export async function correctPvpDraftPick(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const organizer = await requireOrganizer(deps, actor)
+  const input = parseBody(draftCorrectionSchema, body)
+  return withTransaction(deps.db, async (tx) => {
+    const tournament = await pvpRepository.lockTournament(
+      tx,
+      input.tournamentId,
+    )
+    if (!tournament || tournament.draft_status !== 'active') {
+      throw new ApiError(tournament ? 'state_conflict' : 'not_found')
+    }
+    const picks = await pvpRepository.listDraftPicks(tx, tournament.id)
+    const latest = picks.at(-1)
+    if (!latest || latest.turn_no !== input.turnNo) {
+      throw new ApiError('state_conflict')
+    }
+    const oldMember = await pvpRepository.findMembership(
+      tx,
+      tournament.id,
+      latest.profile_id,
+    )
+    if (!oldMember || oldMember.team_id !== latest.team_id) {
+      throw new ApiError('state_conflict')
+    }
+    if (
+      !(await pvpRepository.findRegistration(
+        tx,
+        tournament.id,
+        input.profileId,
+      ))
+    ) {
+      throw new ApiError('not_found')
+    }
+    if (
+      await pvpRepository.findMembership(tx, tournament.id, input.profileId)
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    await pvpRepository.removeTeamMember(tx, oldMember.id)
+    await pvpRepository.addTeamMember(tx, {
+      tournamentId: tournament.id,
+      teamId: latest.team_id,
+      profileId: input.profileId,
+      position: 'player',
+    })
+    await pvpRepository.updateDraftPick(
+      tx,
+      latest.id,
+      input.profileId,
+      organizer.userId,
+      deps.now().toISOString(),
+    )
+    await pvpRepository.writeAudit(tx, {
+      tournamentId: tournament.id,
+      actorId: organizer.userId,
+      action: 'draft_pick_corrected',
+      targetKind: 'draft_pick',
+      targetId: latest.id,
+      details: {
+        turnNo: input.turnNo,
+        fromProfileId: latest.profile_id,
+        toProfileId: input.profileId,
+        reason: input.reason,
+      },
+    })
+    return { corrected: true }
+  })
+}
+
+export async function autoPickPvpDrafts(deps: AppDeps, secret: string | null) {
+  if (!isValidCronSecret(secret, deps.cronSecret)) {
+    throw new ApiError('forbidden')
+  }
+  const due = await pvpRepository.listDueAutoDrafts(
+    deps.db,
+    deps.now().toISOString(),
+  )
+  let picked = 0
+  for (const { id } of due) {
+    const result = await withTransaction(deps.db, async (tx) => {
+      const tournament = await pvpRepository.lockTournament(tx, id)
+      if (
+        !tournament ||
+        tournament.draft_status !== 'active' ||
+        !tournament.draft_auto_pick ||
+        !tournament.draft_turn_ends_at ||
+        deps.now() < new Date(tournament.draft_turn_ends_at)
+      ) {
+        return false
+      }
+      const order = draftOrderSchema.parse(tournament.draft_captain_order)
+      const teamId = currentDraftTeam(order, tournament.draft_turn_no)
+      if (!teamId) {
+        return false
+      }
+      const teams = await pvpRepository.listDraftTeams(tx, tournament.id)
+      const team = teams.find((candidate) => candidate.teamId === teamId)
+      if (!team) {
+        return false
+      }
+      const registrations = await pvpRepository.listRegistrationSnapshots(
+        tx,
+        tournament.id,
+      )
+      const assigned = new Set([
+        ...(await pvpRepository.listDraftPicks(tx, tournament.id)).map(
+          (pick) => pick.profile_id,
+        ),
+        ...teams.map((candidate) => candidate.captainId),
+      ])
+      const available = registrations
+        .filter((entry) => !assigned.has(entry.profile_id))
+        .map((entry, orderIndex) => ({
+          profileId: entry.profile_id,
+          orderIndex,
+          mpi:
+            mpiSnapshotParticipantSchema.safeParse(entry.mpi_snapshot).data
+              ?.mpi ?? null,
+        }))
+        .sort((left, right) => {
+          if (left.mpi === null || right.mpi === null) {
+            return left.mpi === right.mpi
+              ? left.orderIndex - right.orderIndex
+              : left.mpi === null
+                ? 1
+                : -1
+          }
+          return right.mpi - left.mpi || left.orderIndex - right.orderIndex
+        })
+      const next = available[0]
+      if (!next) {
+        const at = deps.now().toISOString()
+        await pvpRepository.setDraftState(tx, tournament.id, {
+          status: 'paused',
+          turnNo: tournament.draft_turn_no,
+          turnEndsAt: null,
+          pausedAt: at,
+          at,
+        })
+        await pvpRepository.syncDraftCron(tx)
+        await pvpRepository.writeAudit(tx, {
+          tournamentId: tournament.id,
+          actorId: tournament.created_by,
+          action: 'draft_auto_pick_paused',
+          targetKind: 'tournament',
+          targetId: tournament.id,
+          details: { reason: 'no_available_players' },
+        })
+        return false
+      }
+      await applyDraftPick(
+        deps,
+        tx,
+        tournament,
+        teamId,
+        next.profileId,
+        team.captainId,
+        'draft_auto_pick',
+      )
+      return true
+    })
+    if (result) {
+      picked += 1
+    }
+  }
+  return { picked }
 }

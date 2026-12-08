@@ -1,5 +1,6 @@
 import type { Executor } from '../db/client.ts'
 import type { Json } from '../db/database.types.ts'
+import { sql } from 'kysely'
 import type { PvpFormat, PvpTournamentState } from '../contracts/pvp.ts'
 
 export const pvpRepository = {
@@ -154,6 +155,155 @@ export const pvpRepository = {
       .select((eb) => eb.fn.countAll<string>().as('count'))
       .where('tournament_id', '=', tournamentId)
       .executeTakeFirstOrThrow()
+  },
+
+  listDraftTeams(tx: Executor, tournamentId: string) {
+    return tx
+      .selectFrom('app.pvp_teams as t')
+      .innerJoin('app.pvp_team_members as m', (join) =>
+        join.onRef('m.team_id', '=', 't.id').on('m.position', '=', 'captain'),
+      )
+      .select([
+        't.id as teamId',
+        't.created_at as createdAt',
+        'm.profile_id as captainId',
+      ])
+      .where('t.tournament_id', '=', tournamentId)
+      .orderBy('t.created_at', 'asc')
+      .orderBy('t.id', 'asc')
+      .execute()
+  },
+
+  listDraftPicks(tx: Executor, tournamentId: string) {
+    return tx
+      .selectFrom('app.pvp_draft_picks')
+      .selectAll()
+      .where('tournament_id', '=', tournamentId)
+      .orderBy('turn_no', 'asc')
+      .execute()
+  },
+
+  findDraftPick(tx: Executor, tournamentId: string, turnNo: number) {
+    return tx
+      .selectFrom('app.pvp_draft_picks')
+      .selectAll()
+      .where('tournament_id', '=', tournamentId)
+      .where('turn_no', '=', turnNo)
+      .executeTakeFirst()
+  },
+
+  insertDraftPick(
+    tx: Executor,
+    values: {
+      tournamentId: string
+      teamId: string
+      profileId: string
+      turnNo: number
+      pickedBy: string
+    },
+  ) {
+    return tx
+      .insertInto('app.pvp_draft_picks')
+      .values({
+        tournament_id: values.tournamentId,
+        team_id: values.teamId,
+        profile_id: values.profileId,
+        turn_no: values.turnNo,
+        picked_by: values.pickedBy,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow()
+  },
+
+  updateDraftPick(
+    tx: Executor,
+    pickId: string,
+    profileId: string,
+    pickedBy: string,
+    at: string,
+  ) {
+    return tx
+      .updateTable('app.pvp_draft_picks')
+      .set({ profile_id: profileId, picked_by: pickedBy, picked_at: at })
+      .where('id', '=', pickId)
+      .executeTakeFirst()
+  },
+
+  deleteDraftPick(tx: Executor, pickId: string) {
+    return tx
+      .deleteFrom('app.pvp_draft_picks')
+      .where('id', '=', pickId)
+      .execute()
+  },
+
+  setDraftState(
+    tx: Executor,
+    tournamentId: string,
+    values: {
+      state?: PvpTournamentState
+      status: 'idle' | 'active' | 'paused' | 'completed'
+      captainOrder?: NonNullable<Json>
+      turnNo: number
+      turnEndsAt: string | null
+      turnSeconds?: number
+      autoPick?: boolean
+      startedAt?: string | null
+      pausedAt?: string | null
+      at: string
+    },
+  ) {
+    return tx
+      .updateTable('app.pvp_tournaments')
+      .set((eb) => ({
+        ...(values.state ? { state: values.state } : {}),
+        draft_status: values.status,
+        ...(values.captainOrder
+          ? { draft_captain_order: values.captainOrder }
+          : {}),
+        draft_turn_no: values.turnNo,
+        draft_turn_ends_at: values.turnEndsAt,
+        ...(values.turnSeconds === undefined
+          ? {}
+          : { draft_turn_seconds: values.turnSeconds }),
+        ...(values.autoPick === undefined
+          ? {}
+          : { draft_auto_pick: values.autoPick }),
+        ...(values.startedAt === undefined
+          ? {}
+          : { draft_started_at: values.startedAt }),
+        ...(values.pausedAt === undefined
+          ? {}
+          : { draft_paused_at: values.pausedAt }),
+        version: eb('version', '+', 1),
+        updated_at: values.at,
+      }))
+      .where('id', '=', tournamentId)
+      .executeTakeFirst()
+  },
+
+  countMainTeamMembers(tx: Executor, tournamentId: string, teamId: string) {
+    return tx
+      .selectFrom('app.pvp_team_members')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .where('tournament_id', '=', tournamentId)
+      .where('team_id', '=', teamId)
+      .where('position', '!=', 'reserve')
+      .executeTakeFirstOrThrow()
+  },
+
+  listDueAutoDrafts(db: Executor, at: string) {
+    return db
+      .selectFrom('app.pvp_tournaments')
+      .select('id')
+      .where('draft_status', '=', 'active')
+      .where('draft_auto_pick', '=', true)
+      .where('draft_turn_ends_at', '<=', at)
+      .orderBy('draft_turn_ends_at', 'asc')
+      .execute()
+  },
+
+  syncDraftCron(tx: Executor) {
+    return sql`select app.pvp_sync_draft_cron()`.execute(tx)
   },
 
   findCharacterClass(db: Executor, profileId: string) {

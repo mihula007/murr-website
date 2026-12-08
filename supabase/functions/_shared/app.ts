@@ -231,6 +231,12 @@ import {
   publishPvpTournament,
   previewPvpBalance,
   commitPvpBalance,
+  startPvpDraft,
+  pausePvpDraft,
+  resumePvpDraft,
+  pickPvpDraftPlayer,
+  correctPvpDraftPick,
+  autoPickPvpDrafts,
   removePvpRegistration,
   replaceLockedPvpMember,
   registerPvpPlayer,
@@ -426,6 +432,15 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
       previewPvpBalance(deps, actor, body),
     'pvp/balance-commit': ({ actor, body }) =>
       commitPvpBalance(deps, actor, body),
+    'pvp/draft-start': ({ actor, body }) => startPvpDraft(deps, actor, body),
+    'pvp/draft-pause': ({ actor, body }) => pausePvpDraft(deps, actor, body),
+    'pvp/draft-resume': ({ actor, body }) => resumePvpDraft(deps, actor, body),
+    'pvp/draft-pick': ({ actor, body }) =>
+      pickPvpDraftPlayer(deps, actor, body),
+    'pvp/draft-correct-pick': ({ actor, body }) =>
+      correctPvpDraftPick(deps, actor, body),
+    'pvp/draft-auto-pick': ({ headers }) =>
+      autoPickPvpDrafts(deps, headers.get('x-cron-secret')),
     'pvp/register': ({ actor, body }) => registerPvpPlayer(deps, actor, body),
     'pvp/cancel-registration': ({ actor, body }) =>
       cancelPvpRegistration(deps, actor, body),

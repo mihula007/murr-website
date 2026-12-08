@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(29);
+select plan(37);
 
 select has_table('app', 'pvp_tournaments', 'таблица турниров создана');
 select has_table('app', 'pvp_registrations', 'таблица регистраций создана');
@@ -21,6 +21,22 @@ select has_column('app', 'pvp_tournaments', 'check_in_opens_at',
   'начало окна check-in хранится у турнира');
 select has_column('app', 'pvp_tournaments', 'check_in_closes_at',
   'конец окна check-in хранится у турнира');
+select has_column('app', 'pvp_tournaments', 'draft_status',
+  'состояние капитанского драфта хранится у турнира');
+select has_column('app', 'pvp_tournaments', 'draft_captain_order',
+  'очередь капитанов сохраняется для восстановления драфта');
+select has_column('app', 'pvp_tournaments', 'draft_turn_no',
+  'номер хода сохраняется для защиты от повторного выбора');
+select has_column('app', 'pvp_tournaments', 'draft_turn_seconds',
+  'настройка длительности хода сохраняется');
+select has_column('app', 'pvp_tournaments', 'draft_turn_ends_at',
+  'время окончания хода хранится на сервере');
+select has_column('app', 'pvp_tournaments', 'draft_auto_pick',
+  'автоматический выбор задаётся настройкой турнира');
+select has_column('app', 'pvp_tournaments', 'draft_started_at',
+  'время запуска драфта сохраняется');
+select has_column('app', 'pvp_tournaments', 'draft_paused_at',
+  'время паузы драфта сохраняется');
 select has_column('app', 'pvp_team_requests', 'requested_position',
   'заявка фиксирует участие в основном составе или среди запасных');
 select ok(
