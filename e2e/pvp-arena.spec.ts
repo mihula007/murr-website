@@ -93,7 +93,7 @@ test('AR: администратор создаёт турнир без обыч
     .fill(new Date(Date.now() + 4 * DAY).toISOString().slice(0, 16))
   await page.getByRole('button', { name: 'Далее' }).click()
   await page.getByRole('button', { name: 'Далее' }).click()
-  await page.getByRole('button', { name: 'Создать турнир' }).click()
+  await page.locator('button[form="arena-tournament-form"]').click()
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
   await page.getByRole('button', { name: 'Открыть турнир' }).click()
   await page.getByRole('button', { name: 'Открыть регистрацию' }).click()
