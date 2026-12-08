@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(26);
+select plan(29);
 
 select has_table('app', 'pvp_tournaments', 'таблица турниров создана');
 select has_table('app', 'pvp_registrations', 'таблица регистраций создана');
@@ -21,6 +21,8 @@ select has_column('app', 'pvp_tournaments', 'check_in_opens_at',
   'начало окна check-in хранится у турнира');
 select has_column('app', 'pvp_tournaments', 'check_in_closes_at',
   'конец окна check-in хранится у турнира');
+select has_column('app', 'pvp_team_requests', 'requested_position',
+  'заявка фиксирует участие в основном составе или среди запасных');
 select ok(
   exists (
     select 1 from pg_constraint
@@ -72,6 +74,25 @@ select ok(
       and conname = 'pvp_registrations_tournament_id_profile_id_key'
   ),
   'на одного игрока приходится одна регистрация в турнире'
+);
+
+select ok(
+  exists (
+    select 1 from pg_constraint
+    where conrelid = 'app.pvp_team_members'::regclass
+      and conname = 'pvp_team_members_tournament_id_profile_id_key'
+  ),
+  'игрок состоит максимум в одной команде турнира'
+);
+select ok(
+  exists (
+    select 1 from pg_indexes
+    where schemaname = 'app'
+      and indexname = 'pvp_one_captain_per_team'
+      and indexdef ilike '%unique%'
+      and indexdef ilike '%captain%'
+  ),
+  'у одной команды не может быть двух капитанов'
 );
 
 select has_trigger('app', 'pvp_team_members', 'pvp_team_members_cap',

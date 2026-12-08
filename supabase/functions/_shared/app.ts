@@ -217,14 +217,23 @@ import {
   updateVote,
 } from './votes/service.ts'
 import {
+  applyPvpTeam,
   cancelPvpRegistration,
   checkInPvpPlayer,
+  createPvpTeam,
   createPvpTournament,
   getPvpTournament,
+  invitePvpTeamMember,
+  leavePvpTeam,
   listPvpTournaments,
+  lockPvpTeamRoster,
   publishPvpTournament,
   removePvpRegistration,
+  replaceLockedPvpMember,
   registerPvpPlayer,
+  respondPvpTeamRequest,
+  setPvpTeamReady,
+  transferPvpCaptain,
   transitionPvpTournament,
 } from './pvp/service.ts'
 
@@ -414,6 +423,20 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
     'pvp/check-in': ({ actor, body }) => checkInPvpPlayer(deps, actor, body),
     'pvp/registration-remove': ({ actor, body }) =>
       removePvpRegistration(deps, actor, body),
+    'pvp/team-create': ({ actor, body }) => createPvpTeam(deps, actor, body),
+    'pvp/team-apply': ({ actor, body }) => applyPvpTeam(deps, actor, body),
+    'pvp/team-invite': ({ actor, body }) =>
+      invitePvpTeamMember(deps, actor, body),
+    'pvp/team-request-respond': ({ actor, body }) =>
+      respondPvpTeamRequest(deps, actor, body),
+    'pvp/team-leave': ({ actor, body }) => leavePvpTeam(deps, actor, body),
+    'pvp/team-ready': ({ actor, body }) => setPvpTeamReady(deps, actor, body),
+    'pvp/team-transfer-captain': ({ actor, body }) =>
+      transferPvpCaptain(deps, actor, body),
+    'pvp/team-lock-roster': ({ actor, body }) =>
+      lockPvpTeamRoster(deps, actor, body),
+    'pvp/team-replace-locked-member': ({ actor, body }) =>
+      replaceLockedPvpMember(deps, actor, body),
     'groups/create': ({ actor, body }) => createGroup(deps, actor, body),
     'groups/rename': ({ actor, body }) => renameGroup(deps, actor, body),
     'groups/delete': ({ actor, body }) => deleteGroup(deps, actor, body),

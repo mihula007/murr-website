@@ -72,6 +72,172 @@ export const pvpRepository = {
       .executeTakeFirst()
   },
 
+  createTeam(
+    tx: Executor,
+    values: { tournamentId: string; name: string; createdBy: string },
+  ) {
+    return tx
+      .insertInto('app.pvp_teams')
+      .values({
+        tournament_id: values.tournamentId,
+        name: values.name,
+        created_by: values.createdBy,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow()
+  },
+
+  findTeam(tx: Executor, teamId: string) {
+    return tx
+      .selectFrom('app.pvp_teams')
+      .selectAll()
+      .where('id', '=', teamId)
+      .executeTakeFirst()
+  },
+
+  lockTeam(tx: Executor, teamId: string) {
+    return tx
+      .selectFrom('app.pvp_teams')
+      .selectAll()
+      .where('id', '=', teamId)
+      .forUpdate()
+      .executeTakeFirst()
+  },
+
+  findMembership(tx: Executor, tournamentId: string, profileId: string) {
+    return tx
+      .selectFrom('app.pvp_team_members')
+      .selectAll()
+      .where('tournament_id', '=', tournamentId)
+      .where('profile_id', '=', profileId)
+      .forUpdate()
+      .executeTakeFirst()
+  },
+
+  addTeamMember(
+    tx: Executor,
+    values: {
+      tournamentId: string
+      teamId: string
+      profileId: string
+      position: 'captain' | 'player' | 'reserve'
+    },
+  ) {
+    return tx
+      .insertInto('app.pvp_team_members')
+      .values({
+        tournament_id: values.tournamentId,
+        team_id: values.teamId,
+        profile_id: values.profileId,
+        position: values.position,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow()
+  },
+
+  createTeamRequest(
+    tx: Executor,
+    values: {
+      tournamentId: string
+      teamId: string
+      profileId: string
+      kind: 'application' | 'invitation'
+      position: 'player' | 'reserve'
+      createdBy: string
+    },
+  ) {
+    return tx
+      .insertInto('app.pvp_team_requests')
+      .values({
+        tournament_id: values.tournamentId,
+        team_id: values.teamId,
+        profile_id: values.profileId,
+        kind: values.kind,
+        requested_position: values.position,
+        created_by: values.createdBy,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow()
+  },
+
+  findTeamRequest(tx: Executor, requestId: string) {
+    return tx
+      .selectFrom('app.pvp_team_requests')
+      .selectAll()
+      .where('id', '=', requestId)
+      .forUpdate()
+      .executeTakeFirst()
+  },
+
+  setTeamRequestState(
+    tx: Executor,
+    requestId: string,
+    state: 'accepted' | 'declined',
+  ) {
+    return tx
+      .updateTable('app.pvp_team_requests')
+      .set({ state })
+      .where('id', '=', requestId)
+      .executeTakeFirst()
+  },
+
+  async teamCounts(tx: Executor, teamId: string) {
+    const row = await tx
+      .selectFrom('app.pvp_team_members')
+      .select((eb) => [
+        eb.fn.countAll<string>().as('total'),
+        eb.fn
+          .countAll<string>()
+          .filterWhere('position', '!=', 'reserve')
+          .as('players'),
+      ])
+      .where('team_id', '=', teamId)
+      .executeTakeFirstOrThrow()
+    return { total: Number(row.total), players: Number(row.players) }
+  },
+
+  setMemberReady(tx: Executor, membershipId: string, ready: boolean) {
+    return tx
+      .updateTable('app.pvp_team_members')
+      .set({ ready })
+      .where('id', '=', membershipId)
+      .executeTakeFirst()
+  },
+
+  async setCaptain(tx: Executor, teamId: string, profileId: string) {
+    await tx
+      .updateTable('app.pvp_team_members')
+      .set({ position: 'player' })
+      .where('team_id', '=', teamId)
+      .where('position', '=', 'captain')
+      .execute()
+    await tx
+      .updateTable('app.pvp_team_members')
+      .set({ position: 'captain' })
+      .where('team_id', '=', teamId)
+      .where('profile_id', '=', profileId)
+      .execute()
+  },
+
+  setTeamStatus(
+    tx: Executor,
+    teamId: string,
+    status: 'forming' | 'ready' | 'locked',
+  ) {
+    return tx
+      .updateTable('app.pvp_teams')
+      .set({ status })
+      .where('id', '=', teamId)
+      .executeTakeFirst()
+  },
+
+  removeTeamMember(tx: Executor, membershipId: string) {
+    return tx
+      .deleteFrom('app.pvp_team_members')
+      .where('id', '=', membershipId)
+      .executeTakeFirst()
+  },
+
   setState(
     tx: Executor,
     tournamentId: string,

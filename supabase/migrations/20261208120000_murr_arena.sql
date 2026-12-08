@@ -103,6 +103,7 @@ create table app.pvp_team_requests (
   team_id uuid not null,
   profile_id uuid not null references app.profiles(id) on delete cascade,
   kind text not null check (kind in ('application', 'invitation')),
+  requested_position text not null default 'player' check (requested_position in ('player', 'reserve')),
   state text not null default 'pending' check (state in ('pending', 'accepted', 'declined', 'cancelled')),
   created_by uuid not null references app.profiles(id) on delete restrict,
   created_at timestamptz not null default now(),

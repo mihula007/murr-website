@@ -14,10 +14,38 @@ import { parseBody } from '../http/validation.ts'
 import { INTERNAL_ROLES } from '../membership.ts'
 import { requireOfficerPermission } from '../officer-permissions/service.ts'
 import { decodeCursor, splitPage } from '../http/cursor.ts'
-import { withTransaction } from '../db/client.ts'
+import { withTransaction, type Executor } from '../db/client.ts'
 import { pvpRepository } from './repository.ts'
 
 const tournamentCursorSchema = z.tuple([z.string().max(64), z.uuid()])
+const teamNameSchema = pvpTournamentIdSchema.extend({
+  name: z.string().trim().min(1).max(80),
+})
+const teamMemberRequestSchema = z.object({
+  tournamentId: z.uuid(),
+  teamId: z.uuid(),
+  profileId: z.uuid(),
+  position: z.enum(['player', 'reserve']).default('player'),
+})
+const pvpTeamPositionSchema = z.enum(['captain', 'player', 'reserve'])
+
+async function lockOpenTeamTournament(
+  deps: AppDeps,
+  tx: Executor,
+  tournamentId: string,
+) {
+  const tournament = await pvpRepository.lockTournament(tx, tournamentId)
+  if (!tournament) {
+    throw new ApiError('not_found')
+  }
+  if (
+    tournament.state !== 'registration' ||
+    deps.now() >= new Date(tournament.registration_closes_at)
+  ) {
+    throw new ApiError('state_conflict')
+  }
+  return tournament
+}
 
 async function requireOrganizer(deps: AppDeps, actor: Actor) {
   return requireOfficerPermission(deps, actor, 'pvp.manage')
@@ -395,5 +423,496 @@ export async function cancelPvpRegistration(
       details: { operation: 'cancelled' },
     })
     return { cancelled: true }
+  })
+}
+
+export async function createPvpTeam(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const captain = requireRole(actor, INTERNAL_ROLES)
+  const input = parseBody(teamNameSchema, body)
+  return withTransaction(deps.db, async (tx) => {
+    const tournament = await lockOpenTeamTournament(
+      deps,
+      tx,
+      input.tournamentId,
+    )
+    if (await pvpRepository.findMembership(tx, tournament.id, captain.userId)) {
+      throw new ApiError('state_conflict')
+    }
+    if (
+      !(await pvpRepository.findRegistration(tx, tournament.id, captain.userId))
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    const team = await pvpRepository.createTeam(tx, {
+      tournamentId: tournament.id,
+      name: input.name,
+      createdBy: captain.userId,
+    })
+    await pvpRepository.addTeamMember(tx, {
+      tournamentId: tournament.id,
+      teamId: team.id,
+      profileId: captain.userId,
+      position: 'captain',
+    })
+    await pvpRepository.writeAudit(tx, {
+      tournamentId: tournament.id,
+      actorId: captain.userId,
+      action: 'team_created',
+      targetKind: 'team',
+      targetId: team.id,
+      details: { name: team.name },
+    })
+    return team
+  })
+}
+
+export async function applyPvpTeam(deps: AppDeps, actor: Actor, body: unknown) {
+  const applicant = requireRole(actor, INTERNAL_ROLES)
+  const input = parseBody(
+    pvpTournamentIdSchema.extend({
+      teamId: z.uuid(),
+      position: z.enum(['player', 'reserve']).default('player'),
+    }),
+    body,
+  )
+  return withTransaction(deps.db, async (tx) => {
+    const tournament = await lockOpenTeamTournament(
+      deps,
+      tx,
+      input.tournamentId,
+    )
+    const team = await pvpRepository.lockTeam(tx, input.teamId)
+    if (
+      !team ||
+      team.tournament_id !== tournament.id ||
+      team.status === 'locked'
+    ) {
+      throw new ApiError('not_found')
+    }
+    if (
+      await pvpRepository.findMembership(tx, tournament.id, applicant.userId)
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    if (
+      !(await pvpRepository.findRegistration(
+        tx,
+        tournament.id,
+        applicant.userId,
+      ))
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    const request = await pvpRepository.createTeamRequest(tx, {
+      tournamentId: tournament.id,
+      teamId: team.id,
+      profileId: applicant.userId,
+      kind: 'application',
+      position: input.position,
+      createdBy: applicant.userId,
+    })
+    return { id: request.id, state: request.state }
+  })
+}
+
+export async function invitePvpTeamMember(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const captain = requireRole(actor, INTERNAL_ROLES)
+  const input = parseBody(teamMemberRequestSchema, body)
+  return withTransaction(deps.db, async (tx) => {
+    const tournament = await lockOpenTeamTournament(
+      deps,
+      tx,
+      input.tournamentId,
+    )
+    const team = await pvpRepository.lockTeam(tx, input.teamId)
+    const membership = await pvpRepository.findMembership(
+      tx,
+      tournament.id,
+      captain.userId,
+    )
+    if (
+      !team ||
+      team.tournament_id !== tournament.id ||
+      team.status === 'locked' ||
+      membership?.team_id !== team.id ||
+      membership.position !== 'captain'
+    ) {
+      throw new ApiError('forbidden')
+    }
+    if (
+      await pvpRepository.findMembership(tx, tournament.id, input.profileId)
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    if (
+      !(await pvpRepository.findRegistration(
+        tx,
+        tournament.id,
+        input.profileId,
+      ))
+    ) {
+      throw new ApiError('not_found')
+    }
+    const request = await pvpRepository.createTeamRequest(tx, {
+      tournamentId: tournament.id,
+      teamId: team.id,
+      profileId: input.profileId,
+      kind: 'invitation',
+      position: input.position,
+      createdBy: captain.userId,
+    })
+    return { id: request.id, state: request.state }
+  })
+}
+
+export async function respondPvpTeamRequest(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const responder = requireRole(actor, INTERNAL_ROLES)
+  const input = parseBody(
+    z.object({ requestId: z.uuid(), accept: z.boolean() }),
+    body,
+  )
+  return withTransaction(deps.db, async (tx) => {
+    const request = await pvpRepository.findTeamRequest(tx, input.requestId)
+    if (!request) {
+      throw new ApiError('not_found')
+    }
+    const tournament = await lockOpenTeamTournament(
+      deps,
+      tx,
+      request.tournament_id,
+    )
+    const team = await pvpRepository.lockTeam(tx, request.team_id)
+    if (!team || team.status === 'locked') {
+      throw new ApiError('state_conflict')
+    }
+    if (request.state !== 'pending') {
+      throw new ApiError('state_conflict')
+    }
+    if (request.kind === 'invitation') {
+      if (request.profile_id !== responder.userId) {
+        throw new ApiError('forbidden')
+      }
+    } else {
+      const membership = await pvpRepository.findMembership(
+        tx,
+        tournament.id,
+        responder.userId,
+      )
+      if (
+        membership?.team_id !== team.id ||
+        membership.position !== 'captain'
+      ) {
+        throw new ApiError('forbidden')
+      }
+    }
+    if (input.accept) {
+      const requestedPosition = z
+        .enum(['player', 'reserve'])
+        .safeParse(request.requested_position)
+      if (!requestedPosition.success) {
+        throw new ApiError('state_conflict')
+      }
+      if (
+        await pvpRepository.findMembership(
+          tx,
+          tournament.id,
+          request.profile_id,
+        )
+      ) {
+        throw new ApiError('state_conflict')
+      }
+      if (
+        !(await pvpRepository.findRegistration(
+          tx,
+          tournament.id,
+          request.profile_id,
+        ))
+      ) {
+        throw new ApiError('state_conflict')
+      }
+      const counts = await pvpRepository.teamCounts(tx, team.id)
+      const maxMainPlayers = tournament.format === '3x3' ? 3 : 6
+      if (
+        requestedPosition.data === 'player' &&
+        counts.players >= maxMainPlayers
+      ) {
+        throw new ApiError('state_conflict')
+      }
+      await pvpRepository.addTeamMember(tx, {
+        tournamentId: tournament.id,
+        teamId: team.id,
+        profileId: request.profile_id,
+        position: requestedPosition.data,
+      })
+    }
+    await pvpRepository.setTeamRequestState(
+      tx,
+      request.id,
+      input.accept ? 'accepted' : 'declined',
+    )
+    await pvpRepository.writeAudit(tx, {
+      tournamentId: tournament.id,
+      actorId: responder.userId,
+      action: input.accept ? 'team_request_accepted' : 'team_request_declined',
+      targetKind: 'team_request',
+      targetId: request.id,
+      details: { teamId: team.id, profileId: request.profile_id },
+    })
+    return { accepted: input.accept }
+  })
+}
+
+export async function leavePvpTeam(deps: AppDeps, actor: Actor, body: unknown) {
+  const participant = requireRole(actor, INTERNAL_ROLES)
+  const tournamentId = parseTournamentId(body)
+  return withTransaction(deps.db, async (tx) => {
+    const tournament = await lockOpenTeamTournament(deps, tx, tournamentId)
+    const membership = await pvpRepository.findMembership(
+      tx,
+      tournament.id,
+      participant.userId,
+    )
+    if (!membership) {
+      throw new ApiError('not_found')
+    }
+    const team = await pvpRepository.lockTeam(tx, membership.team_id)
+    if (!team || team.status === 'locked') {
+      throw new ApiError('state_conflict')
+    }
+    const counts = await pvpRepository.teamCounts(tx, team.id)
+    if (membership.position === 'captain' && counts.total > 1) {
+      throw new ApiError('state_conflict')
+    }
+    await pvpRepository.removeTeamMember(tx, membership.id)
+    await pvpRepository.writeAudit(tx, {
+      tournamentId,
+      actorId: participant.userId,
+      action: 'team_member_left',
+      targetKind: 'team_member',
+      targetId: membership.id,
+      details: { teamId: team.id },
+    })
+    return { left: true }
+  })
+}
+
+export async function setPvpTeamReady(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const participant = requireRole(actor, INTERNAL_ROLES)
+  const input = parseBody(
+    z.object({ teamId: z.uuid(), ready: z.boolean() }),
+    body,
+  )
+  return withTransaction(deps.db, async (tx) => {
+    const teamHint = await pvpRepository.findTeam(tx, input.teamId)
+    if (!teamHint) {
+      throw new ApiError('not_found')
+    }
+    await lockOpenTeamTournament(deps, tx, teamHint.tournament_id)
+    const team = await pvpRepository.lockTeam(tx, input.teamId)
+    if (!team || team.status === 'locked') {
+      throw new ApiError('not_found')
+    }
+    const membership = await pvpRepository.findMembership(
+      tx,
+      team.tournament_id,
+      participant.userId,
+    )
+    if (membership?.team_id !== team.id) {
+      throw new ApiError('forbidden')
+    }
+    await pvpRepository.setMemberReady(tx, membership.id, input.ready)
+    return { ready: input.ready }
+  })
+}
+
+export async function transferPvpCaptain(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const captain = requireRole(actor, INTERNAL_ROLES)
+  const input = parseBody(
+    z.object({ teamId: z.uuid(), profileId: z.uuid() }),
+    body,
+  )
+  return withTransaction(deps.db, async (tx) => {
+    const teamHint = await pvpRepository.findTeam(tx, input.teamId)
+    if (!teamHint) {
+      throw new ApiError('state_conflict')
+    }
+    const tournament = await lockOpenTeamTournament(
+      deps,
+      tx,
+      teamHint.tournament_id,
+    )
+    const team = await pvpRepository.lockTeam(tx, input.teamId)
+    if (!team || team.status === 'locked') {
+      throw new ApiError('state_conflict')
+    }
+    const currentCaptain = await pvpRepository.findMembership(
+      tx,
+      tournament.id,
+      captain.userId,
+    )
+    const nextCaptain = await pvpRepository.findMembership(
+      tx,
+      tournament.id,
+      input.profileId,
+    )
+    if (
+      currentCaptain?.team_id !== team.id ||
+      currentCaptain.position !== 'captain' ||
+      nextCaptain?.team_id !== team.id ||
+      nextCaptain.position === 'reserve'
+    ) {
+      throw new ApiError('forbidden')
+    }
+    await pvpRepository.setCaptain(tx, team.id, input.profileId)
+    await pvpRepository.writeAudit(tx, {
+      tournamentId: tournament.id,
+      actorId: captain.userId,
+      action: 'team_captain_transferred',
+      targetKind: 'team',
+      targetId: team.id,
+      details: { profileId: input.profileId },
+    })
+    return { captainId: input.profileId }
+  })
+}
+
+export async function lockPvpTeamRoster(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const organizer = await requireOrganizer(deps, actor)
+  const input = parseBody(z.object({ teamId: z.uuid() }), body)
+  return withTransaction(deps.db, async (tx) => {
+    const teamHint = await pvpRepository.findTeam(tx, input.teamId)
+    if (!teamHint) {
+      throw new ApiError('state_conflict')
+    }
+    const tournament = await pvpRepository.lockTournament(
+      tx,
+      teamHint.tournament_id,
+    )
+    if (
+      !tournament ||
+      !['team_formation', 'registration'].includes(tournament.state)
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    const team = await pvpRepository.lockTeam(tx, input.teamId)
+    if (!team || team.status === 'locked') {
+      throw new ApiError('state_conflict')
+    }
+    const expectedSize = tournament.format === '3x3' ? 3 : 6
+    const counts = await pvpRepository.teamCounts(tx, team.id)
+    if (counts.players !== expectedSize) {
+      throw new ApiError('validation_failed', { roster: 'wrong_size' })
+    }
+    await pvpRepository.setTeamStatus(tx, team.id, 'locked')
+    await pvpRepository.writeAudit(tx, {
+      tournamentId: tournament.id,
+      actorId: organizer.userId,
+      action: 'roster_locked',
+      targetKind: 'team',
+      targetId: team.id,
+      details: { size: counts.players },
+    })
+    return { locked: true }
+  })
+}
+
+export async function replaceLockedPvpMember(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const organizer = await requireOrganizer(deps, actor)
+  const input = parseBody(
+    z.object({
+      teamId: z.uuid(),
+      oldProfileId: z.uuid(),
+      newProfileId: z.uuid(),
+      reason: z.string().trim().min(3).max(500),
+    }),
+    body,
+  )
+  return withTransaction(deps.db, async (tx) => {
+    const teamHint = await pvpRepository.findTeam(tx, input.teamId)
+    if (!teamHint) {
+      throw new ApiError('state_conflict')
+    }
+    const tournament = await pvpRepository.lockTournament(
+      tx,
+      teamHint.tournament_id,
+    )
+    if (!tournament || ['completed', 'cancelled'].includes(tournament.state)) {
+      throw new ApiError('state_conflict')
+    }
+    const team = await pvpRepository.lockTeam(tx, input.teamId)
+    if (!team || team.status !== 'locked') {
+      throw new ApiError('state_conflict')
+    }
+    const oldMember = await pvpRepository.findMembership(
+      tx,
+      tournament.id,
+      input.oldProfileId,
+    )
+    const newMembership = await pvpRepository.findMembership(
+      tx,
+      tournament.id,
+      input.newProfileId,
+    )
+    const registration = await pvpRepository.findRegistration(
+      tx,
+      tournament.id,
+      input.newProfileId,
+    )
+    if (oldMember?.team_id !== team.id || newMembership || !registration) {
+      throw new ApiError('state_conflict')
+    }
+    const oldPosition = pvpTeamPositionSchema.safeParse(oldMember.position)
+    if (!oldPosition.success) {
+      throw new ApiError('state_conflict')
+    }
+    await pvpRepository.removeTeamMember(tx, oldMember.id)
+    const replacement = await pvpRepository.addTeamMember(tx, {
+      tournamentId: tournament.id,
+      teamId: team.id,
+      profileId: input.newProfileId,
+      position: oldPosition.data,
+    })
+    await pvpRepository.writeAudit(tx, {
+      tournamentId: tournament.id,
+      actorId: organizer.userId,
+      action: 'locked_roster_replaced',
+      targetKind: 'team_member',
+      targetId: replacement.id,
+      details: {
+        teamId: team.id,
+        oldProfileId: input.oldProfileId,
+        newProfileId: input.newProfileId,
+        reason: input.reason,
+      },
+    })
+    return { replaced: true }
   })
 }

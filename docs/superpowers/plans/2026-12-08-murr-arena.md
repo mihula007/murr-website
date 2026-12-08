@@ -98,11 +98,11 @@
 
 **Interfaces:** Create/rename team, invite member, apply to team, accept/decline request, leave/kick, set substitute, transfer captain, ready/unready, lock roster, organizer replacement. Main roster size is the selected format (3 or 6); organizer-configured substitutes keep the combined team at <=50.
 
-- [ ] Write failing tests for captain ownership, self-service cutoff at registration close, unique membership, invitation/application conflicts, one captain, format-size validation, reserve handling, ready status, lock rules, and audited organizer changes after lock.
-- [ ] Run the server test and pgTAP assertions; confirm constraints fail on a duplicate member/captain.
-- [ ] Implement transactional team operations and compact comparison summaries; reject every member/captain write after registration close unless organizer-authorized.
-- [ ] Run targeted server and pgTAP tests; verify invalid or replayed actions leave team data unchanged.
-- [ ] Commit `feat(arena): add premade teams and roster controls`.
+- [x] Write failing tests for captain ownership, self-service cutoff at registration close, unique membership, invitation/application conflicts, one captain, format-size validation, reserve handling, ready status, lock rules, and audited organizer changes after lock.
+- [x] Run the server test and pgTAP assertions; confirm constraints fail on a duplicate member/captain.
+- [x] Implement transactional team operations and compact comparison summaries; reject every member/captain write after registration close unless organizer-authorized.
+- [x] Run targeted server and pgTAP tests; verify invalid or replayed actions leave team data unchanged.
+- [x] Commit `feat(arena): add premade teams and roster controls`.
 
 ## Task 6: Balanced Team Formation and MPI Snapshots
 

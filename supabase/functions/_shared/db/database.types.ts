@@ -2499,6 +2499,7 @@ export type Database = {
           id: string
           kind: string
           profile_id: string
+          requested_position: string
           state: string
           team_id: string
           tournament_id: string
@@ -2510,6 +2511,7 @@ export type Database = {
           id?: string
           kind: string
           profile_id: string
+          requested_position?: string
           state?: string
           team_id: string
           tournament_id: string
@@ -2520,6 +2522,7 @@ export type Database = {
           id?: string
           kind?: string
           profile_id?: string
+          requested_position?: string
           state?: string
           team_id?: string
           tournament_id?: string

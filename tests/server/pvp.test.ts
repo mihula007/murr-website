@@ -2,7 +2,15 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   cancelPvpRegistration,
   checkInPvpPlayer,
+  createPvpTeam,
   createPvpTournament,
+  invitePvpTeamMember,
+  leavePvpTeam,
+  lockPvpTeamRoster,
+  replaceLockedPvpMember,
+  respondPvpTeamRequest,
+  setPvpTeamReady,
+  transferPvpCaptain,
   publishPvpTournament,
   registerPvpPlayer,
   removePvpRegistration,
@@ -147,5 +155,182 @@ describe('Murr Arena tournament lifecycle', () => {
     expect(saved.character_name).toBe(member.nickname)
     expect(saved.character_class).toBe('Оборотень')
     expect(saved.checked_in_at).not.toBeNull()
+  })
+
+  it('lets a registered captain invite a player and lets that player join or leave before close', async () => {
+    const captainUser = await createProfiledUser(db, 'member')
+    const playerUser = await createProfiledUser(db, 'member')
+    const reserveUser = await createProfiledUser(db, 'member')
+    const captain = await actorOf(db, captainUser.id)
+    const player = await actorOf(db, playerUser.id)
+    const organizerUser = await createProfiledUser(db, 'master')
+    const organizer = await actorOf(db, organizerUser.id)
+    const created = await createPvpTournament(deps, organizer, tournament)
+    await publishPvpTournament(deps, organizer, { tournamentId: created.id })
+    await registerPvpPlayer(deps, captain, {
+      tournamentId: created.id,
+      consent: true,
+    })
+    await registerPvpPlayer(deps, player, {
+      tournamentId: created.id,
+      consent: true,
+    })
+    await registerPvpPlayer(deps, await actorOf(db, reserveUser.id), {
+      tournamentId: created.id,
+      consent: true,
+    })
+
+    const team = await createPvpTeam(deps, captain, {
+      tournamentId: created.id,
+      name: 'Команда теста',
+    })
+    await expect(
+      invitePvpTeamMember(deps, player, {
+        tournamentId: created.id,
+        teamId: team.id,
+        profileId: captainUser.id,
+      }),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+    const invite = await invitePvpTeamMember(deps, captain, {
+      tournamentId: created.id,
+      teamId: team.id,
+      profileId: playerUser.id,
+      position: 'player',
+    })
+    expect(
+      await respondPvpTeamRequest(deps, player, {
+        requestId: invite.id,
+        accept: true,
+      }),
+    ).toMatchObject({ accepted: true })
+    const reserveInvite = await invitePvpTeamMember(deps, captain, {
+      tournamentId: created.id,
+      teamId: team.id,
+      profileId: reserveUser.id,
+      position: 'reserve',
+    })
+    await respondPvpTeamRequest(deps, await actorOf(db, reserveUser.id), {
+      requestId: reserveInvite.id,
+      accept: true,
+    })
+    await expect(
+      createPvpTeam(deps, player, {
+        tournamentId: created.id,
+        name: 'Вторая команда',
+      }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+    await setPvpTeamReady(deps, player, { teamId: team.id, ready: true })
+    expect(
+      await transferPvpCaptain(deps, captain, {
+        teamId: team.id,
+        profileId: playerUser.id,
+      }),
+    ).toEqual({ captainId: playerUser.id })
+    expect(
+      await transferPvpCaptain(deps, player, {
+        teamId: team.id,
+        profileId: captainUser.id,
+      }),
+    ).toEqual({ captainId: captainUser.id })
+    await leavePvpTeam(deps, player, { tournamentId: created.id })
+
+    const memberships = await db
+      .selectFrom('app.pvp_team_members')
+      .select(['profile_id', 'position', 'ready'])
+      .where('team_id', '=', team.id)
+      .execute()
+    expect(memberships).toHaveLength(2)
+    expect(
+      memberships.find((row) => row.profile_id === captainUser.id),
+    ).toMatchObject({
+      profile_id: captainUser.id,
+      position: 'captain',
+    })
+    expect(
+      memberships.find((row) => row.profile_id === reserveUser.id)?.position,
+    ).toBe('reserve')
+  })
+
+  it('locks a full roster and lets only the organizer replace a player with a reason', async () => {
+    const organizerUser = await createProfiledUser(db, 'master')
+    const captainUser = await createProfiledUser(db, 'member')
+    const playerOne = await createProfiledUser(db, 'member')
+    const playerTwo = await createProfiledUser(db, 'member')
+    const replacement = await createProfiledUser(db, 'member')
+    const organizer = await actorOf(db, organizerUser.id)
+    const captain = await actorOf(db, captainUser.id)
+    const players = [playerOne, playerTwo, replacement]
+    const draft = await createPvpTournament(deps, organizer, tournament)
+    await publishPvpTournament(deps, organizer, { tournamentId: draft.id })
+    await registerPvpPlayer(deps, captain, {
+      tournamentId: draft.id,
+      consent: true,
+    })
+    for (const player of players) {
+      await registerPvpPlayer(deps, await actorOf(db, player.id), {
+        tournamentId: draft.id,
+        consent: true,
+      })
+    }
+    const team = await createPvpTeam(deps, captain, {
+      tournamentId: draft.id,
+      name: 'Полный состав',
+    })
+    await expect(
+      lockPvpTeamRoster(deps, organizer, { teamId: team.id }),
+    ).rejects.toMatchObject({ code: 'validation_failed' })
+    for (const player of [playerOne, playerTwo]) {
+      const request = await invitePvpTeamMember(deps, captain, {
+        tournamentId: draft.id,
+        teamId: team.id,
+        profileId: player.id,
+      })
+      await respondPvpTeamRequest(deps, await actorOf(db, player.id), {
+        requestId: request.id,
+        accept: true,
+      })
+    }
+    now = new Date('2027-01-01T13:00:00.000Z')
+    await transitionPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+      state: 'check_in',
+    })
+    await expect(
+      leavePvpTeam(deps, await actorOf(db, playerOne.id), {
+        tournamentId: draft.id,
+      }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+    await transitionPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+      state: 'team_formation',
+    })
+    await expect(
+      lockPvpTeamRoster(deps, captain, { teamId: team.id }),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+    expect(
+      await lockPvpTeamRoster(deps, organizer, { teamId: team.id }),
+    ).toEqual({
+      locked: true,
+    })
+    await expect(
+      leavePvpTeam(deps, await actorOf(db, playerOne.id), {
+        tournamentId: draft.id,
+      }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+    expect(
+      await replaceLockedPvpMember(deps, organizer, {
+        teamId: team.id,
+        oldProfileId: playerOne.id,
+        newProfileId: replacement.id,
+        reason: 'Игрок сообщил о невозможности участия',
+      }),
+    ).toEqual({ replaced: true })
+    const audit = await db
+      .selectFrom('app.pvp_audit')
+      .select('action')
+      .where('tournament_id', '=', draft.id)
+      .where('action', '=', 'locked_roster_replaced')
+      .executeTakeFirst()
+    expect(audit?.action).toBe('locked_roster_replaced')
   })
 })
