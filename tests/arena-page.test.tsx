@@ -272,7 +272,7 @@ describe('Murr Arena overview', () => {
         return {
           items: [
             {
-              id: 'draft-1',
+              id: '00000000-0000-4000-8000-000000000001',
               title: 'Черновик кубка',
               format: '3x3',
               state: 'draft',
@@ -290,7 +290,7 @@ describe('Murr Arena overview', () => {
       }
       if (route === 'pvp/tournament') {
         return {
-          id: 'draft-1',
+          id: '00000000-0000-4000-8000-000000000001',
           title: 'Черновик кубка',
           format: '3x3',
           state: 'draft',
@@ -318,6 +318,7 @@ describe('Murr Arena overview', () => {
     expect(screen.getByLabelText('Название турнира')).toHaveValue(
       'Черновик кубка',
     )
+    fireEvent.click(screen.getByRole('button', { name: /Участники/ }))
     expect(screen.getByLabelText('Максимум участников')).toHaveValue(48)
     const trophy = screen
       .getByRole('complementary', {
@@ -325,6 +326,7 @@ describe('Murr Arena overview', () => {
       })
       .querySelector('img')
     expect(trophy).toHaveClass('object-contain')
+    fireEvent.click(screen.getByRole('button', { name: /Основное/ }))
     fireEvent.change(screen.getByLabelText('Название турнира'), {
       target: { value: 'Исправленное название' },
     })
@@ -335,7 +337,7 @@ describe('Murr Arena overview', () => {
       expect(api).toHaveBeenCalledWith(
         'pvp/tournament-update',
         expect.objectContaining({
-          tournamentId: 'draft-1',
+          tournamentId: '00000000-0000-4000-8000-000000000001',
           expectedVersion: 1,
           title: 'Исправленное название',
           participantLimit: 48,
@@ -416,7 +418,7 @@ describe('Murr Arena overview', () => {
     ).toBeVisible()
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
       configurable: true,
-      value: vi.fn(),
+      value: vi.fn<() => void>(),
     })
     fireEvent.click(screen.getByLabelText('Тип награды 1 место'))
     fireEvent.click(await screen.findByRole('option', { name: 'Юани' }))

@@ -91,6 +91,8 @@ test('AR: администратор создаёт турнир без обыч
   await page
     .getByLabel('Регистрация до (МСК)')
     .fill(new Date(Date.now() + 4 * DAY).toISOString().slice(0, 16))
+  await page.getByRole('button', { name: 'Далее' }).click()
+  await page.getByRole('button', { name: 'Далее' }).click()
   await page.getByRole('button', { name: 'Создать турнир' }).click()
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
   await page.getByRole('button', { name: 'Открыть турнир' }).click()

@@ -106,10 +106,6 @@ function RewardAmountInput({
   )
 
   useLayoutEffect(() => {
-    setDisplayValue(formatRewardAmount(value))
-  }, [value])
-
-  useLayoutEffect(() => {
     if (pendingCaret.current === null) {
       return
     }
@@ -148,7 +144,6 @@ function RewardAmountInput({
         }
         pendingCaret.current = nextCaret
         setDisplayValue(nextDisplay)
-
         const normalized = input
           .replace(rewardGroupSeparators, '')
           .replace(',', '.')
