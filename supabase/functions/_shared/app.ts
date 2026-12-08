@@ -230,6 +230,7 @@ import {
   listPvpTournamentEntries,
   listPvpTournamentTeams,
   listPvpTournamentMatches,
+  listPvpTournamentRewards,
   listPvpDraftPool,
   completePvpTournament,
   configurePvpRewards,
@@ -471,6 +472,8 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
       listPvpTournamentTeams(deps, actor, body),
     'pvp/tournament-matches': ({ actor, body }) =>
       listPvpTournamentMatches(deps, actor, body),
+    'pvp/tournament-rewards': ({ actor, body }) =>
+      listPvpTournamentRewards(deps, actor, body),
     'pvp/draft-pool': ({ actor, body }) => listPvpDraftPool(deps, actor, body),
     'pvp/mpi-freeze': ({ actor, body }) =>
       freezePvpMpiSnapshot(deps, actor, body),

@@ -1,17 +1,13 @@
 import { createRoute } from '@tanstack/react-router'
 import { INTERNAL_ROLES } from '@/app/access'
 import { RouteGate } from '@/components/route-gate'
+import { ArenaPage } from '@/features/arena/arena-page'
 import { rootRoute } from './root'
 
 function ArenaFormatPage({ format }: { format: '3x3' | '6x6' }) {
   return (
     <RouteGate roles={INTERNAL_ROLES}>
-      <section className="space-y-4">
-        <h1 className="text-3xl">PvP активности {format.replace('x', '×')}</h1>
-        <p className="text-muted-foreground">
-          Турниры и матчи формата {format.replace('x', '×')}.
-        </p>
-      </section>
+      <ArenaPage format={format} />
     </RouteGate>
   )
 }

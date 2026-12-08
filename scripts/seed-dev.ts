@@ -649,6 +649,7 @@ if (sampleOfficer) {
       'events.manage',
       'events.view_full_roster',
       'groups.manage',
+      'pvp.manage',
     ].map((permission_code) => ({
       officer_id: sampleOfficer.id,
       permission_code,
@@ -1415,6 +1416,127 @@ await insert(
     }
   }),
 )
+
+// Демонстрационные данные Murr Arena. Они создаются только в локальном сиде.
+const arenaOfficer = byRole('officer')[0]
+const arenaAdmin = byRole('admin')[0]
+const arenaMembers = byRole('member').slice(0, 12)
+if (arenaOfficer && arenaAdmin && arenaMembers.length >= 12) {
+  const [openTournament] = await sql<{ id: string }[]>`
+    insert into app.pvp_tournaments (
+      format, title, state, team_limit, participant_limit, reserve_slots,
+      starts_at, registration_closes_at, created_by, settings
+    ) values (
+      '3x3', 'Открытый кубок Murr 3×3', 'registration', 8, 24, 4,
+      ${iso(NOW + 7 * DAY)}, ${iso(NOW + 6 * DAY)}, ${arenaOfficer.id},
+      ${sql.json({ description: 'Пробный турнир для ручной проверки регистрации.', location: 'Зал Arena' })}
+    ) returning id
+  `
+  const [completedTournament] = await sql<{ id: string }[]>`
+    insert into app.pvp_tournaments (
+      format, title, state, team_limit, participant_limit, reserve_slots,
+      starts_at, registration_closes_at, created_by, completed_at, settings
+    ) values (
+      '6x6', 'Кубок клана Murr 6×6', 'completed', 8, 48, 6,
+      ${iso(NOW - 2 * DAY)}, ${iso(NOW - 3 * DAY)}, ${arenaAdmin.id}, ${iso(NOW - DAY)},
+      ${sql.json({ description: 'Завершённый пример с итогами и учётом наград.', location: 'Зал Arena' })}
+    ) returning id
+  `
+  await insert(
+    'pvp_registrations',
+    arenaMembers.slice(0, 6).map((member) => ({
+      tournament_id: openTournament!.id,
+      profile_id: member.id,
+      character_name: member.nickname,
+      character_class: String(member.classId),
+      role_preference: null,
+      consented_at: iso(NOW - HOUR),
+    })),
+  )
+  const arenaTeams = [
+    { id: randomUUID(), name: 'Северные львы', place: 1 },
+    { id: randomUUID(), name: 'Лунный дозор', place: 2 },
+  ]
+  await insert(
+    'pvp_teams',
+    arenaTeams.map((team) => ({
+      id: team.id,
+      tournament_id: completedTournament!.id,
+      name: team.name,
+      status: 'locked',
+      created_by: arenaMembers[team.place - 1]!.id,
+    })),
+  )
+  await insert(
+    'pvp_team_members',
+    arenaTeams.flatMap((team, teamIndex) =>
+      arenaMembers
+        .slice(teamIndex * 6, teamIndex * 6 + 6)
+        .map((member, index) => ({
+          tournament_id: completedTournament!.id,
+          team_id: team.id,
+          profile_id: member.id,
+          position: index === 0 ? 'captain' : 'player',
+          ready: true,
+        })),
+    ),
+  )
+  const [arenaMatch] = await sql<{ id: string }[]>`
+    insert into app.pvp_matches (
+      tournament_id, stage, round_no, match_no, team_a_id, team_b_id,
+      winner_team_id, judge_id, status, best_of, scheduled_at, approved_at
+    ) values (
+      ${completedTournament!.id}, 'round_robin', 1, 1,
+      ${arenaTeams[0]!.id}, ${arenaTeams[1]!.id}, ${arenaTeams[0]!.id},
+      ${arenaOfficer.id}, 'approved', 3, ${iso(NOW - 2 * DAY)}, ${iso(NOW - 2 * DAY)}
+    ) returning id
+  `
+  await insert(
+    'pvp_team_results',
+    arenaTeams.map((team) => ({
+      tournament_id: completedTournament!.id,
+      team_id: team.id,
+      place: team.place,
+      played: 1,
+      wins: team.place === 1 ? 1 : 0,
+      losses: team.place === 2 ? 1 : 0,
+      rounds_won: team.place === 1 ? 2 : 1,
+      rounds_lost: team.place === 1 ? 1 : 2,
+      points: team.place === 1 ? 3 : 0,
+    })),
+  )
+  await insert(
+    'pvp_player_results',
+    arenaTeams.flatMap((team) =>
+      arenaMembers
+        .slice((team.place - 1) * 6, (team.place - 1) * 6 + 6)
+        .map((member) => ({
+          tournament_id: completedTournament!.id,
+          team_id: team.id,
+          profile_id: member.id,
+          place: team.place,
+        })),
+    ),
+  )
+  await insert(
+    'pvp_rewards',
+    arenaTeams.slice(0, 1).map((team) => ({
+      tournament_id: completedTournament!.id,
+      team_id: team.id,
+      profile_id: null,
+      place: 1,
+      description: 'Кубок победителей',
+      reward_kind: 'other',
+      quantity: 1,
+      distribution: 'team',
+      awarded_by: arenaAdmin.id,
+      awarded_at: iso(NOW - DAY),
+    })),
+  )
+  console.log(
+    `  Murr Arena: ${openTournament!.id}, ${completedTournament!.id}, матч ${arenaMatch!.id}`,
+  )
+}
 
 await sql.end()
 console.log(

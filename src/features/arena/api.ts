@@ -1,0 +1,216 @@
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
+import type { PvpFormat, PvpTournamentState } from '@contracts/pvp'
+import { callApi } from '@/lib/supabase/api'
+import { errorMessage, type AppError } from '@/lib/errors'
+import { toast } from '@/components/ui/toaster'
+import { arenaKeys } from './query-keys'
+
+import type { Database } from '../../../supabase/functions/_shared/db/database.types'
+export type PvpTournament = Database['app']['Tables']['pvp_tournaments']['Row']
+export type PvpTournamentList = {
+  items: PvpTournament[]
+  nextCursor: string | null
+}
+
+export function useArenaTournaments(
+  format: PvpFormat,
+  states: PvpTournamentState[] = [],
+) {
+  return useInfiniteQuery({
+    queryKey: arenaKeys.tournaments(format, states),
+    queryFn: ({ pageParam }) =>
+      callApi<PvpTournamentList>('pvp/tournaments', {
+        format,
+        states,
+        cursor: pageParam,
+        limit: 20,
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  })
+}
+
+export function useArenaTournament(id: string) {
+  return useQuery({
+    queryKey: arenaKeys.tournament(id),
+    queryFn: () =>
+      callApi<PvpTournament>('pvp/tournament', { tournamentId: id }),
+  })
+}
+
+export function useArenaEntries(id: string, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: arenaKeys.entries(id),
+    queryFn: ({ pageParam }) =>
+      callApi<{
+        items: Array<Record<string, unknown>>
+        nextCursor: string | null
+      }>('pvp/tournament-entries', {
+        tournamentId: id,
+        cursor: pageParam,
+        limit: 50,
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+    enabled,
+  })
+}
+
+export function useArenaTeams(id: string, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: arenaKeys.teams(id),
+    queryFn: ({ pageParam }) =>
+      callApi<{
+        items: Array<Record<string, unknown>>
+        nextCursor: string | null
+      }>('pvp/tournament-teams', {
+        tournamentId: id,
+        cursor: pageParam,
+        limit: 50,
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+    enabled,
+  })
+}
+
+export function useArenaMatches(id: string, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: arenaKeys.matches(id),
+    queryFn: ({ pageParam }) =>
+      callApi<{
+        items: Array<Record<string, unknown>>
+        nextCursor: string | null
+      }>('pvp/tournament-matches', {
+        tournamentId: id,
+        cursor: pageParam,
+        limit: 50,
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+    enabled,
+  })
+}
+
+export function useArenaMatch(matchId: string | null) {
+  return useQuery({
+    queryKey: arenaKeys.match(matchId ?? ''),
+    queryFn: () => callApi<Record<string, unknown>>('pvp/match', { matchId }),
+    enabled: Boolean(matchId),
+  })
+}
+
+export function useArenaRewards(id: string, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: arenaKeys.rewards(id),
+    queryFn: ({ pageParam }) =>
+      callApi<{
+        items: Array<Record<string, unknown>>
+        nextCursor: string | null
+      }>('pvp/tournament-rewards', {
+        tournamentId: id,
+        cursor: pageParam,
+        limit: 50,
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+    enabled,
+  })
+}
+
+export function useArenaRoster() {
+  return useInfiniteQuery({
+    queryKey: ['arena', 'judge-candidates'],
+    queryFn: ({ pageParam }) =>
+      callApi<{
+        items: Array<{ id: string; gameNickname: string; role: string }>
+        nextCursor: string | null
+      }>('roster/page', { cursor: pageParam, search: '' }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  })
+}
+
+export function useArenaHallOfFame(format: PvpFormat, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: arenaKeys.hall(format),
+    queryFn: ({ pageParam }) =>
+      callApi<{
+        items: Array<Record<string, unknown>>
+        nextCursor: string | null
+      }>('pvp/hall-of-fame', { format, cursor: pageParam, limit: 50 }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+    enabled,
+  })
+}
+
+export function useArenaPersonalMatches(enabled = true) {
+  return useInfiniteQuery({
+    queryKey: arenaKeys.personalMatches,
+    queryFn: ({ pageParam }) =>
+      callApi<{
+        items: Array<Record<string, unknown>>
+        nextCursor: string | null
+      }>('pvp/personal-matches', { cursor: pageParam, limit: 50 }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+    enabled,
+  })
+}
+
+export function usePvpAction<TBody extends object, TResult = { ok: boolean }>(
+  operation: string,
+  tournamentId?: string,
+) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (body: TBody) => callApi<TResult>(operation, body),
+    onSuccess: async (_result, body) => {
+      toast('Изменения сохранены')
+      if (tournamentId) {
+        await Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: arenaKeys.tournament(tournamentId),
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ['arena', 'tournaments', '3x3'],
+          }),
+          queryClient.invalidateQueries({
+            queryKey: ['arena', 'tournaments', '6x6'],
+          }),
+          queryClient.invalidateQueries({
+            queryKey: arenaKeys.entries(tournamentId),
+          }),
+          queryClient.invalidateQueries({
+            queryKey: arenaKeys.teams(tournamentId),
+          }),
+          queryClient.invalidateQueries({
+            queryKey: arenaKeys.matches(tournamentId),
+          }),
+          queryClient.invalidateQueries({
+            queryKey: arenaKeys.rewards(tournamentId),
+          }),
+          ...(typeof body === 'object' &&
+          body !== null &&
+          'matchId' in body &&
+          typeof body.matchId === 'string'
+            ? [
+                queryClient.invalidateQueries({
+                  queryKey: arenaKeys.match(body.matchId),
+                }),
+              ]
+            : []),
+        ])
+      } else {
+        await queryClient.invalidateQueries({ queryKey: arenaKeys.all })
+      }
+    },
+    onError: (error) => toast(errorMessage((error as AppError).code)),
+  })
+}

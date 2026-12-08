@@ -51,6 +51,7 @@ export const pvpRepository = {
       checkInOpensAt: string | null
       checkInClosesAt: string | null
       createdBy: string
+      settings?: NonNullable<Json>
     },
   ) {
     return tx
@@ -67,6 +68,7 @@ export const pvpRepository = {
         check_in_opens_at: values.checkInOpensAt,
         check_in_closes_at: values.checkInClosesAt,
         created_by: values.createdBy,
+        ...(values.settings ? { settings: values.settings } : {}),
       })
       .returningAll()
       .executeTakeFirstOrThrow()
@@ -410,7 +412,18 @@ export const pvpRepository = {
   ) {
     let query = db
       .selectFrom('app.pvp_teams')
-      .select(['id', 'name', 'status', 'created_at'])
+      .select((eb) => [
+        'app.pvp_teams.id',
+        'app.pvp_teams.name',
+        'app.pvp_teams.status',
+        'app.pvp_teams.created_at',
+        eb
+          .selectFrom('app.pvp_team_members as m')
+          .select(eb.fn.countAll<string>().as('count'))
+          .whereRef('m.team_id', '=', 'app.pvp_teams.id')
+          .where('m.position', '!=', 'reserve')
+          .as('main_member_count'),
+      ])
       .where('tournament_id', '=', tournamentId)
     if (after) {
       query = query.where((eb) =>
@@ -451,6 +464,32 @@ export const pvpRepository = {
         'approved_at',
         'created_at',
       ])
+      .where('tournament_id', '=', tournamentId)
+    if (after) {
+      query = query.where((eb) =>
+        eb(
+          eb.refTuple('created_at', 'id'),
+          '>',
+          eb.tuple(after.createdAt, after.id),
+        ),
+      )
+    }
+    return query
+      .orderBy('created_at', 'asc')
+      .orderBy('id', 'asc')
+      .limit(limit)
+      .execute()
+  },
+
+  listTournamentRewardsPage(
+    db: Executor,
+    tournamentId: string,
+    after: { createdAt: string; id: string } | null,
+    limit: number,
+  ) {
+    let query = db
+      .selectFrom('app.pvp_rewards')
+      .selectAll()
       .where('tournament_id', '=', tournamentId)
     if (after) {
       query = query.where((eb) =>

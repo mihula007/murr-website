@@ -32,6 +32,10 @@ export const pvpTournamentCreateSchema = z
   .object({
     format: pvpFormatSchema,
     title: z.string().trim().min(1).max(120),
+    description: z.string().trim().max(2000).default(''),
+    location: z.string().trim().max(120).default(''),
+    conditions: z.string().trim().max(1000).default(''),
+    allowReserves: z.boolean().default(true),
     teamLimit: z.number().int().min(2).max(100).default(32),
     participantLimit: z.number().int().min(6).max(1000).default(50),
     reserveSlots: z.number().int().min(0).max(44).default(0),

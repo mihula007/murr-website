@@ -180,6 +180,15 @@ async function requireOrganizer(deps: AppDeps, actor: Actor) {
   return requireOfficerPermission(deps, actor, 'pvp.manage')
 }
 
+function pvpReservesAllowed(tournament: { settings: Json }) {
+  return !(
+    typeof tournament.settings === 'object' &&
+    tournament.settings !== null &&
+    !Array.isArray(tournament.settings) &&
+    tournament.settings.allowReserves === false
+  )
+}
+
 function parseTournamentId(body: unknown) {
   return parseBody(pvpTournamentIdSchema, body).tournamentId
 }
@@ -250,6 +259,12 @@ export async function createPvpTournament(
       startsAt: startsAt.toISOString(),
       registrationClosesAt: registrationClosesAt.toISOString(),
       requireCheckIn: input.requireCheckIn,
+      settings: {
+        description: input.description,
+        location: input.location,
+        conditions: input.conditions,
+        allowReserves: input.allowReserves,
+      } as NonNullable<Json>,
       checkInOpensAt: input.checkInOpensAt
         ? new Date(input.checkInOpensAt).toISOString()
         : null,
@@ -696,6 +711,9 @@ export async function applyPvpTeam(deps: AppDeps, actor: Actor, body: unknown) {
     ) {
       throw new ApiError('state_conflict')
     }
+    if (input.position === 'reserve' && !pvpReservesAllowed(tournament)) {
+      throw new ApiError('state_conflict')
+    }
     const request = await pvpRepository.createTeamRequest(tx, {
       tournamentId: tournament.id,
       teamId: team.id,
@@ -749,6 +767,9 @@ export async function invitePvpTeamMember(
       ))
     ) {
       throw new ApiError('not_found')
+    }
+    if (input.position === 'reserve' && !pvpReservesAllowed(tournament)) {
+      throw new ApiError('state_conflict')
     }
     const request = await pvpRepository.createTeamRequest(tx, {
       tournamentId: tournament.id,
@@ -821,6 +842,12 @@ export async function respondPvpTeamRequest(
         .enum(['player', 'reserve'])
         .safeParse(request.requested_position)
       if (!requestedPosition.success) {
+        throw new ApiError('state_conflict')
+      }
+      if (
+        requestedPosition.data === 'reserve' &&
+        !pvpReservesAllowed(tournament)
+      ) {
         throw new ApiError('state_conflict')
       }
       if (
@@ -3510,6 +3537,21 @@ export function listPvpTournamentMatches(
 ) {
   return getTournamentPage(actor, body, (tournamentId, after, limit) =>
     pvpRepository.listTournamentMatchesPage(
+      deps.db,
+      tournamentId,
+      after,
+      limit,
+    ),
+  )
+}
+
+export function listPvpTournamentRewards(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  return getTournamentPage(actor, body, (tournamentId, after, limit) =>
+    pvpRepository.listTournamentRewardsPage(
       deps.db,
       tournamentId,
       after,
