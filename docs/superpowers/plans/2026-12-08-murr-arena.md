@@ -146,10 +146,10 @@
 
 **Interfaces:** Implement match detail/list, readiness, start, round score/draw/replay/warning/comment, BO1/BO3/BO5 final approval, captain dispute before judge approval, organizer resolution, technical result, result correction with reason, and guarded dependent progression. Preserve actual lineup per match.
 
-- [ ] Write failing tests for judge assignment and participant exclusion, ready checks, round counts to win, repeated score posts, captain challenge window, organizer resolution, no-show/tie/replay rules from the tournament contract, correction after approval, audit details, and dependent matches already started/completed.
-- [ ] Run `npm run test:server -- tests/server/pvp.test.ts`; confirm state/authorization assertions fail before implementation.
-- [ ] Implement locked, transactional actions and idempotency keys; do not silently rewrite started/completed dependent matches.
-- [ ] Run server tests and pgTAP, including simultaneous judge actions and participant-as-judge denial.
+- [x] Write failing tests for judge assignment and participant exclusion, team readiness, BO3 round counts, repeated score posts, captain dispute before/after approval, organizer resolution/correction, audit details, and started dependent-match protection.
+- [x] Run focused server tests against the isolated local stack; confirm the judge, readiness, result and dispute paths were missing.
+- [x] Implement match lineups, judge assignment, readiness/start, BO1/BO3/BO5 scoring, replay/warning/technical results, idempotent round entries, dispute resolution, audited correction and guarded knockout advancement.
+- [x] Run server and pgTAP checks; verify 12 server scenarios and 42 database assertions. The shared `check:quick` checks pass through typecheck; its broad UI phase still hits the existing RootLayout render failures.
 - [ ] Commit `feat(arena): add judging and dispute workflow`.
 
 ## Task 10: Rewards, Results, Personal History, and Hall of Fame

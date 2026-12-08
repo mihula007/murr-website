@@ -239,6 +239,15 @@ import {
   autoPickPvpDrafts,
   previewPvpSchedule,
   generatePvpSchedule,
+  assignPvpJudge,
+  setPvpMatchReady,
+  startPvpMatch,
+  recordPvpRound,
+  approvePvpMatch,
+  openPvpDispute,
+  resolvePvpDispute,
+  correctPvpResult,
+  getPvpMatch,
   removePvpRegistration,
   replaceLockedPvpMember,
   registerPvpPlayer,
@@ -447,6 +456,20 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
       previewPvpSchedule(deps, actor, body),
     'pvp/schedule-generate': ({ actor, body }) =>
       generatePvpSchedule(deps, actor, body),
+    'pvp/match-assign-judge': ({ actor, body }) =>
+      assignPvpJudge(deps, actor, body),
+    'pvp/match': ({ actor, body }) => getPvpMatch(deps, actor, body),
+    'pvp/match-ready': ({ actor, body }) => setPvpMatchReady(deps, actor, body),
+    'pvp/match-start': ({ actor, body }) => startPvpMatch(deps, actor, body),
+    'pvp/match-round': ({ actor, body }) => recordPvpRound(deps, actor, body),
+    'pvp/match-approve': ({ actor, body }) =>
+      approvePvpMatch(deps, actor, body),
+    'pvp/match-dispute-open': ({ actor, body }) =>
+      openPvpDispute(deps, actor, body),
+    'pvp/match-dispute-resolve': ({ actor, body }) =>
+      resolvePvpDispute(deps, actor, body),
+    'pvp/match-result-correct': ({ actor, body }) =>
+      correctPvpResult(deps, actor, body),
     'pvp/register': ({ actor, body }) => registerPvpPlayer(deps, actor, body),
     'pvp/cancel-registration': ({ actor, body }) =>
       cancelPvpRegistration(deps, actor, body),

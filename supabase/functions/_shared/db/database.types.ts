@@ -2182,9 +2182,13 @@ export type Database = {
           round_no: number
           scheduled_at: string | null
           stage: string
+          started_at: string | null
           status: string
           team_a_id: string | null
+          team_a_ready_at: string | null
           team_b_id: string | null
+          team_b_ready_at: string | null
+          technical_reason: string | null
           tournament_id: string
           version: number
           winner_team_id: string | null
@@ -2200,9 +2204,13 @@ export type Database = {
           round_no: number
           scheduled_at?: string | null
           stage: string
+          started_at?: string | null
           status?: string
           team_a_id?: string | null
+          team_a_ready_at?: string | null
           team_b_id?: string | null
+          team_b_ready_at?: string | null
+          technical_reason?: string | null
           tournament_id: string
           version?: number
           winner_team_id?: string | null
@@ -2217,9 +2225,13 @@ export type Database = {
           round_no?: number
           scheduled_at?: string | null
           stage?: string
+          started_at?: string | null
           status?: string
           team_a_id?: string | null
+          team_a_ready_at?: string | null
           team_b_id?: string | null
+          team_b_ready_at?: string | null
+          technical_reason?: string | null
           tournament_id?: string
           version?: number
           winner_team_id?: string | null

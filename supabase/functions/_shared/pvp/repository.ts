@@ -372,6 +372,267 @@ export const pvpRepository = {
       .execute()
   },
 
+  findMatch(tx: Executor, matchId: string, lock = false) {
+    let query = tx
+      .selectFrom('app.pvp_matches')
+      .selectAll()
+      .where('id', '=', matchId)
+    if (lock) {
+      query = query.forUpdate()
+    }
+    return query.executeTakeFirst()
+  },
+
+  findUserRole(tx: Executor, profileId: string) {
+    return tx
+      .selectFrom('app.profiles')
+      .select('access_role')
+      .where('id', '=', profileId)
+      .executeTakeFirst()
+  },
+
+  listTeamMembers(tx: Executor, tournamentId: string, teamId: string) {
+    return tx
+      .selectFrom('app.pvp_team_members')
+      .selectAll()
+      .where('tournament_id', '=', tournamentId)
+      .where('team_id', '=', teamId)
+      .orderBy('position', 'asc')
+      .orderBy('joined_at', 'asc')
+      .execute()
+  },
+
+  setMatch(
+    tx: Executor,
+    matchId: string,
+    values: {
+      status?:
+        | 'scheduled'
+        | 'ready'
+        | 'running'
+        | 'pending_approval'
+        | 'disputed'
+        | 'approved'
+        | 'cancelled'
+      judgeId?: string | null
+      bestOf?: 1 | 3 | 5
+      teamAReadyAt?: string | null
+      teamBReadyAt?: string | null
+      startedAt?: string | null
+      approvedAt?: string | null
+      winnerTeamId?: string | null
+      technicalReason?: string | null
+      teamAId?: string | null
+      teamBId?: string | null
+    },
+  ) {
+    return tx
+      .updateTable('app.pvp_matches')
+      .set((eb) => ({
+        ...(values.status === undefined ? {} : { status: values.status }),
+        ...(values.judgeId === undefined ? {} : { judge_id: values.judgeId }),
+        ...(values.bestOf === undefined ? {} : { best_of: values.bestOf }),
+        ...(values.teamAReadyAt === undefined
+          ? {}
+          : { team_a_ready_at: values.teamAReadyAt }),
+        ...(values.teamBReadyAt === undefined
+          ? {}
+          : { team_b_ready_at: values.teamBReadyAt }),
+        ...(values.startedAt === undefined
+          ? {}
+          : { started_at: values.startedAt }),
+        ...(values.approvedAt === undefined
+          ? {}
+          : { approved_at: values.approvedAt }),
+        ...(values.winnerTeamId === undefined
+          ? {}
+          : { winner_team_id: values.winnerTeamId }),
+        ...(values.technicalReason === undefined
+          ? {}
+          : { technical_reason: values.technicalReason }),
+        ...(values.teamAId === undefined ? {} : { team_a_id: values.teamAId }),
+        ...(values.teamBId === undefined ? {} : { team_b_id: values.teamBId }),
+        version: eb('version', '+', 1),
+      }))
+      .where('id', '=', matchId)
+      .executeTakeFirst()
+  },
+
+  listMatchLineups(tx: Executor, matchId: string) {
+    return tx
+      .selectFrom('app.pvp_match_lineups')
+      .selectAll()
+      .where('match_id', '=', matchId)
+      .orderBy('team_id', 'asc')
+      .orderBy('profile_id', 'asc')
+      .execute()
+  },
+
+  saveMatchLineup(
+    tx: Executor,
+    matchId: string,
+    teamId: string,
+    profileIds: readonly string[],
+    recordedAt: string,
+  ) {
+    if (profileIds.length === 0) {
+      return Promise.resolve([])
+    }
+    return tx
+      .insertInto('app.pvp_match_lineups')
+      .values(
+        profileIds.map((profileId) => ({
+          match_id: matchId,
+          team_id: teamId,
+          profile_id: profileId,
+          recorded_at: recordedAt,
+        })),
+      )
+      .onConflict((oc) =>
+        oc.columns(['match_id', 'team_id', 'profile_id']).doNothing(),
+      )
+      .returningAll()
+      .execute()
+  },
+
+  listRoundScores(tx: Executor, matchId: string) {
+    return tx
+      .selectFrom('app.pvp_round_scores')
+      .selectAll()
+      .where('match_id', '=', matchId)
+      .orderBy('round_no', 'asc')
+      .execute()
+  },
+
+  listMatchDisputes(tx: Executor, matchId: string) {
+    return tx
+      .selectFrom('app.pvp_disputes')
+      .select([
+        'id',
+        'opened_by',
+        'reason',
+        'state',
+        'resolution',
+        'created_at',
+        'resolved_at',
+      ])
+      .where('match_id', '=', matchId)
+      .orderBy('created_at', 'asc')
+      .limit(50)
+      .execute()
+  },
+
+  findRoundScore(tx: Executor, matchId: string, roundNo: number) {
+    return tx
+      .selectFrom('app.pvp_round_scores')
+      .selectAll()
+      .where('match_id', '=', matchId)
+      .where('round_no', '=', roundNo)
+      .executeTakeFirst()
+  },
+
+  createRoundScore(
+    tx: Executor,
+    values: {
+      matchId: string
+      roundNo: number
+      winnerTeamId: string | null
+      result: 'win' | 'draw' | 'replay' | 'warning' | 'technical'
+      comment: string | null
+      recordedBy: string
+    },
+  ) {
+    return tx
+      .insertInto('app.pvp_round_scores')
+      .values({
+        match_id: values.matchId,
+        round_no: values.roundNo,
+        winner_team_id: values.winnerTeamId,
+        result: values.result,
+        comment: values.comment,
+        recorded_by: values.recordedBy,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow()
+  },
+
+  createDispute(
+    tx: Executor,
+    values: {
+      tournamentId: string
+      matchId: string
+      openedBy: string
+      reason: string
+    },
+  ) {
+    return tx
+      .insertInto('app.pvp_disputes')
+      .values({
+        tournament_id: values.tournamentId,
+        match_id: values.matchId,
+        opened_by: values.openedBy,
+        reason: values.reason,
+      })
+      .returningAll()
+      .executeTakeFirstOrThrow()
+  },
+
+  findDispute(tx: Executor, disputeId: string) {
+    return tx
+      .selectFrom('app.pvp_disputes')
+      .selectAll()
+      .where('id', '=', disputeId)
+      .executeTakeFirst()
+  },
+
+  countOpenDisputes(tx: Executor, matchId: string) {
+    return tx
+      .selectFrom('app.pvp_disputes')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .where('match_id', '=', matchId)
+      .where('state', '=', 'open')
+      .executeTakeFirstOrThrow()
+  },
+
+  setDispute(
+    tx: Executor,
+    disputeId: string,
+    values: {
+      state: 'resolved' | 'rejected'
+      resolution: string
+      resolvedBy: string
+      resolvedAt: string
+    },
+  ) {
+    return tx
+      .updateTable('app.pvp_disputes')
+      .set({
+        state: values.state,
+        resolution: values.resolution,
+        resolved_by: values.resolvedBy,
+        resolved_at: values.resolvedAt,
+      })
+      .where('id', '=', disputeId)
+      .executeTakeFirst()
+  },
+
+  findNextEliminationMatch(
+    tx: Executor,
+    tournamentId: string,
+    stage: string,
+    roundNo: number,
+    matchNo: number,
+  ) {
+    return tx
+      .selectFrom('app.pvp_matches')
+      .selectAll()
+      .where('tournament_id', '=', tournamentId)
+      .where('stage', '=', stage)
+      .where('round_no', '=', roundNo + 1)
+      .where('match_no', '=', Math.ceil(matchNo / 2))
+      .executeTakeFirst()
+  },
+
   findCharacterClass(db: Executor, profileId: string) {
     return db
       .selectFrom('app.profiles as p')

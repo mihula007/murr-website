@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(37);
+select plan(42);
 
 select has_table('app', 'pvp_tournaments', 'таблица турниров создана');
 select has_table('app', 'pvp_registrations', 'таблица регистраций создана');
@@ -37,6 +37,23 @@ select has_column('app', 'pvp_tournaments', 'draft_started_at',
   'время запуска драфта сохраняется');
 select has_column('app', 'pvp_tournaments', 'draft_paused_at',
   'время паузы драфта сохраняется');
+select has_column('app', 'pvp_matches', 'team_a_ready_at',
+  'готовность первой команды сохраняется в матче');
+select has_column('app', 'pvp_matches', 'team_b_ready_at',
+  'готовность второй команды сохраняется в матче');
+select has_column('app', 'pvp_matches', 'started_at',
+  'время начала матча сохраняется на сервере');
+select has_column('app', 'pvp_matches', 'technical_reason',
+  'причина технического результата обязательна для хранения');
+select ok(
+  exists (
+    select 1 from pg_constraint
+    where conrelid = 'app.pvp_matches'::regclass
+      and conname = 'pvp_matches_status_check'
+      and pg_get_constraintdef(oid) ilike '%pending_approval%'
+  ),
+  'результат ожидает утверждения судьи до продвижения команды'
+);
 select has_column('app', 'pvp_team_requests', 'requested_position',
   'заявка фиксирует участие в основном составе или среди запасных');
 select ok(
