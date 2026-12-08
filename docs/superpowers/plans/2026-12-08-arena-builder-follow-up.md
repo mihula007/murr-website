@@ -26,6 +26,7 @@
 - A player registering after all places are occupied gets a clear full-capacity response and no waitlist row; cover in server tests.
 - Odd player totals do not create partial/reserve team memberships; cover in team formation server tests.
 - A replacement cannot use an unregistered or already-rostered player, and only the organizer may replace after lock; cover in server tests.
+- The trophy preview shows the full supplied image. While state is `draft`, the organizer can edit every creation field except the route-selected format; after publishing, editing is unavailable.
 
 ---
 
