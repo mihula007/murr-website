@@ -110,6 +110,10 @@ const PERMISSION_GROUPS: ReadonlyArray<{
     title: 'Доски',
     permissions: ['board.create'],
   },
+  {
+    title: 'PvP активности',
+    permissions: ['pvp.manage'],
+  },
 ]
 
 const emptyPermissions: OfficerPermissionCode[] = []

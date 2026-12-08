@@ -26,6 +26,7 @@ export const OFFICER_PERMISSION_CODES = [
   'kh.configure_limit',
   'publications.manage_own',
   'board.create',
+  'pvp.manage',
 ] as const
 
 export type OfficerPermissionCode = (typeof OFFICER_PERMISSION_CODES)[number]
@@ -60,6 +61,7 @@ export const OFFICER_PERMISSION_LABELS: Record<OfficerPermissionCode, string> =
     'kh.configure_limit': 'Настраивать лимит очередей КХ',
     'publications.manage_own': 'Управлять своими публикациями',
     'board.create': 'Создавать тактические доски',
+    'pvp.manage': 'Управлять PvP-турнирами',
   }
 
 export const officerPermissionCodeSchema = z.enum(OFFICER_PERMISSION_CODES)

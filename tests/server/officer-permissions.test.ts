@@ -99,6 +99,20 @@ describe('officer-permissions/list and save', () => {
     })
   })
 
+  it('saves and reads the PvP tournament permission', async () => {
+    const { actor: admin } = await profiled('admin')
+    const { user: officer } = await profiled('officer')
+    const saved = await saveOfficerPermissions(deps, admin, {
+      officerId: officer.id,
+      permissions: ['pvp.manage'],
+    })
+    expect(saved.permissions).toEqual(['pvp.manage'])
+    const roster = await listOfficerPermissions(deps, admin)
+    expect(
+      roster.officers.find((row) => row.id === officer.id)?.permissions,
+    ).toEqual(['pvp.manage'])
+  })
+
   it('saves the closed event group correction right independently', async () => {
     const { user: officer } = await profiled('officer')
     const { actor: master } = await profiled('master')

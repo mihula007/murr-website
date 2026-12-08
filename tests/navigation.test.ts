@@ -14,6 +14,8 @@ const MEMBER_SECTIONS = [
   'publications',
   'market',
   'rating',
+  'arena-3x3',
+  'arena-6x6',
 ]
 const FORGE_SECTIONS = [
   'yuan',
@@ -78,6 +80,7 @@ describe('visibleNavigation', () => {
       'Клан',
       'Сообщество',
       'Калькулятор',
+      'PvP активности',
     ])
     expect(
       NAV_SECTIONS.find((section) => section.id === 'board')?.category,
@@ -94,19 +97,20 @@ describe('visibleNavigation', () => {
       'Клан',
       'Сообщество',
       'Калькулятор',
+      'PvP активности',
       'Управление',
     ])
-    expect(officer[3]?.sections.map((s) => s.label)).toEqual([
+    expect(officer[4]?.sections.map((s) => s.label)).toEqual([
       'Доска',
       'Заявки',
       'Учёт активности',
       'Рассылка',
     ])
     expect(
-      visibleNavigation('admin', [])[3]?.sections.map((s) => s.label),
+      visibleNavigation('admin', [])[4]?.sections.map((s) => s.label),
     ).toContain('Администрирование')
     expect(
-      visibleNavigation('master', [])[3]?.sections.map((s) => s.label),
+      visibleNavigation('master', [])[4]?.sections.map((s) => s.label),
     ).toContain('Мастерка')
   })
 })

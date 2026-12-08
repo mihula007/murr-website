@@ -19,6 +19,7 @@ export function AppShell({ children }: PropsWithChildren) {
   const wideBroadcastPage = pathname === '/broadcast'
   const wideForgePage = pathname.startsWith('/forge/')
   const wideKhPage = pathname === '/kh'
+  const wideArenaPage = pathname.startsWith('/arena/')
   const fullScreenBoardPage = pathname.startsWith('/clan/board/')
   const fullScreenYuanPage = pathname === '/forge/yuan'
   const mobileRatingPage = pathname === '/rating'
@@ -89,7 +90,8 @@ export function AppShell({ children }: PropsWithChildren) {
             wideEventPage ||
             wideBroadcastPage ||
             wideForgePage ||
-            wideKhPage
+            wideKhPage ||
+            wideArenaPage
             ? 'max-w-none px-[clamp(14px,3vw,56px)]'
             : 'max-w-[1240px]',
         )}

@@ -7,7 +7,8 @@ import {
 } from './access'
 import type { OfficerPermissionCode } from '@contracts/officer-permissions'
 
-export type NavCategoryId = 'clan' | 'community' | 'management' | 'forge'
+export type NavCategoryId =
+  'clan' | 'community' | 'management' | 'forge' | 'arena'
 
 export type NavSection = {
   id: string
@@ -32,6 +33,7 @@ export const NAV_CATEGORIES: readonly { id: NavCategoryId; label: string }[] = [
   { id: 'clan', label: 'Клан' },
   { id: 'community', label: 'Сообщество' },
   { id: 'forge', label: 'Калькулятор' },
+  { id: 'arena', label: 'PvP активности' },
   { id: 'management', label: 'Управление' },
 ]
 
@@ -98,6 +100,20 @@ export const NAV_SECTIONS = [
     path: '/events',
     label: 'События',
     category: 'clan',
+    roles: INTERNAL_ROLES,
+  },
+  {
+    id: 'arena-3x3',
+    path: '/arena/3x3',
+    label: '3×3',
+    category: 'arena',
+    roles: INTERNAL_ROLES,
+  },
+  {
+    id: 'arena-6x6',
+    path: '/arena/6x6',
+    label: '6×6',
+    category: 'arena',
     roles: INTERNAL_ROLES,
   },
   {
@@ -267,6 +283,17 @@ export function canAccessPath(
     ? hasRole(role, section.roles) &&
         hasSectionPermission(role, permissions, section)
     : true
+}
+
+export function canManageArena(
+  role: AccessRole,
+  permissions: readonly OfficerPermissionCode[] = [],
+) {
+  return (
+    role === 'master' ||
+    role === 'admin' ||
+    (role === 'officer' && permissions.includes('pvp.manage'))
+  )
 }
 
 /** Сумма счётчиков новизны разделов категории (или всех категорий). */

@@ -50,6 +50,8 @@ const IMPLEMENTED: readonly string[] = [
   'chienkun',
   'titles',
   'yuan',
+  'arena-3x3',
+  'arena-6x6',
 ]
 
 export const sectionRoutes = NAV_SECTIONS.filter(
