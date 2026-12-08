@@ -93,10 +93,17 @@ test.afterEach(async () => {
       return
     }
 
-    await db`delete from app.pvp_audit where tournament_id in (
-      select id from app.pvp_tournaments where created_by in ${db(ids)}
-    )`
-    await db`delete from app.pvp_tournaments where created_by in ${db(ids)}`
+    await db.begin(async (tx) => {
+      // The product audit log is append-only. E2E cleanup runs only against
+      // the disposable local database, so temporarily disable its guard while
+      // removing the matching test tournaments and their audit records.
+      await tx`alter table app.pvp_audit disable trigger pvp_audit_no_update`
+      await tx`delete from app.pvp_audit where tournament_id in (
+        select id from app.pvp_tournaments where created_by in ${tx(ids)}
+      )`
+      await tx`alter table app.pvp_audit enable trigger pvp_audit_no_update`
+      await tx`delete from app.pvp_tournaments where created_by in ${tx(ids)}`
+    })
     await db`delete from app.market_listings
       where author_id in ${db(ids)} and status = 'draft'`
     await db`delete from app.publications
