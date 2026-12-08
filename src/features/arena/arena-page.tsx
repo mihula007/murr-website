@@ -20,6 +20,7 @@ import { callApi } from '@/lib/supabase/api'
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard'
 import { useSession } from '@/features/auth/session'
 import { ArenaAdminAccess } from './arena-admin-access'
+import arenaEmblem from '@/assets/arena/emblem.png'
 import {
   useArenaEntries,
   useArenaMatches,
@@ -38,7 +39,6 @@ import { TournamentCreateForm } from './tournament-create-form'
 const stateLabels: Record<string, string> = {
   draft: 'Черновик',
   registration: 'Регистрация',
-  check_in: 'Подтверждение участия',
   team_formation: 'Формирование команд',
   drafting: 'Драфт',
   scheduled: 'Расписание готово',
@@ -163,9 +163,7 @@ function TournamentDetails({
         </div>
         <div>
           <dt className="text-xs text-muted-foreground">Мест участников</dt>
-          <dd className="m-0">
-            {tournament.participant_limit} + {tournament.reserve_slots} запасных
-          </dd>
+          <dd className="m-0">{tournament.participant_limit}</dd>
         </div>
       </dl>
       <p className="m-0 text-sm text-muted-foreground">
@@ -180,16 +178,8 @@ function TournamentDetails({
           <strong>Место проведения:</strong> {settings.location}
         </p>
       ) : null}
-      {typeof settings.conditions === 'string' && settings.conditions ? (
-        <p className="m-0 text-sm">
-          <strong>Условия допуска:</strong> {settings.conditions}
-        </p>
-      ) : null}
       {tournament.state === 'registration' ? (
         <RegistrationPanel tournamentId={id} />
-      ) : null}
-      {tournament.state === 'check_in' ? (
-        <CheckInPanel tournamentId={id} />
       ) : null}
       {tournament.state === 'team_formation' ? (
         <TeamPanel
@@ -242,26 +232,11 @@ function TournamentDetails({
               onClick={() =>
                 void transition.mutateAsync({
                   tournamentId: id,
-                  state: 'check_in',
-                })
-              }
-            >
-              Закрыть регистрацию
-            </Button>
-          ) : null}
-          {tournament.state === 'check_in' ? (
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={transition.isPending}
-              onClick={() =>
-                void transition.mutateAsync({
-                  tournamentId: id,
                   state: 'team_formation',
                 })
               }
             >
-              Начать формирование команд
+              Закрыть регистрацию
             </Button>
           ) : null}
         </div>
@@ -272,12 +247,7 @@ function TournamentDetails({
           loading={entries.isPending}
           error={entries.isError}
           rows={entries.data?.pages.flatMap((page) => page.items) ?? []}
-          keys={[
-            'character_name',
-            'character_class',
-            'role_preference',
-            'checked_in_at',
-          ]}
+          keys={['character_name', 'character_class', 'role_preference']}
           hasNextPage={entries.hasNextPage}
           onMore={() => void entries.fetchNextPage()}
         />
@@ -439,28 +409,6 @@ function RegistrationPanel({ tournamentId }: { tournamentId: string }) {
           {register.isPending ? 'Отправляем…' : 'Зарегистрироваться'}
         </Button>
       </form>
-    </section>
-  )
-}
-
-function CheckInPanel({ tournamentId }: { tournamentId: string }) {
-  const checkIn = usePvpAction<{ tournamentId: string }, unknown>(
-    'pvp/check-in',
-    tournamentId,
-  )
-  return (
-    <section className="grid gap-2 rounded-xl border border-border p-3">
-      <h3 className="m-0 text-base">Подтверждение участия</h3>
-      <p className="m-0 text-sm text-muted-foreground">
-        Подтвердите присутствие в указанное организатором время.
-      </p>
-      <Button
-        type="button"
-        disabled={checkIn.isPending}
-        onClick={() => void checkIn.mutateAsync({ tournamentId })}
-      >
-        {checkIn.isPending ? 'Отмечаем…' : 'Я буду участвовать'}
-      </Button>
     </section>
   )
 }
@@ -1666,7 +1614,16 @@ function ArenaPageContent({ format }: { format: '3x3' | '6x6' }) {
   return (
     <div className="grid gap-6">
       <PageHeader
-        title={`Murr Arena · ${format.replace('x', '×')}`}
+        title={
+          <span className="flex items-center gap-3">
+            <img
+              src={arenaEmblem}
+              alt=""
+              className="size-12 shrink-0 object-contain sm:size-16"
+            />
+            <span>Murr Arena · {format.replace('x', '×')}</span>
+          </span>
+        }
         description="Твоя команда. Твоя тактика. Твоя победа. Внутренние PvP-турниры для участников клана."
       />
       {canOrganize ? <OrganizerActions format={format} /> : null}

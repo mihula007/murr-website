@@ -284,6 +284,15 @@ describe('api function over HTTP', () => {
     expect((await call('account/unknown')).status).toBe(404)
   })
 
+  it('does not expose the removed tournament check-in operation', async () => {
+    const user = await createProfiledUser(db, 'member')
+    const token = await signIn(user.email)
+    expect(await call('pvp/check-in', {}, token)).toEqual({
+      status: 404,
+      body: { error: 'not_found' },
+    })
+  })
+
   it('completes registration with a real session token', async () => {
     const user = await createAuthUser()
     const token = await signIn(user.email)

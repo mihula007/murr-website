@@ -387,7 +387,6 @@ export const pvpRepository = {
         'character_name',
         'character_class',
         'role_preference',
-        'checked_in_at',
         'mpi_snapshot',
         'created_at',
       ])
@@ -1130,6 +1129,53 @@ export const pvpRepository = {
       .execute()
   },
 
+  async replaceOpenMatchLineup(
+    tx: Executor,
+    values: {
+      teamId: string
+      oldProfileId: string
+      newProfileId: string
+      recordedAt: string
+    },
+  ) {
+    const matches = await tx
+      .selectFrom('app.pvp_matches')
+      .select('id')
+      .where((eb) =>
+        eb.or([
+          eb('team_a_id', '=', values.teamId),
+          eb('team_b_id', '=', values.teamId),
+        ]),
+      )
+      .where('status', 'in', ['scheduled', 'ready'])
+      .execute()
+    if (matches.length === 0) {
+      return []
+    }
+    const matchIds = matches.map((match) => match.id)
+    await tx
+      .deleteFrom('app.pvp_match_lineups')
+      .where('team_id', '=', values.teamId)
+      .where('profile_id', '=', values.oldProfileId)
+      .where('match_id', 'in', matchIds)
+      .execute()
+    await tx
+      .insertInto('app.pvp_match_lineups')
+      .values(
+        matchIds.map((matchId) => ({
+          match_id: matchId,
+          team_id: values.teamId,
+          profile_id: values.newProfileId,
+          recorded_at: values.recordedAt,
+        })),
+      )
+      .onConflict((oc) =>
+        oc.columns(['match_id', 'team_id', 'profile_id']).doNothing(),
+      )
+      .execute()
+    return matchIds
+  },
+
   listRoundScores(tx: Executor, matchId: string) {
     return tx
       .selectFrom('app.pvp_round_scores')
@@ -1274,21 +1320,6 @@ export const pvpRepository = {
       .innerJoin('app.character_classes as c', 'c.id', 'p.class_id')
       .select(['p.game_nickname as characterName', 'c.name as characterClass'])
       .where('p.id', '=', profileId)
-      .executeTakeFirst()
-  },
-
-  markCheckedIn(
-    tx: Executor,
-    tournamentId: string,
-    profileId: string,
-    at: string,
-  ) {
-    return tx
-      .updateTable('app.pvp_registrations')
-      .set({ checked_in_at: at })
-      .where('tournament_id', '=', tournamentId)
-      .where('profile_id', '=', profileId)
-      .returning('id')
       .executeTakeFirst()
   },
 

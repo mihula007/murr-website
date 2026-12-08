@@ -219,7 +219,6 @@ import {
 import {
   applyPvpTeam,
   cancelPvpRegistration,
-  checkInPvpPlayer,
   createPvpTeam,
   createPvpTournament,
   getPvpTournament,
@@ -513,7 +512,6 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
     'pvp/register': ({ actor, body }) => registerPvpPlayer(deps, actor, body),
     'pvp/cancel-registration': ({ actor, body }) =>
       cancelPvpRegistration(deps, actor, body),
-    'pvp/check-in': ({ actor, body }) => checkInPvpPlayer(deps, actor, body),
     'pvp/registration-remove': ({ actor, body }) =>
       removePvpRegistration(deps, actor, body),
     'pvp/team-create': ({ actor, body }) => createPvpTeam(deps, actor, body),

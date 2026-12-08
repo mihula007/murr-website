@@ -5,7 +5,6 @@ export const PVP_FORMATS = ['3x3', '6x6'] as const
 export const PVP_TOURNAMENT_STATES = [
   'draft',
   'registration',
-  'check_in',
   'team_formation',
   'drafting',
   'scheduled',
@@ -35,43 +34,16 @@ export const pvpTournamentCreateSchema = z
     title: z.string().trim().min(1).max(120),
     description: z.string().trim().max(2000).default(''),
     location: z.string().trim().max(120).default(''),
-    conditions: z.string().trim().max(1000).default(''),
-    allowReserves: z.boolean().default(true),
     teamLimit: z.number().int().min(2).max(100).default(32),
     participantLimit: z.number().int().min(6).max(1000).default(50),
-    reserveSlots: z.number().int().min(0).max(44).default(0),
     startsAt: isoDateTime,
     registrationClosesAt: isoDateTime,
-    requireCheckIn: z.boolean().default(false),
-    checkInOpensAt: isoDateTime.optional(),
-    checkInClosesAt: isoDateTime.optional(),
   })
   .superRefine((value, context) => {
     if (Date.parse(value.registrationClosesAt) > Date.parse(value.startsAt)) {
       context.addIssue({
         code: 'custom',
         path: ['registrationClosesAt'],
-        message: 'invalid',
-      })
-    }
-    if (
-      value.requireCheckIn &&
-      (!value.checkInOpensAt || !value.checkInClosesAt)
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: ['checkInOpensAt'],
-        message: 'required',
-      })
-    }
-    if (
-      value.checkInOpensAt &&
-      value.checkInClosesAt &&
-      Date.parse(value.checkInOpensAt) >= Date.parse(value.checkInClosesAt)
-    ) {
-      context.addIssue({
-        code: 'custom',
-        path: ['checkInClosesAt'],
         message: 'invalid',
       })
     }

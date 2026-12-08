@@ -32,12 +32,14 @@
 ### Task 1: Three-step tournament builder and preview
 
 **Files:**
+
 - Modify: `src/features/arena/tournament-create-form.tsx`
 - Modify: `src/features/arena/arena-page.tsx`
 - Modify: Arena form and page component tests under `tests/`
 - Add: supplied image assets under `src/assets/arena/` after confirming the provided files are available
 
 **Interfaces:**
+
 - Consumes: `pvpTournamentCreateSchema`, `usePvpAction`, `PvpFormat`.
 - Produces: the existing create operation payload, with no `conditions`, reserve, or check-in settings.
 
@@ -50,6 +52,7 @@
 ### Task 2: Remove individual check-in and waitlist behavior
 
 **Files:**
+
 - Modify: `supabase/functions/_shared/contracts/pvp.ts`
 - Modify: `supabase/functions/_shared/pvp/service.ts`
 - Modify: `supabase/functions/_shared/pvp/repository.ts` only as needed
@@ -58,6 +61,7 @@
 - Test: `tests/server/pvp.test.ts`, Arena component tests
 
 **Interfaces:**
+
 - Keep database columns and historical state values for compatibility if no schema change is necessary.
 - Remove check-in from new create payloads, active status labels/transitions, API dispatch, UI buttons and notifications.
 - Registration capacity is final; no waitlist entry or state is created.
@@ -70,6 +74,7 @@
 ### Task 3: Main-roster-only team membership
 
 **Files:**
+
 - Modify: `supabase/functions/_shared/contracts/pvp.ts`
 - Modify: `supabase/functions/_shared/pvp/service.ts`
 - Modify: roster/team UI components in `src/features/arena/`
@@ -77,6 +82,7 @@
 - Test: `tests/server/pvp.test.ts`, Arena component tests
 
 **Interfaces:**
+
 - A team's only positions are captain/player and the team size is exactly 3 or 6 for the chosen format.
 - Free registered players remain outside teams until assigned to a complete team.
 - Organizer replacement must use the existing audited replacement operation; no new replacement endpoint unless inspection proves the current contract insufficient.
@@ -91,6 +97,7 @@
 ### Task 4: Documentation, checks, and review build
 
 **Files:**
+
 - Modify: `docs/superpowers/specs/2026-12-08-murr-arena-design.md` only where its earlier reserve/check-in statements remain active
 - Modify: relevant Arena tests and seed data from prior tasks
 

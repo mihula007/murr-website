@@ -1,5 +1,7 @@
 # Murr Arena Implementation Plan
 
+> **Follow-up:** User-approved decision AR-40 and `2026-12-08-arena-builder-follow-up.md` replace this plan's earlier mentions of substitutes, the waitlist, and participant Check-in. Teams contain only the selected 3 or 6 starters; unmatched participants stay free.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Work only in `main` as required by `AGENTS.md`; do not create a branch or worktree. Each task is test-first and ends with a checked commit.
 
 **Goal:** Build the complete internal Murr Arena system for 3×3 and 6×6 tournaments, from registration through teams, matches, results, prizes, and history.
@@ -40,7 +42,7 @@
 - Create `supabase/functions/_shared/contracts/pvp.ts`, `supabase/functions/_shared/pvp/service.ts`, `repository.ts`, `algorithms/mpi.ts`, `algorithms/balance.ts`, `algorithms/draft.ts`, `algorithms/schedule.ts`, `algorithms/standings.ts`, and `notifications.ts`.
 - Modify `supabase/functions/_shared/app.ts`, `db/schema.ts`, and generated `db/database.types.ts` to register the domain and generated table types.
 - Modify `src/app/navigation.ts`, `src/app/router.ts`, and `src/app/shell/app-shell.tsx`; create `src/routes/arena.tsx` and `src/features/arena/` components.
-- Create `src/features/arena/api.ts`, `query-keys.ts`, format overview, tournament list/detail/editor, registration/check-in, teams, balancing, draft, bracket, match/judge, dispute, rewards, and hall-of-fame views. All forms use TanStack Form + Zod and `useUnsavedChangesGuard`.
+- Create `src/features/arena/api.ts`, `query-keys.ts`, format overview, tournament list/detail/editor, registration, teams, balancing, draft, bracket, match/judge, dispute, rewards, and hall-of-fame views. All forms use TanStack Form + Zod and `useUnsavedChangesGuard`.
 - Create `tests/pvp/mpi.test.ts`, `balance.test.ts`, `draft.test.ts`, `schedule.test.ts`, `navigation.test.ts`, and `arena-page.test.tsx`; create `tests/server/pvp.test.ts` and `supabase/tests/database/pvp_arena.test.sql`.
 - Modify `scripts/seed-dev.ts` for local 3×3 and 6×6 scenarios and create `e2e/pvp-arena.spec.ts` for step 6.
 
@@ -80,13 +82,13 @@
 - [x] Run the targeted tests and verify identical inputs/seed yield identical output.
 - [ ] Commit `feat(arena): calculate MPI and balance previews`.
 
-## Task 4: Tournament Lifecycle, Registration, and Check-in
+## Task 4: Tournament Lifecycle and Registration
 
 **Files:** `pvp/service.ts`, `pvp/repository.ts`, `contracts/pvp.ts`, route wiring in `_shared/app.ts`; tests `tests/server/pvp.test.ts` and `supabase/tests/database/pvp_arena.test.sql`.
 
-**Interfaces:** Implement list/detail/create/update/publish/cancel/transition operations; register/cancel-registration/check-in; organizer roster/check-in status; and a single server-side lifecycle transition function. Registration closes at the configured deadline. Players may cancel or leave until registration closes; after closure only the organizer changes entries. Every write is transactional and checks actor, current state, Moscow-time deadline, tournament format, role, and idempotency.
+**Interfaces:** Implement list/detail/create/update/publish/cancel/transition operations; registration and cancellation; organizer roster corrections; and a single server-side lifecycle transition function. Registration closes at the configured deadline and transitions directly to team formation. Players may cancel or leave until registration closes; after closure only the organizer changes entries. Every write is transactional and checks actor, current state, Moscow-time deadline, tournament format, role, and idempotency.
 
-- [x] Write failing server tests for guest/applicant/reader denial, member registration, one registration per user, draft validation, start/end timestamps, cancellation before/after close, check-in windows, organizer-only post-close corrections, repeated requests, and audited transitions.
+- [x] Write failing server tests for guest/applicant/reader denial, member registration, one registration per user, draft validation, start/end timestamps, cancellation before/after close, direct registration close, organizer-only post-close corrections, repeated requests, and audited transitions.
 - [x] Run `npm run test:server -- tests/server/pvp.test.ts`; confirm the access and state assertions fail before service implementation.
 - [x] Implement repositories and services with row locks on tournament/entry state, server-controlled transitions, transaction-scoped audit writes, and no client-controlled status assignment.
 - [x] Run the server tests and relevant pgTAP file; confirm concurrent close/cancel operations cannot violate state.
@@ -96,9 +98,9 @@
 
 **Files:** `_shared/pvp/service.ts`, `repository.ts`, `contracts/pvp.ts`; tests `tests/server/pvp.test.ts` and pgTAP.
 
-**Interfaces:** Create/rename team, invite member, apply to team, accept/decline request, leave/kick, set substitute, transfer captain, ready/unready, lock roster, organizer replacement. Main roster size is the selected format (3 or 6); organizer-configured substitutes keep the combined team at <=50.
+**Interfaces:** Create/rename team, invite member, apply to team, accept/decline request, leave/kick, transfer captain, ready/unready, lock roster, organizer replacement. The selected format determines the complete roster size (3 or 6); there are no substitute positions.
 
-- [x] Write failing tests for captain ownership, self-service cutoff at registration close, unique membership, invitation/application conflicts, one captain, format-size validation, reserve handling, ready status, lock rules, and audited organizer changes after lock.
+- [x] Write failing tests for captain ownership, self-service cutoff at registration close, unique membership, invitation/application conflicts, one captain, format-size validation, rejection of reserve requests, ready status, lock rules, and audited organizer changes after lock.
 - [x] Run the server test and pgTAP assertions; confirm constraints fail on a duplicate member/captain.
 - [x] Implement transactional team operations and compact comparison summaries; reject every member/captain write after registration close unless organizer-authorized.
 - [x] Run targeted server and pgTAP tests; verify invalid or replayed actions leave team data unchanged.
@@ -110,7 +112,7 @@
 
 **Interfaces:** Add operations to freeze class baselines and entrant stats, preview/reseed balance, fix a player to a team, move/swap players, validate constraints, and commit a final arrangement. Persist one tournament-level MPI configuration/baseline and one immutable entry snapshot; organizer may re-freeze only before competition starts.
 
-- [x] Write failing tests for snapshot stability after profile changes, same-seed reproducibility, locked players, team size, class/role restrictions, unsupported perfect balance, odd participant counts and reserve choices.
+- [x] Write failing tests for snapshot stability after profile changes, same-seed reproducibility, locked players, team size, class/role restrictions, unsupported perfect balance, and odd participant counts that leave unmatched players free.
 - [x] Run targeted pure and server tests; confirm snapshots and final validation are missing.
 - [x] Implement snapshot, preview and server commit paths; never persist intermediate previews.
 - [x] Run tests and verify the server rejects client-tampered MPI or an invalid final composition.
@@ -168,11 +170,11 @@
 
 **Files:** `_shared/pvp/notifications.ts`, `_shared/pvp/service.ts`, existing Telegram/MAX/VK gateways and repositories, `_shared/notifications/service.ts` only if a shared extension is needed; tests `tests/server/pvp.test.ts`, messenger server tests.
 
-**Interfaces:** Use `notify(tx, …)` for the bell and existing push queue. After the Arena transaction commits, send a concise private message to every active linked Telegram/MAX/VK account. Notification sources include invitation/acceptance, registration opening, check-in, draft turn, schedule/match changes, advancement, tournament completion, and award. One failed channel does not cancel the Arena action or erase the site notification.
+**Interfaces:** Use `notify(tx, …)` for the bell and existing push queue. After the Arena transaction commits, send a concise private message to every active linked Telegram/MAX/VK account. Notification sources include invitation/acceptance, registration opening, draft turn, schedule/match changes, advancement, tournament completion, and award. One failed channel does not cancel the Arena action or erase the site notification.
 
 - [x] Write fake-gateway tests covering self-notification exclusion, duplicate source, Telegram/MAX/VK linked delivery, blocked links, failure isolation, and safe logs.
 - [x] Run focused Arena notification and lifecycle tests: 16 passed.
-- [x] Implement post-commit delivery through existing gateways, preserving bell/push rows and catching failures per channel; connect registration opening, team invitations/acceptance, check-in, draft turn, schedule publication, match approval, tournament completion, and award issuance.
+- [x] Implement post-commit delivery through existing gateways, preserving bell/push rows and catching failures per channel; connect registration opening, team invitations/acceptance, draft turn, schedule publication, match approval, tournament completion, and award issuance.
 - [x] Run all 558 server tests, including the Telegram, MAX and VK gateways. The two legacy database count assertions in `stage3_account.test.sql` were updated to verify named profile functions and triggers after later schema additions; all 19 assertions in that file pass on the isolated stack.
 - [x] Commit `feat(arena): notify players through linked channels` (`fa0e06a`).
 
@@ -190,13 +192,13 @@
 
 ## Task 13: Tournament Builder and Registration UI
 
-**Files:** `src/features/arena/tournament-editor.tsx`, `registration-panel.tsx`, `check-in-panel.tsx`, shared form components; tests `tests/pvp/arena-page.test.tsx`.
+**Files:** `src/features/arena/tournament-create-form.tsx`, registration UI in `arena-page.tsx`, shared form components; tests `tests/arena-page.test.tsx`.
 
-**Interfaces:** Build a multi-section responsive form for every approved field in AR-07, draft save/preview, validation before publish, participant character/role selection, consent, cancellation before close, reserve list, and check-in. Use TanStack Form/Zod and `useUnsavedChangesGuard`.
+**Interfaces:** Build the approved three-step responsive tournament form with live preview, participant character/role selection, consent, cancellation before close, and registration opened/closed by organizer action. There are no admission-condition, reserve, waitlist, or check-in settings. Use TanStack Form/Zod and `useUnsavedChangesGuard`.
 
-- [ ] Write failing tests for required fields, opening/closing windows, 3×3/6×6 defaults, draft preview, invalid publish, unsaved navigation warning, character selection, one user/one entry, self-cancel cutoff and check-in status.
+- [ ] Write failing tests for the three creation steps, preview, required fields, 3×3/6×6 defaults, invalid create, unsaved navigation warning, character selection, one user/one entry, self-cancel cutoff, and direct registration-to-team-formation transition.
 - [ ] Run targeted tests and confirm the form behavior fails as expected.
-- [ ] Implement tournament builder and player registration/check-in views; keep all server decisions authoritative.
+- [ ] Implement the tournament builder and player registration views; keep all server decisions authoritative and omit participant check-in.
 - [ ] Run tests and inspect validation/errors, keyboard operation and safe-area mobile layout.
 - [ ] Commit `feat(arena): build tournament and registration forms`.
 
@@ -227,7 +229,7 @@
 - [x] Add local-only sample tournaments for both formats, registrations, teams, a completed match, award status, and officers with/without `pvp.manage`. Do not add or copy data to production.
 - [ ] Add active-match and judge-assignment samples; expand end-to-end coverage before publication.
 - [x] Write Playwright cases for both formats, member access, officer permission, create/publish/register consent, no auto-created ordinary event, and 320 px layout. Per the project rule, do not run E2E locally.
-- [ ] Add Playwright cases for Premade, Balanced, Draft, check-in/lock, bracket, judge score, dispute, completion, notifications, and archive; exercise fake bot endpoints for Telegram/MAX/VK.
+- [ ] Add Playwright cases for Premade, Balanced, Draft, full-roster lock, bracket, judge score, dispute, completion, notifications, and archive; exercise fake bot endpoints for Telegram/MAX/VK.
 - [ ] Run unit/component tests, `npm run test:server`, `npm run supabase:test`, `npm run check:quick`, and `npm run security:check`. Do not run E2E locally; CI runs it after the owner accepts and the site is pushed at step 6.
 - [ ] Review all AR-01–AR-39/OFP-15–16 criteria against code and tests; verify resource estimates without claiming cloud measurements.
 - [ ] Commit `feat(arena): complete PvP tournament module` with clean `git status`.

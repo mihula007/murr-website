@@ -48,9 +48,9 @@ const teamMemberRequestSchema = z.object({
   tournamentId: z.uuid(),
   teamId: z.uuid(),
   profileId: z.uuid(),
-  position: z.enum(['player', 'reserve']).default('player'),
+  position: z.enum(['player']).default('player'),
 })
-const pvpTeamPositionSchema = z.enum(['captain', 'player', 'reserve'])
+const pvpTeamPositionSchema = z.enum(['captain', 'player'])
 const mpiWeightsSchema = z.object({
   pa: z.number().min(0).max(1),
   pz: z.number().min(0).max(1),
@@ -181,15 +181,6 @@ async function requireOrganizer(deps: AppDeps, actor: Actor) {
   return requireOfficerPermission(deps, actor, 'pvp.manage')
 }
 
-function pvpReservesAllowed(tournament: { settings: Json }) {
-  return !(
-    typeof tournament.settings === 'object' &&
-    tournament.settings !== null &&
-    !Array.isArray(tournament.settings) &&
-    tournament.settings.allowReserves === false
-  )
-}
-
 function parseTournamentId(body: unknown) {
   return parseBody(pvpTournamentIdSchema, body).tournamentId
 }
@@ -256,22 +247,16 @@ export async function createPvpTournament(
       title: input.title,
       teamLimit: input.teamLimit,
       participantLimit: input.participantLimit,
-      reserveSlots: input.reserveSlots,
+      reserveSlots: 0,
       startsAt: startsAt.toISOString(),
       registrationClosesAt: registrationClosesAt.toISOString(),
-      requireCheckIn: input.requireCheckIn,
+      requireCheckIn: false,
       settings: {
         description: input.description,
         location: input.location,
-        conditions: input.conditions,
-        allowReserves: input.allowReserves,
       } as NonNullable<Json>,
-      checkInOpensAt: input.checkInOpensAt
-        ? new Date(input.checkInOpensAt).toISOString()
-        : null,
-      checkInClosesAt: input.checkInClosesAt
-        ? new Date(input.checkInClosesAt).toISOString()
-        : null,
+      checkInOpensAt: null,
+      checkInClosesAt: null,
       createdBy: organizer.userId,
     })
     await pvpRepository.writeAudit(tx, {
@@ -358,8 +343,7 @@ export async function transitionPvpTournament(
     }
     const allowed: Record<PvpTournamentState, readonly PvpTournamentState[]> = {
       draft: ['registration', 'cancelled'],
-      registration: ['check_in', 'cancelled'],
-      check_in: ['team_formation', 'cancelled'],
+      registration: ['team_formation', 'cancelled'],
       team_formation: ['drafting', 'scheduled', 'cancelled'],
       drafting: ['team_formation', 'scheduled', 'cancelled'],
       scheduled: ['running', 'cancelled'],
@@ -393,7 +377,7 @@ export async function transitionPvpTournament(
     }
     if (
       currentState.data === 'registration' &&
-      input.state === 'check_in' &&
+      input.state === 'team_formation' &&
       deps.now() < new Date(tournament.registration_closes_at)
     ) {
       throw new ApiError('state_conflict')
@@ -500,54 +484,6 @@ export async function registerPvpPlayer(
   })
 }
 
-export async function checkInPvpPlayer(
-  deps: AppDeps,
-  actor: Actor,
-  body: unknown,
-) {
-  const participant = requireRole(actor, INTERNAL_ROLES)
-  const tournamentId = parseTournamentId(body)
-  const { result, notices } = await withTransaction(deps.db, async (tx) => {
-    const tournament = await pvpRepository.lockTournament(tx, tournamentId)
-    if (!tournament) {
-      throw new ApiError('not_found')
-    }
-    const now = deps.now()
-    if (
-      tournament.state !== 'check_in' ||
-      !tournament.require_check_in ||
-      !tournament.check_in_opens_at ||
-      !tournament.check_in_closes_at ||
-      now < new Date(tournament.check_in_opens_at) ||
-      now > new Date(tournament.check_in_closes_at)
-    ) {
-      throw new ApiError('state_conflict')
-    }
-    const registration = await pvpRepository.markCheckedIn(
-      tx,
-      tournamentId,
-      participant.userId,
-      now.toISOString(),
-    )
-    if (!registration) {
-      throw new ApiError('not_found')
-    }
-    const managers = await pvpRepository.listPvpManagerIds(tx)
-    const notices = await savePvpNotifications(tx, {
-      recipientIds: managers,
-      actorId: participant.userId,
-      kind: 'pvp_check_in',
-      title: 'Участник отметился на PvP-турнир',
-      body: tournament.title,
-      source: { kind: 'pvp_check_in', id: registration.id },
-      target: { kind: 'pvp_tournament', id: tournament.id },
-    })
-    return { result: { checkedIn: true }, notices }
-  })
-  await deliverPvpNotifications(deps, notices)
-  return result
-}
-
 export async function removePvpRegistration(
   deps: AppDeps,
   actor: Actor,
@@ -566,9 +502,7 @@ export async function removePvpRegistration(
     if (!tournament) {
       throw new ApiError('not_found')
     }
-    if (
-      !['registration', 'check_in', 'team_formation'].includes(tournament.state)
-    ) {
+    if (!['registration', 'team_formation'].includes(tournament.state)) {
       throw new ApiError('state_conflict')
     }
     const registration = await pvpRepository.findRegistration(
@@ -680,7 +614,7 @@ export async function applyPvpTeam(deps: AppDeps, actor: Actor, body: unknown) {
   const input = parseBody(
     pvpTournamentIdSchema.extend({
       teamId: z.uuid(),
-      position: z.enum(['player', 'reserve']).default('player'),
+      position: z.enum(['player']).default('player'),
     }),
     body,
   )
@@ -710,9 +644,6 @@ export async function applyPvpTeam(deps: AppDeps, actor: Actor, body: unknown) {
         applicant.userId,
       ))
     ) {
-      throw new ApiError('state_conflict')
-    }
-    if (input.position === 'reserve' && !pvpReservesAllowed(tournament)) {
       throw new ApiError('state_conflict')
     }
     const request = await pvpRepository.createTeamRequest(tx, {
@@ -768,9 +699,6 @@ export async function invitePvpTeamMember(
       ))
     ) {
       throw new ApiError('not_found')
-    }
-    if (input.position === 'reserve' && !pvpReservesAllowed(tournament)) {
-      throw new ApiError('state_conflict')
     }
     const request = await pvpRepository.createTeamRequest(tx, {
       tournamentId: tournament.id,
@@ -840,15 +768,9 @@ export async function respondPvpTeamRequest(
     }
     if (input.accept) {
       const requestedPosition = z
-        .enum(['player', 'reserve'])
+        .enum(['player'])
         .safeParse(request.requested_position)
       if (!requestedPosition.success) {
-        throw new ApiError('state_conflict')
-      }
-      if (
-        requestedPosition.data === 'reserve' &&
-        !pvpReservesAllowed(tournament)
-      ) {
         throw new ApiError('state_conflict')
       }
       if (
@@ -1019,7 +941,7 @@ export async function transferPvpCaptain(
       currentCaptain?.team_id !== team.id ||
       currentCaptain.position !== 'captain' ||
       nextCaptain?.team_id !== team.id ||
-      nextCaptain.position === 'reserve'
+      !['captain', 'player'].includes(nextCaptain.position)
     ) {
       throw new ApiError('forbidden')
     }
@@ -1140,6 +1062,12 @@ export async function replaceLockedPvpMember(
       profileId: input.newProfileId,
       position: oldPosition.data,
     })
+    await pvpRepository.replaceOpenMatchLineup(tx, {
+      teamId: team.id,
+      oldProfileId: input.oldProfileId,
+      newProfileId: input.newProfileId,
+      recordedAt: deps.now().toISOString(),
+    })
     await pvpRepository.writeAudit(tx, {
       tournamentId: tournament.id,
       actorId: organizer.userId,
@@ -1176,9 +1104,7 @@ export async function freezePvpMpiSnapshot(
       throw new ApiError('not_found')
     }
     if (
-      !['registration', 'check_in', 'team_formation'].includes(
-        tournament.state,
-      ) ||
+      !['registration', 'team_formation'].includes(tournament.state) ||
       new Date(tournament.starts_at) <= deps.now()
     ) {
       throw new ApiError('state_conflict')
@@ -1296,9 +1222,7 @@ export async function previewPvpBalance(
   if (!tournament) {
     throw new ApiError('not_found')
   }
-  if (
-    !['registration', 'check_in', 'team_formation'].includes(tournament.state)
-  ) {
+  if (!['registration', 'team_formation'].includes(tournament.state)) {
     throw new ApiError('state_conflict')
   }
   const registrations = await pvpRepository.listRegistrationSnapshots(
@@ -1323,7 +1247,7 @@ export async function previewPvpBalance(
   )
   const teamSize = tournament.format === '3x3' ? 3 : 6
   const teamCount =
-    input.teamCount ?? Math.max(2, Math.ceil(participants.length / teamSize))
+    input.teamCount ?? Math.max(2, Math.floor(participants.length / teamSize))
   if (teamCount > tournament.team_limit) {
     throw new ApiError('validation_failed', { teamCount: 'too_many' })
   }
@@ -1402,9 +1326,11 @@ export async function commitPvpBalance(
     const profileIds = input.assignments.map((entry) => entry.profileId)
     if (
       new Set(profileIds).size !== profileIds.length ||
-      profileIds.length !== registrations.length ||
-      registrations.some(
-        (registration) => !profileIds.includes(registration.profile_id),
+      profileIds.some(
+        (profileId) =>
+          !registrations.some(
+            (registration) => registration.profile_id === profileId,
+          ),
       )
     ) {
       throw new ApiError('validation_failed', { assignments: 'invalid' })
@@ -1424,13 +1350,11 @@ export async function commitPvpBalance(
       const assignment = input.assignments.filter(
         (item) => item.teamNo === teamNo,
       )
-      const starters = assignment.filter((item) => item.position !== 'reserve')
+      const starters = assignment
       const captains = assignment.filter((item) => item.position === 'captain')
-      const reserves = assignment.filter((item) => item.position === 'reserve')
       if (
         starters.length !== teamSize ||
         captains.length !== 1 ||
-        reserves.length > tournament.reserve_slots ||
         assignment.length > 50
       ) {
         throw new ApiError('validation_failed', { assignments: 'invalid_team' })
@@ -2410,7 +2334,7 @@ export async function setPvpMatchReady(
       tournament.id,
       membership.team_id,
     )
-    const starters = members.filter((member) => member.position !== 'reserve')
+    const starters = members
     const expectedSize = tournament.format === '3x3' ? 3 : 6
     if (!team || team.status !== 'locked' || starters.length !== expectedSize) {
       throw new ApiError('validation_failed', { roster: 'not_ready' })

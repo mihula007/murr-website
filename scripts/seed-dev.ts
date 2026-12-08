@@ -1427,7 +1427,7 @@ if (arenaOfficer && arenaAdmin && arenaMembers.length >= 12) {
       format, title, state, team_limit, participant_limit, reserve_slots,
       starts_at, registration_closes_at, created_by, settings
     ) values (
-      '3x3', 'Открытый кубок Murr 3×3', 'registration', 8, 24, 4,
+      '3x3', 'Открытый кубок Murr 3×3', 'registration', 8, 24, 0,
       ${iso(NOW + 7 * DAY)}, ${iso(NOW + 6 * DAY)}, ${arenaOfficer.id},
       ${sql.json({ description: 'Пробный турнир для ручной проверки регистрации.', location: 'Зал Arena' })}
     ) returning id
@@ -1437,7 +1437,7 @@ if (arenaOfficer && arenaAdmin && arenaMembers.length >= 12) {
       format, title, state, team_limit, participant_limit, reserve_slots,
       starts_at, registration_closes_at, created_by, completed_at, settings
     ) values (
-      '6x6', 'Кубок клана Murr 6×6', 'completed', 8, 48, 6,
+      '6x6', 'Кубок клана Murr 6×6', 'completed', 8, 48, 0,
       ${iso(NOW - 2 * DAY)}, ${iso(NOW - 3 * DAY)}, ${arenaAdmin.id}, ${iso(NOW - DAY)},
       ${sql.json({ description: 'Завершённый пример с итогами и учётом наград.', location: 'Зал Arena' })}
     ) returning id
