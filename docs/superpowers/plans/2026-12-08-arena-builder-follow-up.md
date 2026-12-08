@@ -21,8 +21,8 @@
 
 ## Review Focus
 
-- Switching between 3×3 and 6×6 keeps the team size and participant limits consistent; cover in create-form tests.
-- Invalid or empty manual location and dates do not create a tournament; cover in create-form/API validation tests.
+- Switching between 3×3 and 6×6 preserves the selected format and its existing participant-limit default; cover in create-form tests.
+- Invalid or empty required dates do not create a tournament; cover in create-form/API validation tests. Location remains an optional manual text field, as it is today.
 - A player registering after all places are occupied gets a clear full-capacity response and no waitlist row; cover in server tests.
 - Odd player totals do not create partial/reserve team memberships; cover in team formation server tests.
 - A replacement cannot use an unregistered or already-rostered player, and only the organizer may replace after lock; cover in server tests.
