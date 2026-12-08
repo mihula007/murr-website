@@ -109,3 +109,17 @@
 - [ ] Run `npm run check:quick` and `npm run test:server`.
 - [ ] Review the diff, run `git diff --check` and `npm run security:check`, then commit the implementation on `main` without pushing.
 - [ ] Run `npm run review:prepare`; start/keep the local review processes per `AGENTS.md` and provide the preview for manual acceptance.
+
+### Task 5: Reward plan cards
+
+**Files:**
+
+- Modify: `src/features/arena/arena-page.tsx`
+- Modify: `tests/arena-page.test.tsx`
+- Update: `docs/requirements/28-arena.md` (AR-41) and `docs/architecture/module-decisions.md`
+
+**Interfaces:** Keep the existing `pvp/rewards-configure` payload and its supported reward types and recipients. The total prize fund sums only configured currency rewards; item/resource quantities are excluded.
+
+- [ ] Add a focused organizer-page test for three place cards, separate type/amount/recipient/description fields, total fund and save action.
+- [ ] Restyle the existing form into a responsive three-card layout with the supplied Arena trophy, rank-specific gold/silver/bronze accents, inline row labels/icons and a summary footer. Group thousands in amount fields while typing; keep the total compact and abbreviate only the summary.
+- [ ] Keep the existing manual save operation; stack the cards on narrow screens.
