@@ -2,6 +2,7 @@ import type { AppDeps } from '../app.ts'
 import { z } from 'zod'
 import {
   pvpTournamentCreateSchema,
+  pvpTournamentUpdateSchema,
   pvpTournamentIdSchema,
   pvpTournamentListSchema,
   pvpHallOfFameSchema,
@@ -268,6 +269,75 @@ export async function createPvpTournament(
       details: { format: input.format, title: input.title },
     })
     return tournament
+  })
+}
+
+export async function updateDraftPvpTournament(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const organizer = await requireOrganizer(deps, actor)
+  const input = parseBody(pvpTournamentUpdateSchema, body)
+  const now = deps.now()
+  const startsAt = new Date(input.startsAt)
+  const registrationClosesAt = new Date(input.registrationClosesAt)
+  if (
+    !Number.isFinite(startsAt.getTime()) ||
+    !Number.isFinite(registrationClosesAt.getTime()) ||
+    startsAt <= now ||
+    registrationClosesAt <= now
+  ) {
+    throw new ApiError('validation_failed', { startsAt: 'must_be_future' })
+  }
+
+  return withTransaction(deps.db, async (tx) => {
+    const tournament = await pvpRepository.lockTournament(
+      tx,
+      input.tournamentId,
+    )
+    if (!tournament) {
+      throw new ApiError('not_found')
+    }
+    if (
+      tournament.state !== 'draft' ||
+      tournament.version !== input.expectedVersion
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    const oldSettings =
+      typeof tournament.settings === 'object' &&
+      tournament.settings !== null &&
+      !Array.isArray(tournament.settings)
+        ? tournament.settings
+        : {}
+    const updated = await pvpRepository.updateDraftTournament(tx, {
+      tournamentId: tournament.id,
+      expectedVersion: input.expectedVersion,
+      title: input.title,
+      teamLimit: input.teamLimit,
+      participantLimit: input.participantLimit,
+      startsAt: startsAt.toISOString(),
+      registrationClosesAt: registrationClosesAt.toISOString(),
+      settings: {
+        ...oldSettings,
+        description: input.description,
+        location: input.location,
+      },
+      updatedAt: now.toISOString(),
+    })
+    if (!updated) {
+      throw new ApiError('state_conflict')
+    }
+    await pvpRepository.writeAudit(tx, {
+      tournamentId: tournament.id,
+      actorId: organizer.userId,
+      action: 'updated',
+      targetKind: 'tournament',
+      targetId: tournament.id,
+      details: { fields: 'title,description,location,dates,limits' },
+    })
+    return updated
   })
 }
 

@@ -1,9 +1,17 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
 import { useForm } from '@tanstack/react-form'
 import { z } from 'zod'
 import type { PvpTournamentState } from '@contracts/pvp'
-import { CalendarDays, ChevronDown, ChevronUp } from 'lucide-react'
+import {
+  CalendarDays,
+  ChevronDown,
+  ChevronUp,
+  Coins,
+  FilePenLine,
+  Gift,
+  Users,
+} from 'lucide-react'
 import { hasRole, MANAGER_ROLES, useAccess } from '@/app/access'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
@@ -21,6 +29,7 @@ import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard'
 import { useSession } from '@/features/auth/session'
 import { ArenaAdminAccess } from './arena-admin-access'
 import arenaEmblem from '@/assets/arena/emblem.png'
+import arenaTrophy from '@/assets/arena/trophy.png'
 import {
   useArenaEntries,
   useArenaMatches,
@@ -45,6 +54,114 @@ const stateLabels: Record<string, string> = {
   running: 'Идёт турнир',
   completed: 'Завершён',
   cancelled: 'Отменён',
+}
+
+const rewardGroupSeparators = /[\s\u00a0\u202f]/g
+
+function formatRewardAmount(value: number) {
+  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(
+    value,
+  )
+}
+
+function formatRewardAmountInput(value: string) {
+  const normalized = value
+    .replace(rewardGroupSeparators, '')
+    .replace(',', '.')
+    .replace(/[^\d.]/g, '')
+  if (!normalized) {
+    return ''
+  }
+  const decimalIndex = normalized.indexOf('.')
+  const integerPart =
+    decimalIndex < 0 ? normalized : normalized.slice(0, decimalIndex)
+  const fractionPart =
+    decimalIndex < 0
+      ? null
+      : normalized.slice(decimalIndex + 1).replace(/\./g, '')
+  const integer = Number(integerPart || '0')
+  const groupedInteger = new Intl.NumberFormat('ru-RU', {
+    maximumFractionDigits: 0,
+  }).format(integer)
+  return fractionPart === null
+    ? groupedInteger
+    : `${groupedInteger},${fractionPart.slice(0, 2)}`
+}
+
+function RewardAmountInput({
+  id,
+  label,
+  value,
+  onValueChange,
+}: {
+  id: string
+  label: string
+  value: number
+  onValueChange: (value: number) => void
+}) {
+  const inputRef = useRef<HTMLInputElement>(null)
+  const pendingCaret = useRef<number | null>(null)
+  const [displayValue, setDisplayValue] = useState(() =>
+    formatRewardAmount(value),
+  )
+
+  useLayoutEffect(() => {
+    setDisplayValue(formatRewardAmount(value))
+  }, [value])
+
+  useLayoutEffect(() => {
+    if (pendingCaret.current === null) {
+      return
+    }
+    inputRef.current?.setSelectionRange(
+      pendingCaret.current,
+      pendingCaret.current,
+    )
+    pendingCaret.current = null
+  }, [displayValue])
+
+  return (
+    <Input
+      ref={inputRef}
+      id={id}
+      aria-label={label}
+      type="text"
+      inputMode="decimal"
+      value={displayValue}
+      onChange={(event) => {
+        const input = event.currentTarget.value
+        const caret = event.currentTarget.selectionStart ?? input.length
+        const charactersBeforeCaret = input
+          .slice(0, caret)
+          .replace(rewardGroupSeparators, '').length
+        const nextDisplay = formatRewardAmountInput(input)
+        let nextCaret = 0
+        let countedCharacters = 0
+        for (let index = 0; index < nextDisplay.length; index += 1) {
+          if (!/[\s\u00a0\u202f]/.test(nextDisplay[index]!)) {
+            countedCharacters += 1
+          }
+          if (countedCharacters >= charactersBeforeCaret) {
+            nextCaret = index + 1
+            break
+          }
+        }
+        pendingCaret.current = nextCaret
+        setDisplayValue(nextDisplay)
+
+        const normalized = input
+          .replace(rewardGroupSeparators, '')
+          .replace(',', '.')
+          .replace(/[^\d.]/g, '')
+        const parsed = Number(normalized)
+        if (!normalized) {
+          onValueChange(0)
+        } else if (Number.isFinite(parsed)) {
+          onValueChange(parsed)
+        }
+      }}
+    />
+  )
 }
 
 function TournamentCard({
@@ -96,6 +213,7 @@ function TournamentDetails({
   onClose: () => void
 }) {
   const query = useArenaTournament(id)
+  const [editing, setEditing] = useState(false)
   const entries = useArenaEntries(id)
   const teams = useArenaTeams(id)
   const matches = useArenaMatches(id)
@@ -132,13 +250,40 @@ function TournamentDetails({
     !Array.isArray(tournament.settings)
       ? (tournament.settings as Record<string, unknown>)
       : {}
+  const canManage =
+    role === 'admin' ||
+    role === 'master' ||
+    (role === 'officer' && hasOfficerPermission('pvp.manage'))
+  if (editing) {
+    return (
+      <Panel className="grid gap-4 p-4" aria-label="Карточка турнира">
+        <h2 className="m-0 text-2xl">Редактирование турнира</h2>
+        <TournamentCreateForm
+          format={tournament.format as '3x3' | '6x6'}
+          tournament={tournament}
+          onCreated={() => setEditing(false)}
+        />
+      </Panel>
+    )
+  }
   return (
     <Panel className="grid gap-4 p-4" aria-label="Карточка турнира">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="m-0 text-2xl">{tournament.title}</h2>
-        <Button type="button" variant="ghost" onClick={onClose}>
-          Закрыть
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {tournament.state === 'draft' && canManage ? (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setEditing(true)}
+            >
+              Редактировать турнир
+            </Button>
+          ) : null}
+          <Button type="button" variant="ghost" onClick={onClose}>
+            Закрыть
+          </Button>
+        </div>
       </div>
       <p className="m-0 text-sm text-muted-foreground">
         {stateLabels[tournament.state]} · формат{' '}
@@ -205,15 +350,10 @@ function TournamentDetails({
       {tournament.state === 'completed' ? (
         <RewardPanel tournamentId={id} />
       ) : null}
-      {(role === 'admin' ||
-        role === 'master' ||
-        (role === 'officer' && hasOfficerPermission('pvp.manage'))) &&
-      !['completed', 'cancelled'].includes(tournament.state) ? (
+      {canManage && !['completed', 'cancelled'].includes(tournament.state) ? (
         <RewardConfigPanel tournamentId={id} />
       ) : null}
-      {role === 'admin' ||
-      role === 'master' ||
-      (role === 'officer' && hasOfficerPermission('pvp.manage')) ? (
+      {canManage ? (
         <div className="flex flex-wrap gap-2">
           {tournament.state === 'draft' ? (
             <Button
@@ -1840,113 +1980,238 @@ function RewardConfigPanel({ tournamentId }: { tournamentId: string }) {
     },
   })
   return (
-    <section className="grid gap-3 rounded-xl border border-border p-3">
-      <h3 className="m-0 text-base">План наград</h3>
-      <p className="m-0 text-sm text-muted-foreground">
-        Задайте награды для призовых мест. Выдача и передача отмечаются вручную.
-      </p>
+    <section
+      className="relative grid gap-5 overflow-hidden rounded-2xl border border-border-strong bg-surface-inset p-4 sm:p-6"
+      aria-label="План наград турнира"
+    >
+      <header className="relative flex items-start gap-3 overflow-hidden rounded-xl border-b border-border/70 pb-4">
+        <Gift
+          className="mt-1 shrink-0 text-primary"
+          size={28}
+          aria-hidden="true"
+        />
+        <div className="grid gap-1">
+          <h3 className="m-0 text-2xl">План наград</h3>
+          <p className="m-0 text-sm text-muted-foreground">
+            Задайте награды для призовых мест. Выдача и передача отмечаются
+            вручную.
+          </p>
+        </div>
+        <div
+          className="pointer-events-none absolute inset-y-0 right-0 -z-0 w-1/2 bg-linear-to-l from-primary/10 to-transparent"
+          aria-hidden="true"
+        />
+      </header>
       <form
-        className="grid gap-3"
+        className="grid gap-5"
         noValidate
         onSubmit={(event) => {
           event.preventDefault()
           void form.handleSubmit()
         }}
       >
-        {[1, 2, 3].map((place) => {
-          const descriptionName = (
-            [
-              'firstDescription',
-              'secondDescription',
-              'thirdDescription',
-            ] as const
-          )[place - 1]!
-          const kindName = (['firstKind', 'secondKind', 'thirdKind'] as const)[
-            place - 1
-          ]!
-          const quantityName = (
-            ['firstQuantity', 'secondQuantity', 'thirdQuantity'] as const
-          )[place - 1]!
-          const distributionName = (
-            [
-              'firstDistribution',
-              'secondDistribution',
-              'thirdDistribution',
-            ] as const
-          )[place - 1]!
-          return (
-            <fieldset
-              key={place}
-              className="grid gap-2 rounded-lg border border-border p-3"
-            >
-              <legend className="px-1 text-sm font-semibold">
-                {place} место
-              </legend>
-              <form.Field name={descriptionName}>
-                {(field) => (
-                  <Input
-                    aria-label={`Награда за ${place} место`}
-                    maxLength={500}
-                    placeholder="Описание награды"
-                    value={field.state.value}
-                    onChange={(event) => field.handleChange(event.target.value)}
+        <div className="grid gap-4 xl:grid-cols-3">
+          {[1, 2, 3].map((place) => {
+            const descriptionName = (
+              [
+                'firstDescription',
+                'secondDescription',
+                'thirdDescription',
+              ] as const
+            )[place - 1]!
+            const kindName = (
+              ['firstKind', 'secondKind', 'thirdKind'] as const
+            )[place - 1]!
+            const quantityName = (
+              ['firstQuantity', 'secondQuantity', 'thirdQuantity'] as const
+            )[place - 1]!
+            const distributionName = (
+              [
+                'firstDistribution',
+                'secondDistribution',
+                'thirdDistribution',
+              ] as const
+            )[place - 1]!
+            const accents = [
+              'border-primary/70 shadow-lg shadow-primary/10',
+              'border-muted-foreground/50',
+              'border-border-accent/70',
+            ]
+            const trophyTints = [
+              '',
+              'grayscale brightness-125',
+              'sepia saturate-150 brightness-90',
+            ]
+            const placeLabelAccents = [
+              'border-primary/50 bg-background/90 text-primary',
+              'border-muted-foreground/50 bg-background/90 text-muted-foreground',
+              'border-border-accent/70 bg-background/90 text-border-accent',
+            ]
+            return (
+              <fieldset
+                key={place}
+                aria-label={`${place} место`}
+                className={`grid min-w-0 content-start gap-3 rounded-2xl border bg-background/70 p-3 sm:p-4 ${accents[place - 1]}`}
+              >
+                <legend className="sr-only">{place} место</legend>
+                <div className="relative grid aspect-[1.65/1] place-items-center overflow-hidden rounded-xl border border-border/70 bg-primary/5">
+                  <img
+                    src={arenaTrophy}
+                    alt={`Кубок за ${place} место`}
+                    className={`absolute inset-0 size-full object-contain opacity-90 ${trophyTints[place - 1]}`}
                   />
-                )}
-              </form.Field>
-              <div className="grid gap-2 sm:grid-cols-3">
-                <form.Field name={kindName}>
-                  {(field) => (
-                    <Select
-                      aria-label={`Тип награды ${place}`}
-                      value={field.state.value}
-                      options={[
-                        { value: 'currency', label: 'Валюта' },
-                        { value: 'item', label: 'Предмет' },
-                        { value: 'resource', label: 'Ресурс' },
-                        { value: 'other', label: 'Другое' },
-                      ]}
-                      onValueChange={(value) =>
-                        field.handleChange(value as typeof field.state.value)
-                      }
-                    />
-                  )}
-                </form.Field>
-                <form.Field name={quantityName}>
-                  {(field) => (
-                    <Input
-                      aria-label={`Количество награды ${place}`}
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      value={field.state.value}
-                      onChange={(event) =>
-                        field.handleChange(Number(event.target.value))
-                      }
-                    />
-                  )}
-                </form.Field>
-                <form.Field name={distributionName}>
-                  {(field) => (
-                    <Select
-                      aria-label={`Распределение награды ${place}`}
-                      value={field.state.value}
-                      options={[
-                        { value: 'team', label: 'Команде' },
-                        { value: 'per_player', label: 'Каждому игроку' },
-                      ]}
-                      onValueChange={(value) =>
-                        field.handleChange(value as typeof field.state.value)
-                      }
-                    />
-                  )}
-                </form.Field>
+                  <span
+                    className={`absolute bottom-2 rounded-full border px-5 py-1.5 text-sm font-bold shadow-lg backdrop-blur-sm ${placeLabelAccents[place - 1]}`}
+                  >
+                    {place} место
+                  </span>
+                </div>
+                <div className="grid gap-2">
+                  <div className="grid min-w-0 items-center gap-1.5 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-2">
+                    <span className="flex items-center gap-2 text-sm">
+                      <Coins
+                        size={18}
+                        className="shrink-0 text-primary"
+                        aria-hidden="true"
+                      />
+                      Тип награды
+                    </span>
+                    <form.Field name={kindName}>
+                      {(field) => (
+                        <Select
+                          aria-label={`Тип награды ${place} место`}
+                          value={field.state.value}
+                          options={[
+                            { value: 'currency', label: 'Юани' },
+                            { value: 'item', label: 'Предмет' },
+                            { value: 'resource', label: 'Ресурс' },
+                            { value: 'other', label: 'Другое' },
+                          ]}
+                          onValueChange={(value) =>
+                            field.handleChange(
+                              value as typeof field.state.value,
+                            )
+                          }
+                        />
+                      )}
+                    </form.Field>
+                  </div>
+                  <div className="grid min-w-0 items-center gap-1.5 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-2">
+                    <label
+                      htmlFor={`arena-reward-quantity-${place}`}
+                      className="flex items-center gap-2 text-sm"
+                    >
+                      <Coins
+                        size={18}
+                        className="shrink-0 text-primary"
+                        aria-hidden="true"
+                      />
+                      Сумма / количество
+                    </label>
+                    <form.Field name={quantityName}>
+                      {(field) => (
+                        <RewardAmountInput
+                          id={`arena-reward-quantity-${place}`}
+                          label={`Сумма или количество ${place} место`}
+                          value={field.state.value}
+                          onValueChange={field.handleChange}
+                        />
+                      )}
+                    </form.Field>
+                  </div>
+                  <div className="grid min-w-0 items-center gap-1.5 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-2">
+                    <span className="flex items-center gap-2 text-sm">
+                      <Users
+                        size={18}
+                        className="shrink-0 text-primary"
+                        aria-hidden="true"
+                      />
+                      Кому выдаётся
+                    </span>
+                    <form.Field name={distributionName}>
+                      {(field) => (
+                        <Select
+                          aria-label={`Кому выдаётся ${place} место`}
+                          value={field.state.value}
+                          options={[
+                            { value: 'team', label: 'Команде' },
+                            { value: 'per_player', label: 'Каждому игроку' },
+                          ]}
+                          onValueChange={(value) =>
+                            field.handleChange(
+                              value as typeof field.state.value,
+                            )
+                          }
+                        />
+                      )}
+                    </form.Field>
+                  </div>
+                  <div className="grid min-w-0 items-center gap-1.5 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-2">
+                    <label
+                      htmlFor={`arena-reward-description-${place}`}
+                      className="flex items-center gap-2 text-sm"
+                    >
+                      <FilePenLine
+                        size={18}
+                        className="shrink-0 text-primary"
+                        aria-hidden="true"
+                      />
+                      Описание награды
+                    </label>
+                    <form.Field name={descriptionName}>
+                      {(field) => (
+                        <Input
+                          id={`arena-reward-description-${place}`}
+                          aria-label={`Описание награды ${place} место`}
+                          maxLength={500}
+                          placeholder="Например, главный приз турнира"
+                          value={field.state.value}
+                          onChange={(event) =>
+                            field.handleChange(event.target.value)
+                          }
+                        />
+                      )}
+                    </form.Field>
+                  </div>
+                </div>
+              </fieldset>
+            )
+          })}
+        </div>
+        <form.Subscribe selector={(state) => state.values}>
+          {(values) => {
+            const prizeFund = [
+              { kind: values.firstKind, quantity: values.firstQuantity },
+              { kind: values.secondKind, quantity: values.secondQuantity },
+              { kind: values.thirdKind, quantity: values.thirdQuantity },
+            ]
+              .filter((reward) => reward.kind === 'currency')
+              .reduce((total, reward) => total + reward.quantity, 0)
+            const formattedPrizeFund = new Intl.NumberFormat('ru-RU', {
+              notation: 'compact',
+              compactDisplay: 'short',
+              maximumFractionDigits: 2,
+            }).format(prizeFund)
+            return (
+              <div className="grid items-center gap-4 border-t border-border/70 pt-4 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,0.8fr)]">
+                <div className="flex flex-wrap items-center gap-3 text-lg">
+                  <Coins
+                    className="shrink-0 text-primary"
+                    size={28}
+                    aria-hidden="true"
+                  />
+                  <span>Общий призовой фонд</span>
+                  <strong className="text-xl text-primary" aria-live="polite">
+                    {formattedPrizeFund} юаней
+                  </strong>
+                </div>
+                <Button type="submit" disabled={save.isPending}>
+                  {save.isPending ? 'Сохраняем…' : 'Сохранить план наград'}
+                </Button>
               </div>
-            </fieldset>
-          )
-        })}
-        <Button type="submit" variant="secondary" disabled={save.isPending}>
-          {save.isPending ? 'Сохраняем…' : 'Сохранить план наград'}
-        </Button>
+            )
+          }}
+        </form.Subscribe>
       </form>
     </section>
   )

@@ -40,7 +40,7 @@ export const pvpTournamentCreateSchema = z
     registrationClosesAt: isoDateTime,
   })
   .superRefine((value, context) => {
-    if (Date.parse(value.registrationClosesAt) > Date.parse(value.startsAt)) {
+    if (Date.parse(value.registrationClosesAt) >= Date.parse(value.startsAt)) {
       context.addIssue({
         code: 'custom',
         path: ['registrationClosesAt'],
@@ -49,14 +49,27 @@ export const pvpTournamentCreateSchema = z
     }
   })
 
-export const pvpTournamentUpdateSchema = z.object({
-  tournamentId: z.uuid(),
-  expectedVersion: z.number().int().positive(),
-  title: z.string().trim().min(1).max(120).optional(),
-  startsAt: isoDateTime.optional(),
-  registrationClosesAt: isoDateTime.optional(),
-  settings: z.record(z.string(), z.unknown()).optional(),
-})
+export const pvpTournamentUpdateSchema = z
+  .object({
+    tournamentId: z.uuid(),
+    expectedVersion: z.number().int().positive(),
+    title: z.string().trim().min(1).max(120),
+    description: z.string().trim().max(2000),
+    location: z.string().trim().max(120),
+    teamLimit: z.number().int().min(2).max(100),
+    participantLimit: z.number().int().min(6).max(1000),
+    startsAt: isoDateTime,
+    registrationClosesAt: isoDateTime,
+  })
+  .superRefine((value, context) => {
+    if (Date.parse(value.registrationClosesAt) >= Date.parse(value.startsAt)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['registrationClosesAt'],
+        message: 'invalid',
+      })
+    }
+  })
 
 export const pvpTournamentIdSchema = z.object({ tournamentId: z.uuid() })
 

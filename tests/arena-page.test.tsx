@@ -52,7 +52,10 @@ describe('Murr Arena overview', () => {
     renderArena(format, role)
 
     expect(screen.getByText('Раздел в разработке')).toBeVisible()
-    expect(api).not.toHaveBeenCalled()
+    expect(api).not.toHaveBeenCalledWith(
+      'pvp/tournament-create',
+      expect.anything(),
+    )
   })
 
   it.each([
@@ -111,17 +114,25 @@ describe('Murr Arena overview', () => {
     expect(screen.queryByLabelText('Запасные места')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Условия допуска')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
-    expect(await screen.findByText('Шаг 2 из 3')).toBeVisible()
-    expect(screen.getByRole('heading', { name: 'Участники' })).toBeVisible()
+    expect(await screen.findByText('ШАГ 02 / 03')).toBeVisible()
+    expect(
+      screen.getByRole('heading', { name: 'Участники турнира' }),
+    ).toBeVisible()
+    const capacity = screen.getByRole('region', {
+      name: 'Вместимость турнира',
+    })
+    expect(within(capacity).getByText('48')).toBeVisible()
+    expect(within(capacity).getByText('2')).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
-    expect(await screen.findByText('Шаг 3 из 3')).toBeVisible()
+    expect(await screen.findByText('ШАГ 03 / 03')).toBeVisible()
     expect(screen.getByRole('heading', { name: 'Проверка' })).toBeVisible()
+    expect(api).not.toHaveBeenCalledWith(
+      'pvp/tournament-create',
+      expect.anything(),
+    )
     expect(screen.getAllByText('Весенняя арена').length).toBeGreaterThan(0)
     fireEvent.click(
-      within(screen.getByRole('form', { name: 'Новый PvP-турнир' })).getByRole(
-        'button',
-        { name: 'Создать турнир' },
-      ),
+      screen.getAllByRole('button', { name: 'Создать турнир' })[1]!,
     )
     await waitFor(() =>
       expect(api).toHaveBeenCalledWith(
@@ -152,10 +163,7 @@ describe('Murr Arena overview', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
     fireEvent.click(
-      within(screen.getByRole('form', { name: 'Новый PvP-турнир' })).getByRole(
-        'button',
-        { name: 'Создать турнир' },
-      ),
+      screen.getAllByRole('button', { name: 'Создать турнир' })[1]!,
     )
     expect(
       await screen.findByRole('heading', { name: 'Основное' }),
@@ -177,10 +185,21 @@ describe('Murr Arena overview', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
     expect(
-      await screen.findByRole('heading', { name: 'Участники' }),
+      await screen.findByRole('heading', { name: 'Участники турнира' }),
     ).toBeVisible()
     expect(screen.getByLabelText('Максимум участников')).toHaveValue(100)
-    expect(screen.getByText('В команде будет 6 игроков.')).toBeVisible()
+    const capacity = screen.getByRole('region', {
+      name: 'Вместимость турнира',
+    })
+    expect(within(capacity).getByText('16')).toBeVisible()
+    expect(within(capacity).getByText('6')).toBeVisible()
+    expect(within(capacity).getByText('96')).toBeVisible()
+    expect(within(capacity).getByText('4')).toBeVisible()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Уменьшить максимум команд' }),
+    )
+    await waitFor(() => expect(within(capacity).getByText('90')).toBeVisible())
+    expect(within(capacity).getByText('10')).toBeVisible()
   })
 
   it('opens tournament details and loads member collections by cursor', async () => {
@@ -245,6 +264,190 @@ describe('Murr Arena overview', () => {
       'pvp/tournament-matches',
       expect.objectContaining({ tournamentId: 't-1' }),
     )
+  })
+
+  it('lets the organizer edit a draft and shows the full trophy in the preview', async () => {
+    api.mockImplementation(async (route) => {
+      if (route === 'pvp/tournaments') {
+        return {
+          items: [
+            {
+              id: 'draft-1',
+              title: 'Черновик кубка',
+              format: '3x3',
+              state: 'draft',
+              version: 1,
+              starts_at: '2027-01-10T17:00:00.000Z',
+              registration_closes_at: '2027-01-09T17:00:00.000Z',
+              team_limit: 16,
+              participant_limit: 48,
+              reserve_slots: 0,
+              settings: { description: 'Описание', location: 'Город свободы' },
+            },
+          ],
+          nextCursor: null,
+        }
+      }
+      if (route === 'pvp/tournament') {
+        return {
+          id: 'draft-1',
+          title: 'Черновик кубка',
+          format: '3x3',
+          state: 'draft',
+          version: 1,
+          starts_at: '2027-01-10T17:00:00.000Z',
+          registration_closes_at: '2027-01-09T17:00:00.000Z',
+          team_limit: 16,
+          participant_limit: 48,
+          reserve_slots: 0,
+          settings: { description: 'Описание', location: 'Город свободы' },
+        }
+      }
+      return { items: [], nextCursor: null }
+    })
+    renderArena('3x3', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Открыть турнир' }),
+    )
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Редактировать турнир' }),
+    )
+    expect(
+      await screen.findByRole('form', { name: 'Редактирование турнира' }),
+    ).toBeVisible()
+    expect(screen.getByLabelText('Название турнира')).toHaveValue(
+      'Черновик кубка',
+    )
+    expect(screen.getByLabelText('Максимум участников')).toHaveValue(48)
+    const trophy = screen
+      .getByRole('complementary', {
+        name: 'Предпросмотр турнира',
+      })
+      .querySelector('img')
+    expect(trophy).toHaveClass('object-contain')
+    fireEvent.change(screen.getByLabelText('Название турнира'), {
+      target: { value: 'Исправленное название' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить изменения' }))
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(
+        'pvp/tournament-update',
+        expect.objectContaining({
+          tournamentId: 'draft-1',
+          expectedVersion: 1,
+          title: 'Исправленное название',
+          participantLimit: 48,
+        }),
+      ),
+    )
+  })
+
+  it('shows the prize plan as three complete place cards with a live currency total', async () => {
+    api.mockImplementation(async (route) => {
+      if (route === 'pvp/tournaments') {
+        return {
+          items: [
+            {
+              id: 'draft-rewards',
+              title: 'Кубок клана',
+              format: '3x3',
+              state: 'draft',
+              starts_at: '2027-01-10T17:00:00.000Z',
+              registration_closes_at: '2027-01-09T17:00:00.000Z',
+              team_limit: 16,
+              participant_limit: 48,
+              reserve_slots: 0,
+            },
+          ],
+          nextCursor: null,
+        }
+      }
+      if (route === 'pvp/tournament') {
+        return {
+          id: 'draft-rewards',
+          title: 'Кубок клана',
+          format: '3x3',
+          state: 'draft',
+          starts_at: '2027-01-10T17:00:00.000Z',
+          registration_closes_at: '2027-01-09T17:00:00.000Z',
+          team_limit: 16,
+          participant_limit: 48,
+          reserve_slots: 0,
+          settings: {},
+        }
+      }
+      return { items: [], nextCursor: null }
+    })
+    renderArena('3x3', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Открыть турнир' }),
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: 'План наград' }),
+    ).toBeVisible()
+    for (const place of [1, 2, 3]) {
+      expect(screen.getByLabelText(`Тип награды ${place} место`)).toBeVisible()
+      expect(
+        screen.getByLabelText(`Сумма или количество ${place} место`),
+      ).toBeVisible()
+      expect(
+        screen.getByLabelText(`Кому выдаётся ${place} место`),
+      ).toBeVisible()
+      expect(
+        screen.getByLabelText(`Описание награды ${place} место`),
+      ).toBeVisible()
+    }
+    expect(
+      screen.getByRole('img', { name: 'Кубок за 1 место' }),
+    ).not.toHaveClass('grayscale')
+    expect(screen.getByRole('img', { name: 'Кубок за 2 место' })).toHaveClass(
+      'grayscale',
+    )
+    expect(screen.getByRole('img', { name: 'Кубок за 3 место' })).toHaveClass(
+      'sepia',
+    )
+    expect(screen.getByText('Общий призовой фонд')).toBeVisible()
+    expect(screen.getByText('0 юаней')).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Сохранить план наград' }),
+    ).toBeVisible()
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: vi.fn(),
+    })
+    fireEvent.click(screen.getByLabelText('Тип награды 1 место'))
+    fireEvent.click(await screen.findByRole('option', { name: 'Юани' }))
+    fireEvent.change(screen.getByLabelText('Сумма или количество 1 место'), {
+      target: { value: '300000000' },
+    })
+    expect(screen.getByLabelText('Сумма или количество 1 место')).toHaveValue(
+      '300 000 000',
+    )
+    fireEvent.change(screen.getByLabelText('Сумма или количество 1 место'), {
+      target: { value: '1000000000' },
+    })
+    expect(screen.getByLabelText('Сумма или количество 1 место')).toHaveValue(
+      '1 000 000 000',
+    )
+    fireEvent.change(screen.getByLabelText('Сумма или количество 1 место'), {
+      target: { value: '300000000' },
+    })
+    expect(
+      screen.getByText((text) =>
+        text.replace(/\s+/g, ' ').includes('300 млн юаней'),
+      ),
+    ).toBeVisible()
+    fireEvent.change(screen.getByLabelText('Сумма или количество 1 место'), {
+      target: { value: '1500' },
+    })
+    expect(
+      screen.getByText((text) =>
+        text.replace(/\s+/g, ' ').includes('1,5 тыс. юаней'),
+      ),
+    ).toBeVisible()
   })
 
   it('lets the organizer close registration directly into team formation', async () => {

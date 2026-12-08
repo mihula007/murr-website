@@ -4,6 +4,7 @@ import {
   commitPvpBalance,
   createPvpTeam,
   createPvpTournament,
+  updateDraftPvpTournament,
   freezePvpMpiSnapshot,
   startPvpDraft,
   pausePvpDraft,
@@ -80,6 +81,44 @@ const tournament = {
 }
 
 describe('Murr Arena tournament lifecycle', () => {
+  it('allows an organizer to edit every draft field but not a published tournament', async () => {
+    const organizerUser = await createProfiledUser(db, 'admin')
+    const organizer = await actorOf(db, organizerUser.id)
+    const draft = await createPvpTournament(deps, organizer, tournament)
+    const updated = await updateDraftPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+      expectedVersion: draft.version,
+      title: 'Обновлённый турнир',
+      description: 'Новое описание',
+      location: 'Город свободы',
+      teamLimit: 12,
+      participantLimit: 36,
+      startsAt: '2027-01-02T18:00:00.000Z',
+      registrationClosesAt: '2027-01-02T17:00:00.000Z',
+    })
+    expect(updated.title).toBe('Обновлённый турнир')
+    expect(updated.team_limit).toBe(12)
+    expect(updated.participant_limit).toBe(36)
+    expect(updated.settings).toMatchObject({
+      description: 'Новое описание',
+      location: 'Город свободы',
+    })
+    await publishPvpTournament(deps, organizer, { tournamentId: draft.id })
+    await expect(
+      updateDraftPvpTournament(deps, organizer, {
+        tournamentId: draft.id,
+        expectedVersion: updated.version,
+        title: 'Позднее изменение',
+        description: '',
+        location: '',
+        teamLimit: 12,
+        participantLimit: 36,
+        startsAt: '2027-01-02T18:00:00.000Z',
+        registrationClosesAt: '2027-01-02T17:00:00.000Z',
+      }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+  })
+
   it('stores deduplicated bell notices and delivers to active linked channels independently', async () => {
     const actorUser = await createProfiledUser(db, 'member')
     const threeChannelUser = await createProfiledUser(db, 'member')

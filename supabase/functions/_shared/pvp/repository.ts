@@ -78,6 +78,39 @@ export const pvpRepository = {
       .executeTakeFirstOrThrow()
   },
 
+  updateDraftTournament(
+    tx: Executor,
+    values: {
+      tournamentId: string
+      expectedVersion: number
+      title: string
+      teamLimit: number
+      participantLimit: number
+      startsAt: string
+      registrationClosesAt: string
+      settings: NonNullable<Json>
+      updatedAt: string
+    },
+  ) {
+    return tx
+      .updateTable('app.pvp_tournaments')
+      .set((eb) => ({
+        title: values.title,
+        team_limit: values.teamLimit,
+        participant_limit: values.participantLimit,
+        starts_at: values.startsAt,
+        registration_closes_at: values.registrationClosesAt,
+        settings: values.settings,
+        version: eb('version', '+', 1),
+        updated_at: values.updatedAt,
+      }))
+      .where('id', '=', values.tournamentId)
+      .where('state', '=', 'draft')
+      .where('version', '=', values.expectedVersion)
+      .returningAll()
+      .executeTakeFirst()
+  },
+
   findTournament(db: Executor, tournamentId: string) {
     return db
       .selectFrom('app.pvp_tournaments')

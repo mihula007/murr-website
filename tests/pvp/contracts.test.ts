@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   pvpFormatSchema,
   pvpTournamentCreateSchema,
+  pvpTournamentUpdateSchema,
   pvpTournamentStateSchema,
   pvpCursorPageSchema,
 } from '../../supabase/functions/_shared/contracts/pvp.ts'
@@ -25,6 +26,40 @@ describe('Murr Arena contracts', () => {
       pvpTournamentCreateSchema.safeParse({
         ...valid,
         registrationClosesAt: '2027-01-01T19:00:00+03:00',
+      }).success,
+    ).toBe(false)
+  })
+
+  it('requires all editable draft fields and does not accept a format change', () => {
+    const parsed = pvpTournamentUpdateSchema.parse({
+      tournamentId: '00000000-0000-4000-8000-000000000001',
+      expectedVersion: 1,
+      format: '6x6',
+      title: 'Весенняя арена',
+      description: '',
+      location: 'Город свободы',
+      teamLimit: 16,
+      participantLimit: 48,
+      startsAt: '2027-01-10T20:00:00+03:00',
+      registrationClosesAt: '2027-01-09T20:00:00+03:00',
+    })
+
+    expect(parsed).not.toHaveProperty('format')
+    expect(parsed).toHaveProperty('participantLimit', 48)
+  })
+
+  it('rejects equal registration close and tournament start times for draft edits', () => {
+    expect(
+      pvpTournamentUpdateSchema.safeParse({
+        tournamentId: '00000000-0000-4000-8000-000000000001',
+        expectedVersion: 1,
+        title: 'Весенняя арена',
+        description: '',
+        location: 'Город свободы',
+        teamLimit: 16,
+        participantLimit: 48,
+        startsAt: '2027-01-10T20:00:00+03:00',
+        registrationClosesAt: '2027-01-10T20:00:00+03:00',
       }).success,
     ).toBe(false)
   })
