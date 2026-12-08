@@ -7,6 +7,7 @@ import { Select } from '@/components/ui/select'
 import { Panel } from '@/components/ui/surfaces'
 import { pagingOf, VirtualList } from '@/components/virtual-list'
 import { useArenaHallOfFame, type PvpHallOfFameEntry } from './api'
+import { ArenaAdminAccess } from './arena-admin-access'
 
 type HallFormat = 'all' | '3x3' | '6x6'
 
@@ -17,6 +18,14 @@ const formatOptions = [
 ]
 
 export function HallOfFamePage() {
+  return (
+    <ArenaAdminAccess sectionId="arena-hall">
+      <HallOfFameContent />
+    </ArenaAdminAccess>
+  )
+}
+
+function HallOfFameContent() {
   const [format, setFormat] = useState<HallFormat>('all')
   const query = useArenaHallOfFame(format)
   const rows = query.data?.pages.flatMap((page) => page.items) ?? []

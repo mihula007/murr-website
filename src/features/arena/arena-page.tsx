@@ -19,6 +19,7 @@ import { errorMessage, type AppError } from '@/lib/errors'
 import { callApi } from '@/lib/supabase/api'
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard'
 import { useSession } from '@/features/auth/session'
+import { ArenaAdminAccess } from './arena-admin-access'
 import {
   useArenaEntries,
   useArenaMatches,
@@ -1640,6 +1641,14 @@ function DisputeForm({
 }
 
 export function ArenaPage({ format }: { format: '3x3' | '6x6' }) {
+  return (
+    <ArenaAdminAccess sectionId={format === '3x3' ? 'arena-3x3' : 'arena-6x6'}>
+      <ArenaPageContent format={format} />
+    </ArenaAdminAccess>
+  )
+}
+
+function ArenaPageContent({ format }: { format: '3x3' | '6x6' }) {
   const { role, hasOfficerPermission } = useAccess()
   const [stateFilter, setStateFilter] = useState<PvpTournamentState | 'all'>(
     'all',

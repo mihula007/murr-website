@@ -17,7 +17,7 @@ const api = vi.mocked(callApi)
 
 function renderArena(
   format: '3x3' | '6x6',
-  role: AccessRole = 'member',
+  role: AccessRole = 'admin',
   officerPermissions: 'pvp.manage'[] = [],
 ) {
   return render(
@@ -36,21 +36,38 @@ beforeEach(() => {
 
 describe('Murr Arena overview', () => {
   it.each([
-    ['3x3', '3×3'],
-    ['6x6', '6×6'],
-  ] as const)('shows the selected format %s', async (format, label) => {
-    renderArena(format)
-    expect(
-      await screen.findByRole('heading', { name: new RegExp(label) }),
-    ).toBeVisible()
-    expect(api).toHaveBeenCalledWith(
-      'pvp/tournaments',
-      expect.objectContaining({ format }),
-    )
+    ['member', '3x3'],
+    ['officer', '3x3'],
+    ['master', '3x3'],
+    ['member', '6x6'],
+    ['officer', '6x6'],
+    ['master', '6x6'],
+  ] as const)('shows a placeholder to %s on %s', (role, format) => {
+    renderArena(format, role)
+
+    expect(screen.getByText('Раздел в разработке')).toBeVisible()
+    expect(api).not.toHaveBeenCalled()
   })
 
+  it.each([
+    ['3x3', '3×3'],
+    ['6x6', '6×6'],
+  ] as const)(
+    'shows the working %s page to administrators',
+    async (format, label) => {
+      renderArena(format)
+      expect(
+        await screen.findByRole('heading', { name: new RegExp(label) }),
+      ).toBeVisible()
+      expect(api).toHaveBeenCalledWith(
+        'pvp/tournaments',
+        expect.objectContaining({ format }),
+      )
+    },
+  )
+
   it('shows the empty state and keeps tournament creation for an authorized organizer', async () => {
-    renderArena('3x3', 'officer', ['pvp.manage'])
+    renderArena('3x3', 'admin')
     expect(await screen.findByText('Турниров пока нет')).toBeVisible()
     expect(
       screen.getByRole('button', { name: /создать турнир/i }),
@@ -63,7 +80,7 @@ describe('Murr Arena overview', () => {
         ? { id: 'tournament-1' }
         : { items: [], nextCursor: null },
     )
-    renderArena('3x3', 'officer', ['pvp.manage'])
+    renderArena('3x3', 'admin')
     fireEvent.click(
       await screen.findByRole('button', { name: /создать турнир/i }),
     )
@@ -151,8 +168,8 @@ describe('Murr Arena overview', () => {
   })
 
   it('does not show organizer controls to members', async () => {
-    renderArena('6x6')
-    await screen.findByText('Турниров пока нет')
+    renderArena('6x6', 'member')
+    expect(screen.getByText('Раздел в разработке')).toBeVisible()
     expect(screen.queryByText('Организатору')).not.toBeInTheDocument()
   })
 })

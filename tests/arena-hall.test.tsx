@@ -62,8 +62,7 @@ beforeAll(() => {
   })
 })
 
-function renderHall() {
-  const role: AccessRole = 'member'
+function renderHall(role: AccessRole = 'admin') {
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <AccessProvider role={role} officerPermissions={[]}>
@@ -79,6 +78,16 @@ beforeEach(() => {
 })
 
 describe('Murr Arena Hall of Fame', () => {
+  it.each(['member', 'officer', 'master'] as const)(
+    'shows a placeholder to %s without requesting results',
+    (role) => {
+      renderHall(role)
+
+      expect(screen.getByText('Раздел в разработке')).toBeVisible()
+      expect(api).not.toHaveBeenCalled()
+    },
+  )
+
   it('loads combined results by default and continues using the same filter', async () => {
     api.mockImplementation(async (_route, body) => {
       const cursor = (body as { cursor: string | null }).cursor

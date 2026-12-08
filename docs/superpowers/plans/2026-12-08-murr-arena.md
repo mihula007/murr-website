@@ -229,7 +229,7 @@
 - [x] Write Playwright cases for both formats, member access, officer permission, create/publish/register consent, no auto-created ordinary event, and 320 px layout. Per the project rule, do not run E2E locally.
 - [ ] Add Playwright cases for Premade, Balanced, Draft, check-in/lock, bracket, judge score, dispute, completion, notifications, and archive; exercise fake bot endpoints for Telegram/MAX/VK.
 - [ ] Run unit/component tests, `npm run test:server`, `npm run supabase:test`, `npm run check:quick`, and `npm run security:check`. Do not run E2E locally; CI runs it after the owner accepts and the site is pushed at step 6.
-- [ ] Review all AR-01–AR-38/OFP-15–16 criteria against code and tests; verify resource estimates without claiming cloud measurements.
+- [ ] Review all AR-01–AR-39/OFP-15–16 criteria against code and tests; verify resource estimates without claiming cloud measurements.
 - [ ] Commit `feat(arena): complete PvP tournament module` with clean `git status`.
 
 ## Task 17: Standalone Hall of Fame
@@ -244,7 +244,18 @@
 - [x] Add the internal route and standalone responsive page with all-format default, explicit filter, empty/error/loading states, and cursor continuation; remove the embedded Hall panel and update format-specific navigation. Also exclude the new route from section placeholders to prevent a duplicate route ID.
 - [x] Run focused component, navigation, and server tests; 27 focused UI tests and all 558 server tests pass. The route access test covers every role; changing filters starts from a null cursor.
 - [x] Add an e2e case for a clan member opening `/arena/hall`, seeing «Все форматы», and switching to 6×6. Write only; the project runs e2e in CI after step 6, never locally.
-- [ ] Commit `feat(arena): add standalone hall of fame`.
+- [x] Commit `feat(arena): add standalone hall of fame` (`37764dd`).
+
+## Task 18: Admin-only staged access
+
+**Files:** `src/features/arena/arena-page.tsx`, `hall-of-fame-page.tsx`, navigation/access tests, Arena requirements and module decisions.
+
+**Interface:** Keep the category visible to internal roles. Members, officers and masters receive the standard section placeholder on all three pages; admins receive the existing working pages. Guests, applicants and readers continue to have no category or route access.
+
+- [x] Write failing component tests for placeholder behavior on both format pages and Hall of Fame, and verify admins retain the working pages. RED: seven placeholder assertions failed because all roles rendered the working pages.
+- [x] Implement the shared admin-only page gate and update requirements and plan.
+- [x] Run focused component/navigation tests (36 passed), typecheck, lint, architecture, security and formatting checks. Write the updated Playwright access cases; do not run E2E locally.
+- [ ] Commit `feat(arena): gate Murr Arena rollout to admins`.
 
 ## Manual Review Setup (Project Step 4)
 
