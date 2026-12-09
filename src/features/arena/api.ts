@@ -12,6 +12,11 @@ import { arenaKeys } from './query-keys'
 
 import type { Database } from '../../../supabase/functions/_shared/db/database.types'
 export type PvpTournament = Database['app']['Tables']['pvp_tournaments']['Row']
+export type PvpTournamentDetails = PvpTournament & {
+  current_user_registered: boolean
+  current_user_can_cancel_registration: boolean
+  has_started_match: boolean
+}
 export type PvpTournamentList = {
   items: PvpTournament[]
   nextCursor: string | null
@@ -39,7 +44,7 @@ export function useArenaTournament(id: string) {
   return useQuery({
     queryKey: arenaKeys.tournament(id),
     queryFn: () =>
-      callApi<PvpTournament>('pvp/tournament', { tournamentId: id }),
+      callApi<PvpTournamentDetails>('pvp/tournament', { tournamentId: id }),
   })
 }
 
@@ -156,20 +161,6 @@ export type PvpHallOfFameEntry = {
   team_name: string
   tournament_title: string
   format: PvpFormat
-}
-
-export function useArenaPersonalMatches(enabled = true) {
-  return useInfiniteQuery({
-    queryKey: arenaKeys.personalMatches,
-    queryFn: ({ pageParam }) =>
-      callApi<{
-        items: Array<Record<string, unknown>>
-        nextCursor: string | null
-      }>('pvp/personal-matches', { cursor: pageParam, limit: 50 }),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.nextCursor,
-    enabled,
-  })
 }
 
 export function usePvpAction<TBody extends object, TResult = { ok: boolean }>(

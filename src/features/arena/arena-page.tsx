@@ -2,7 +2,6 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
 import { useForm } from '@tanstack/react-form'
 import { z } from 'zod'
-import type { PvpTournamentState } from '@contracts/pvp'
 import {
   CalendarDays,
   ChevronDown,
@@ -34,7 +33,6 @@ import {
   useArenaEntries,
   useArenaMatches,
   useArenaMatch,
-  useArenaPersonalMatches,
   useArenaRewards,
   useArenaRoster,
   useArenaTeams,
@@ -44,6 +42,7 @@ import {
   type PvpTournament,
 } from './api'
 import { TournamentCreateForm } from './tournament-create-form'
+import { ConfirmActionDialog } from '@/components/confirm-action-dialog'
 
 const stateLabels: Record<string, string> = {
   draft: 'Черновик',
@@ -221,6 +220,11 @@ function TournamentDetails({
     { tournamentId: string; state: string },
     unknown
   >('pvp/tournament-transition', id)
+  const remove = usePvpAction<{ tournamentId: string }, { deleted: boolean }>(
+    'pvp/tournament-delete',
+    id,
+  )
+  const [deleteOpen, setDeleteOpen] = useState(false)
   if (query.isPending) {
     return (
       <Panel>
@@ -319,7 +323,11 @@ function TournamentDetails({
         </p>
       ) : null}
       {tournament.state === 'registration' ? (
-        <RegistrationPanel tournamentId={id} />
+        <RegistrationPanel
+          tournamentId={id}
+          registered={tournament.current_user_registered}
+          canCancel={tournament.current_user_can_cancel_registration}
+        />
       ) : null}
       {tournament.state === 'team_formation' ? (
         <TeamPanel
@@ -346,7 +354,7 @@ function TournamentDetails({
         <RewardPanel tournamentId={id} />
       ) : null}
       {canManage && !['completed', 'cancelled'].includes(tournament.state) ? (
-        <RewardConfigPanel tournamentId={id} />
+        <RewardConfigPanel tournamentId={id} savedRewards={settings.rewards} />
       ) : null}
       {canManage ? (
         <div className="flex flex-wrap gap-2">
@@ -376,6 +384,28 @@ function TournamentDetails({
           ) : null}
         </div>
       ) : null}
+      {canManage && !tournament.has_started_match ? (
+        <Button
+          type="button"
+          variant="outline"
+          className="border-destructive text-destructive"
+          onClick={() => setDeleteOpen(true)}
+        >
+          Удалить турнир
+        </Button>
+      ) : null}
+      <ConfirmActionDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Удалить турнир?"
+        description="Турнир, записи игроков, команды, матчи и результаты будут удалены без уведомления участников. Это действие нельзя отменить."
+        confirmLabel="Удалить турнир"
+        pendingLabel="Удаляем…"
+        onConfirm={async () => {
+          await remove.mutateAsync({ tournamentId: id })
+          onClose()
+        }}
+      />
       <div className="grid gap-3 lg:grid-cols-3">
         <Collection
           title="Заявки"
@@ -475,11 +505,23 @@ function Collection({
   )
 }
 
-function RegistrationPanel({ tournamentId }: { tournamentId: string }) {
+function RegistrationPanel({
+  tournamentId,
+  registered,
+  canCancel,
+}: {
+  tournamentId: string
+  registered: boolean
+  canCancel: boolean
+}) {
   const register = usePvpAction<
     { tournamentId: string; consent: boolean; rolePreference: string | null },
     unknown
   >('pvp/register', tournamentId)
+  const cancel = usePvpAction<{ tournamentId: string }, unknown>(
+    'pvp/cancel-registration',
+    tournamentId,
+  )
   const form = useForm({
     defaultValues: { consent: false, rolePreference: '' },
     validators: {
@@ -497,6 +539,26 @@ function RegistrationPanel({ tournamentId }: { tournamentId: string }) {
       })
     },
   })
+  if (registered) {
+    return (
+      <section className="grid gap-2 rounded-xl border border-border p-3">
+        <h3 className="m-0 text-base">Регистрация игрока</h3>
+        <Button type="button" variant="secondary" disabled>
+          Вы зарегистрированы
+        </Button>
+        {canCancel ? (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={cancel.isPending}
+            onClick={() => void cancel.mutateAsync({ tournamentId })}
+          >
+            {cancel.isPending ? 'Отменяем…' : 'Отменить регистрацию'}
+          </Button>
+        ) : null}
+      </section>
+    )
+  }
   return (
     <section className="grid gap-2 rounded-xl border border-border p-3">
       <h3 className="m-0 text-base">Регистрация игрока</h3>
@@ -1733,14 +1795,7 @@ export function ArenaPage({ format }: { format: '3x3' | '6x6' }) {
 
 function ArenaPageContent({ format }: { format: '3x3' | '6x6' }) {
   const { role, hasOfficerPermission } = useAccess()
-  const [stateFilter, setStateFilter] = useState<PvpTournamentState | 'all'>(
-    'all',
-  )
-  const [historyOpen, setHistoryOpen] = useState(false)
-  const query = useArenaTournaments(
-    format,
-    stateFilter === 'all' ? [] : [stateFilter],
-  )
+  const query = useArenaTournaments(format)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const items = query.data?.pages.flatMap((page) => page.items) ?? []
   const canOrganize =
@@ -1768,22 +1823,6 @@ function ArenaPageContent({ format }: { format: '3x3' | '6x6' }) {
           onClose={() => setSelectedId(null)}
         />
       ) : null}
-      <div className="max-w-xs">
-        <Select
-          aria-label="Фильтр турниров"
-          value={stateFilter}
-          onValueChange={(value) =>
-            setStateFilter(value as PvpTournamentState | 'all')
-          }
-          options={[
-            { value: 'all', label: 'Все статусы' },
-            ...Object.entries(stateLabels).map(([value, label]) => ({
-              value,
-              label,
-            })),
-          ]}
-        />
-      </div>
       {query.isPending ? <LoadingState label="Загружаем турниры…" /> : null}
       {query.isError ? (
         <ErrorState
@@ -1816,66 +1855,17 @@ function ArenaPageContent({ format }: { format: '3x3' | '6x6' }) {
           {query.isFetchingNextPage ? 'Загружаем…' : 'Показать ещё'}
         </Button>
       ) : null}
-      <div className="grid gap-3">
-        <section className="grid content-start gap-2 rounded-xl border border-border p-3">
-          <h2 className="m-0 text-base">Мои матчи</h2>
-          <p className="m-0 text-sm text-muted-foreground">
-            Расписание, соперники, судья и история матчей.
-          </p>
-          <Button
-            type="button"
-            variant="secondary"
-            aria-expanded={historyOpen}
-            onClick={() => setHistoryOpen((open) => !open)}
-          >
-            {historyOpen ? 'Скрыть мои матчи' : 'Показать мои матчи'}
-          </Button>
-          {historyOpen ? <PersonalMatchesPanel /> : null}
-        </section>
-      </div>
     </div>
   )
 }
 
-function PersonalMatchesPanel() {
-  const query = useArenaPersonalMatches()
-  const rows = query.data?.pages.flatMap((page) => page.items) ?? []
-  return (
-    <div className="grid gap-2">
-      {query.isPending ? (
-        <span className="text-sm text-muted-foreground">Загрузка…</span>
-      ) : null}
-      {query.isError ? (
-        <span role="alert" className="text-sm text-destructive">
-          Не удалось загрузить матчи.
-        </span>
-      ) : null}
-      {!query.isPending && !query.isError && rows.length === 0 ? (
-        <span className="text-sm text-muted-foreground">Матчей пока нет.</span>
-      ) : null}
-      {rows.map((row) => (
-        <div
-          key={String(row.id)}
-          className="rounded-lg bg-secondary/60 p-2 text-sm"
-        >
-          {String(row.tournament_title ?? 'PvP-турнир')} · {String(row.status)}{' '}
-          · {String(row.scheduled_at ?? 'Время не назначено')}
-        </div>
-      ))}
-      {query.hasNextPage ? (
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => void query.fetchNextPage()}
-        >
-          Ещё матчи
-        </Button>
-      ) : null}
-    </div>
-  )
-}
-
-function RewardConfigPanel({ tournamentId }: { tournamentId: string }) {
+function RewardConfigPanel({
+  tournamentId,
+  savedRewards,
+}: {
+  tournamentId: string
+  savedRewards: unknown
+}) {
   const save = usePvpAction<
     {
       tournamentId: string
@@ -1915,6 +1905,39 @@ function RewardConfigPanel({ tournamentId }: { tournamentId: string }) {
     firstDistribution: 'team' as const,
     secondDistribution: 'team' as const,
     thirdDistribution: 'team' as const,
+  }
+  if (Array.isArray(savedRewards)) {
+    for (const reward of savedRewards) {
+      if (typeof reward !== 'object' || reward === null) {
+        continue
+      }
+      const saved = reward as Record<string, unknown>
+      if (![1, 2, 3].includes(Number(saved.place))) {
+        continue
+      }
+      const place = Number(saved.place)
+      const prefix = place === 1 ? 'first' : place === 2 ? 'second' : 'third'
+      if (typeof saved.description === 'string') {
+        defaults[`${prefix}Description` as keyof typeof defaults] =
+          saved.description as never
+      }
+      if (
+        ['currency', 'item', 'resource', 'other'].includes(String(saved.kind))
+      ) {
+        defaults[`${prefix}Kind` as keyof typeof defaults] = saved.kind as never
+      }
+      if (
+        typeof saved.quantity === 'number' &&
+        Number.isFinite(saved.quantity)
+      ) {
+        defaults[`${prefix}Quantity` as keyof typeof defaults] =
+          saved.quantity as never
+      }
+      if (['team', 'per_player'].includes(String(saved.distribution))) {
+        defaults[`${prefix}Distribution` as keyof typeof defaults] =
+          saved.distribution as never
+      }
+    }
   }
   const form = useForm({
     defaultValues: defaults,

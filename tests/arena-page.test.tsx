@@ -68,6 +68,8 @@ describe('Murr Arena overview', () => {
       expect(
         await screen.findByRole('heading', { name: new RegExp(label) }),
       ).toBeVisible()
+      expect(screen.queryByLabelText('Фильтр турниров')).not.toBeInTheDocument()
+      expect(screen.queryByText('Мои матчи')).not.toBeInTheDocument()
       expect(api).toHaveBeenCalledWith(
         'pvp/tournaments',
         expect.objectContaining({ format }),
@@ -233,6 +235,9 @@ describe('Murr Arena overview', () => {
           team_limit: 16,
           participant_limit: 100,
           reserve_slots: 0,
+          current_user_registered: true,
+          current_user_can_cancel_registration: true,
+          has_started_match: false,
         }
       }
       return { items: [], nextCursor: null }
@@ -250,6 +255,20 @@ describe('Murr Arena overview', () => {
       screen.getByText(/обычное событие клана для турнира не создаётся/i),
     ).toBeVisible()
     expect(
+      screen.getByRole('button', { name: 'Вы зарегистрированы' }),
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: 'Отменить регистрацию' }),
+    ).toBeVisible()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Отменить регистрацию' }),
+    )
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith('pvp/cancel-registration', {
+        tournamentId: 't-1',
+      }),
+    )
+    expect(
       screen.queryByText(/запасн|подтверждение участия/i),
     ).not.toBeInTheDocument()
     expect(api).toHaveBeenCalledWith(
@@ -264,6 +283,119 @@ describe('Murr Arena overview', () => {
       'pvp/tournament-matches',
       expect.objectContaining({ tournamentId: 't-1' }),
     )
+  })
+
+  it('requires confirmation to delete a pre-start tournament', async () => {
+    api.mockImplementation(async (route) => {
+      if (route === 'pvp/tournaments') {
+        return {
+          items: [
+            {
+              id: 't-delete',
+              title: 'Кубок удаления',
+              format: '3x3',
+              state: 'registration',
+              starts_at: '2027-01-10T17:00:00.000Z',
+              registration_closes_at: '2027-01-09T17:00:00.000Z',
+              team_limit: 16,
+              participant_limit: 48,
+              reserve_slots: 0,
+            },
+          ],
+          nextCursor: null,
+        }
+      }
+      if (route === 'pvp/tournament') {
+        return {
+          id: 't-delete',
+          title: 'Кубок удаления',
+          format: '3x3',
+          state: 'registration',
+          starts_at: '2027-01-10T17:00:00.000Z',
+          registration_closes_at: '2027-01-09T17:00:00.000Z',
+          team_limit: 16,
+          participant_limit: 48,
+          reserve_slots: 0,
+          current_user_registered: false,
+          has_started_match: false,
+        }
+      }
+      return { items: [], nextCursor: null }
+    })
+    renderArena('3x3', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Открыть турнир' }),
+    )
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Удалить турнир' }),
+    )
+    expect(await screen.findByRole('alertdialog')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Отмена' }))
+    expect(api).not.toHaveBeenCalledWith(
+      'pvp/tournament-delete',
+      expect.anything(),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Удалить турнир' }))
+    fireEvent.click(
+      await screen
+        .findByRole('alertdialog')
+        .then((dialog) =>
+          within(dialog).getByRole('button', { name: 'Удалить турнир' }),
+        ),
+    )
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith('pvp/tournament-delete', {
+        tournamentId: 't-delete',
+      }),
+    )
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+  })
+
+  it('does not offer tournament deletion after a match has started', async () => {
+    api.mockImplementation(async (route) => {
+      if (route === 'pvp/tournaments') {
+        return {
+          items: [
+            {
+              id: 't-started',
+              title: 'Идёт матч',
+              format: '3x3',
+              state: 'cancelled',
+              starts_at: '2027-01-10T17:00:00.000Z',
+              registration_closes_at: '2027-01-09T17:00:00.000Z',
+              team_limit: 16,
+              participant_limit: 48,
+              reserve_slots: 0,
+            },
+          ],
+          nextCursor: null,
+        }
+      }
+      if (route === 'pvp/tournament') {
+        return {
+          id: 't-started',
+          title: 'Идёт матч',
+          format: '3x3',
+          state: 'cancelled',
+          starts_at: '2027-01-10T17:00:00.000Z',
+          registration_closes_at: '2027-01-09T17:00:00.000Z',
+          team_limit: 16,
+          participant_limit: 48,
+          reserve_slots: 0,
+          current_user_registered: false,
+          has_started_match: true,
+        }
+      }
+      return { items: [], nextCursor: null }
+    })
+    renderArena('3x3', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Открыть турнир' }),
+    )
+    await screen.findAllByRole('heading', { name: 'Идёт матч', level: 2 })
+    expect(
+      screen.queryByRole('button', { name: 'Удалить турнир' }),
+    ).not.toBeInTheDocument()
   })
 
   it('lets the organizer edit a draft and shows the full trophy in the preview', async () => {
@@ -377,7 +509,17 @@ describe('Murr Arena overview', () => {
           team_limit: 16,
           participant_limit: 48,
           reserve_slots: 0,
-          settings: {},
+          settings: {
+            rewards: [
+              {
+                place: 1,
+                description: 'Золотой приз',
+                kind: 'currency',
+                quantity: 250000,
+                distribution: 'per_player',
+              },
+            ],
+          },
         }
       }
       return { items: [], nextCursor: null }
@@ -412,10 +554,16 @@ describe('Murr Arena overview', () => {
       'sepia',
     )
     expect(screen.getByText('Общий призовой фонд')).toBeVisible()
-    expect(screen.getByText('0 юаней')).toBeVisible()
+    expect(screen.getByText('250 тыс. юаней')).toBeVisible()
     expect(
       screen.getByRole('button', { name: 'Сохранить план наград' }),
     ).toBeVisible()
+    expect(screen.getByLabelText('Описание награды 1 место')).toHaveValue(
+      'Золотой приз',
+    )
+    expect(screen.getByLabelText('Сумма или количество 1 место')).toHaveValue(
+      '250 000',
+    )
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
       configurable: true,
       value: vi.fn<() => void>(),
