@@ -1,10 +1,11 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createElement, type ReactNode } from 'react'
 import { callApi } from '@/lib/supabase/api'
 import { AccessProvider, type AccessRole } from '@/app/access'
 import { HallOfFamePage } from '@/features/arena/hall-of-fame-page'
+import { renderWithRouter } from './support/render-with-router'
 
 vi.mock('@/lib/supabase/api', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -63,12 +64,13 @@ beforeAll(() => {
 })
 
 function renderHall(role: AccessRole = 'admin') {
-  return render(
+  return renderWithRouter(
     <QueryClientProvider client={new QueryClient()}>
       <AccessProvider role={role} officerPermissions={[]}>
         <HallOfFamePage />
       </AccessProvider>
     </QueryClientProvider>,
+    { path: '/arena/hall', extraPaths: ['/arena/3x3', '/arena/6x6'] },
   )
 }
 
@@ -80,8 +82,8 @@ beforeEach(() => {
 describe('Murr Arena Hall of Fame', () => {
   it.each(['member', 'officer', 'master'] as const)(
     'shows a placeholder to %s without requesting results',
-    (role) => {
-      renderHall(role)
+    async (role) => {
+      await renderHall(role)
 
       expect(screen.getByText('Раздел в разработке')).toBeVisible()
       expect(api).not.toHaveBeenCalled()
@@ -107,7 +109,7 @@ describe('Murr Arena Hall of Fame', () => {
           }
     })
 
-    renderHall()
+    await renderHall()
 
     expect(await screen.findByText(/Лунный дозор/)).toBeVisible()
     expect(api).toHaveBeenCalledWith(
@@ -128,7 +130,7 @@ describe('Murr Arena Hall of Fame', () => {
     ['3×3', '3x3'],
     ['6×6', '6x6'],
   ])('filters by %s', async (label, format) => {
-    renderHall()
+    await renderHall()
 
     fireEvent.click(
       await screen.findByRole('combobox', { name: 'Формат результатов' }),

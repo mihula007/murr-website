@@ -3,7 +3,18 @@ import { expect, test } from '@playwright/test'
 import { hasHorizontalScroll, skipSplash } from './helpers'
 import { createMember, expectSignedIn, signInUi, sql } from './supabase'
 
-const DAY = 24 * 60 * 60 * 1000
+async function chooseNextMonthDate(
+  page: import('@playwright/test').Page,
+  field: 'Начало (МСК)' | 'Регистрация до (МСК)',
+  title: string,
+  day: number,
+) {
+  await page.getByLabel(field).click()
+  const dialog = page.getByRole('dialog', { name: title })
+  await dialog.getByRole('button', { name: 'Следующий месяц' }).click()
+  await dialog.getByRole('button', { name: new RegExp(`^${day}\\s`) }).click()
+  await dialog.getByRole('button', { name: 'Выбрать' }).click()
+}
 
 test('AR: член клана видит заглушки во всех разделах Murr Arena', async ({
   page,
@@ -89,16 +100,23 @@ test('AR: администратор создаёт турнир без обыч
 
   const title = `Арена ${randomUUID().slice(0, 8)}`
   await page.getByLabel('Название турнира').fill(title)
-  await page
-    .getByLabel('Начало (МСК)')
-    .fill(new Date(Date.now() + 5 * DAY).toISOString().slice(0, 16))
-  await page
-    .getByLabel('Регистрация до (МСК)')
-    .fill(new Date(Date.now() + 4 * DAY).toISOString().slice(0, 16))
+  await chooseNextMonthDate(page, 'Начало (МСК)', 'Начало турнира', 15)
+  await chooseNextMonthDate(
+    page,
+    'Регистрация до (МСК)',
+    'Окончание регистрации',
+    14,
+  )
   await page.getByRole('button', { name: 'Далее' }).click()
+  await page.getByLabel('Описание награды 1 место').fill('Награда в плане')
+  await page.getByLabel('Сумма награды 1 место').fill('125000')
   await page.getByRole('button', { name: 'Далее' }).click()
   await page.locator('button[form="arena-tournament-form"]').click()
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  await expect(page.getByLabel('Описание награды 1 место')).toHaveValue(
+    'Награда в плане',
+  )
+  await expect(page.getByLabel('Сумма награды 1 место')).toHaveValue('125 000')
   await page.getByRole('button', { name: 'Открыть турнир' }).click()
   await page.getByRole('button', { name: 'Открыть регистрацию' }).click()
   await expect(page.getByText('Регистрация · формат 3×3')).toBeVisible()
@@ -143,4 +161,20 @@ test('AR: администратор создаёт турнир без обыч
   )
   expect(deletionAudit).toHaveLength(1)
   expect(deletionAudit[0]?.tournament_id).toBeNull()
+
+  const noRewardTitle = `Арена без наград ${randomUUID().slice(0, 8)}`
+  await page.getByRole('button', { name: /создать турнир/i }).click()
+  await page.getByLabel('Название турнира').fill(noRewardTitle)
+  await chooseNextMonthDate(page, 'Начало (МСК)', 'Начало турнира', 15)
+  await chooseNextMonthDate(
+    page,
+    'Регистрация до (МСК)',
+    'Окончание регистрации',
+    14,
+  )
+  await page.getByRole('button', { name: 'Далее' }).click()
+  await page.getByLabel('С наградами').uncheck()
+  await page.getByRole('button', { name: 'Далее' }).click()
+  await page.locator('button[form="arena-tournament-form"]').click()
+  await expect(page.getByRole('heading', { name: noRewardTitle })).toBeVisible()
 })

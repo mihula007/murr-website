@@ -63,6 +63,7 @@ export function AppShell({
         <div
           className={cn(
             'absolute inset-x-0 top-0 bg-(image:--image-site) bg-size-[110%_auto] bg-position-[calc(50%-2vw)_95px] bg-no-repeat',
+            wideArenaPage && 'hidden',
             showcase
               ? 'h-[calc(95px+55vw)] mask-b-from-70%'
               : 'h-[calc(95px+min(26vw,320px))] opacity-35 mask-b-from-0%',
@@ -86,6 +87,7 @@ export function AppShell({
         tabIndex={-1}
         className={cn(
           'mx-auto w-full min-w-0 flex-1 px-[22px] py-14 outline-none max-sm:px-[14px] max-sm:py-9',
+          wideArenaPage && 'pt-6 max-sm:pt-4',
           fullScreenYuanPage && 'min-h-0 !p-0',
           fullScreenBoardPage && 'min-h-0 !p-0 max-w-none',
           mobileRatingPage &&

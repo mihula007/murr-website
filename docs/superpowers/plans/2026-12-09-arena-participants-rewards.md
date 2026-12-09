@@ -42,10 +42,10 @@
 - Add an optional `rewards` array to create and draft-update schemas. Each item has `place` (1–3), `description`, `kind`, positive `quantity`, and `distribution` (`team` or `per_player`). Existing reward-configuration action retains its current schema and behavior.
 - When `rewards` is present, create saves it inside `settings.rewards`; draft update merges the array into settings. `[]` clears the plan. When omitted, update preserves the existing plan.
 
-- [ ] **Step 1: Write failing server tests** proving create stores the supplied plan, draft update replaces and clears it, and an update from an older client with no `rewards` preserves the old plan.
-- [ ] **Step 2: Run the focused server tests** and confirm they fail because create/update currently ignore rewards.
-- [ ] **Step 3: Add the optional request fields and save them in the existing transaction** without changing authorization, date checks, or reward issuance.
-- [ ] **Step 4: Run the focused server tests** and confirm all persistence and compatibility cases pass.
+- [x] **Step 1: Write failing server tests** proving create stores the supplied plan, draft update replaces and clears it, and an update from an older client with no `rewards` preserves the old plan.
+- [x] **Step 2: Run the focused server tests** and confirm they fail because create/update currently ignore rewards.
+- [x] **Step 3: Add the optional request fields and save them in the existing transaction** without changing authorization, date checks, or reward issuance.
+- [x] **Step 4: Run the focused server tests** and confirm all persistence and compatibility cases pass.
 
 ### Task 2: Combine the second wizard step and reward cards
 
@@ -63,11 +63,11 @@
 - Submit sends complete configured cards, `[]` when rewards are disabled, and rejects partial cards or an enabled plan with no complete card. Full amounts use the existing grouping and decimal formatting; the total remains compact.
 - The post-creation editor remains available, and new empty places there default to `currency`.
 
-- [ ] **Step 1: Write failing component tests** for the step label, enabled/default currency state, empty amounts, full-currency input, minimum complete card, partial-card rejection, disable behavior, and create/update payloads.
-- [ ] **Step 2: Run `npx vitest run tests/arena-page.test.tsx`** and confirm the new assertions fail on the current wizard.
-- [ ] **Step 3: Extract the grouped amount input and add reward fields to the wizard**; hydrate from existing settings and update the prize-fund preview.
-- [ ] **Step 4: Change reward-editor defaults to currency** without replacing saved values.
-- [ ] **Step 5: Run `npx vitest run tests/arena-page.test.tsx`** and confirm all wizard and existing reward-editor assertions pass.
+- [x] **Step 1: Write failing component tests** for the step label, enabled/default currency state, empty amounts, full-currency input, minimum complete card, partial-card rejection, disable behavior, and create/update payloads.
+- [x] **Step 2: Run `npx vitest run tests/arena-page.test.tsx`** and confirm the new assertions fail on the current wizard.
+- [x] **Step 3: Extract the grouped amount input and add reward fields to the wizard**; hydrate from existing settings and update the prize-fund preview.
+- [x] **Step 4: Change reward-editor defaults to currency** without replacing saved values.
+- [x] **Step 5: Run `npx vitest run tests/arena-page.test.tsx`** and confirm all wizard and existing reward-editor assertions pass.
 
 ### Task 3: Cover the complete saved flow and run required checks
 
@@ -76,10 +76,10 @@
 - Modify: `e2e/pvp-arena.spec.ts`
 - Update: this plan's checkboxes after each completed task.
 
-- [ ] **Step 1: Extend the Arena E2E flow** to create a tournament with a reward, confirm the second-step layout, and verify the plan remains present after reopening; include the no-reward path.
-- [ ] **Step 2: Run `npm run check:quick`** and resolve affected test, lint, type, and style failures.
-- [ ] **Step 3: Run `npm run test:server`** for the backend contract changes. No pgTAP run is needed because no database schema changes.
-- [ ] **Step 4: Run `npm run security:check` and `git diff --check`; inspect staged changes and confirm `supabase/config.toml` is excluded.**
-- [ ] **Step 5: Commit the implementation** with a Conventional Commit message; do not push before manual acceptance.
+- [x] **Step 1: Extend the Arena E2E flow** to create a tournament with a reward, confirm the second-step layout, and verify the plan remains present after reopening; include the no-reward path.
+- [x] **Step 2: Run `npm run check:quick`** and resolve affected test, lint, type, and style failures.
+- [x] **Step 3: Run `npm run test:server`** for the backend contract changes. No pgTAP run is needed because no database schema changes.
+- [x] **Step 4: Run `npm run security:check` and `git diff --check`; inspect staged changes and confirm `supabase/config.toml` is excluded.**
+- [x] **Step 5: Commit the implementation** with a Conventional Commit message; do not push before manual acceptance.
 
 The E2E suite is written in step 3 but runs in CI only after the owner accepts and the change is pushed in the deployment step.

@@ -2,12 +2,12 @@ import { useState } from 'react'
 import { EmptyState } from '@/components/states/empty-state'
 import { ErrorState } from '@/components/states/error-state'
 import { LoadingState } from '@/components/states/loading-state'
-import { PageHeader } from '@/components/states/page-header'
 import { Select } from '@/components/ui/select'
 import { Panel } from '@/components/ui/surfaces'
 import { pagingOf, VirtualList } from '@/components/virtual-list'
 import { useArenaHallOfFame, type PvpHallOfFameEntry } from './api'
 import { ArenaAdminAccess } from './arena-admin-access'
+import { ArenaSectionLayout } from './arena-section-layout'
 
 type HallFormat = 'all' | '3x3' | '6x6'
 
@@ -19,9 +19,11 @@ const formatOptions = [
 
 export function HallOfFamePage() {
   return (
-    <ArenaAdminAccess sectionId="arena-hall">
-      <HallOfFameContent />
-    </ArenaAdminAccess>
+    <ArenaSectionLayout active="hall">
+      <ArenaAdminAccess sectionId="arena-hall">
+        <HallOfFameContent />
+      </ArenaAdminAccess>
+    </ArenaSectionLayout>
   )
 }
 
@@ -71,10 +73,12 @@ function HallOfFameContent() {
 
   return (
     <div className="grid w-full gap-6">
-      <PageHeader
-        title="Зал славы"
-        description="Призовые места и победители завершённых турниров Murr Arena."
-      />
+      <div className="grid gap-1">
+        <h1 className="m-0 text-3xl sm:text-4xl">Зал славы</h1>
+        <p className="m-0 text-sm text-muted-foreground">
+          Призовые места и победители завершённых турниров Murr Arena.
+        </p>
+      </div>
       <section className="grid gap-3">
         <Select
           aria-label="Формат результатов"

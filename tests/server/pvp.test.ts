@@ -252,6 +252,19 @@ describe('Murr Arena tournament details and deletion', () => {
     ).rejects.toMatchObject({ code: 'state_conflict' })
   })
 
+  it('rejects deletion after the scheduled tournament start even if no match was recorded', async () => {
+    const organizerUser = await createProfiledUser(db, 'admin')
+    const organizer = await actorOf(db, organizerUser.id)
+    const created = await createPvpTournament(deps, organizer, tournament)
+    now = new Date('2027-01-01T14:00:00.000Z')
+
+    await expect(
+      callPvp('pvp/tournament-delete', organizer, {
+        tournamentId: created.id,
+      }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+  })
+
   it('rejects tournament deletion by a member without organizer permission', async () => {
     const memberUser = await createProfiledUser(db, 'member')
     const organizerUser = await createProfiledUser(db, 'admin')
@@ -268,6 +281,75 @@ describe('Murr Arena tournament details and deletion', () => {
 })
 
 describe('Murr Arena tournament lifecycle', () => {
+  it('saves an optional reward plan when creating and updating a draft', async () => {
+    const organizerUser = await createProfiledUser(db, 'admin')
+    const organizer = await actorOf(db, organizerUser.id)
+    const firstPlan = [
+      {
+        place: 1,
+        description: 'Первое место',
+        kind: 'currency' as const,
+        quantity: 300_000_000,
+        distribution: 'team' as const,
+      },
+    ]
+    const secondPlan = [
+      {
+        place: 2,
+        description: 'Второе место',
+        kind: 'currency' as const,
+        quantity: 150_000_000,
+        distribution: 'per_player' as const,
+      },
+    ]
+    const draft = await createPvpTournament(deps, organizer, {
+      ...tournament,
+      rewards: firstPlan,
+    })
+    expect(draft.settings).toMatchObject({ rewards: firstPlan })
+
+    const updated = await updateDraftPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+      expectedVersion: draft.version,
+      title: draft.title,
+      description: '',
+      location: '',
+      teamLimit: draft.team_limit,
+      participantLimit: draft.participant_limit,
+      startsAt: '2027-01-01T14:00:00.000Z',
+      registrationClosesAt: '2027-01-01T13:00:00.000Z',
+      rewards: secondPlan,
+    })
+    expect(updated.settings).toMatchObject({ rewards: secondPlan })
+
+    const legacyUpdate = await updateDraftPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+      expectedVersion: updated.version,
+      title: draft.title,
+      description: '',
+      location: '',
+      teamLimit: draft.team_limit,
+      participantLimit: draft.participant_limit,
+      startsAt: '2027-01-01T14:00:00.000Z',
+      registrationClosesAt: '2027-01-01T13:00:00.000Z',
+    })
+    expect(legacyUpdate.settings).toMatchObject({ rewards: secondPlan })
+
+    const cleared = await updateDraftPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+      expectedVersion: legacyUpdate.version,
+      title: draft.title,
+      description: '',
+      location: '',
+      teamLimit: draft.team_limit,
+      participantLimit: draft.participant_limit,
+      startsAt: '2027-01-01T14:00:00.000Z',
+      registrationClosesAt: '2027-01-01T13:00:00.000Z',
+      rewards: [],
+    })
+    expect(cleared.settings).toMatchObject({ rewards: [] })
+  })
+
   it('allows an organizer to edit every draft field but not a published tournament', async () => {
     const organizerUser = await createProfiledUser(db, 'admin')
     const organizer = await actorOf(db, organizerUser.id)

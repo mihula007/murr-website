@@ -247,7 +247,10 @@ export async function deletePvpTournament(
     if (!tournament) {
       throw new ApiError('not_found')
     }
-    if (await pvpRepository.hasStartedMatch(tx, tournamentId)) {
+    if (
+      new Date(tournament.starts_at) <= deps.now() ||
+      (await pvpRepository.hasStartedMatch(tx, tournamentId))
+    ) {
       throw new ApiError('state_conflict')
     }
     await pvpRepository.writeAudit(tx, {
@@ -300,6 +303,7 @@ export async function createPvpTournament(
       settings: {
         description: input.description,
         location: input.location,
+        ...(input.rewards === undefined ? {} : { rewards: input.rewards }),
       } as NonNullable<Json>,
       checkInOpensAt: null,
       checkInClosesAt: null,
@@ -311,7 +315,13 @@ export async function createPvpTournament(
       action: 'created',
       targetKind: 'tournament',
       targetId: tournament.id,
-      details: { format: input.format, title: input.title },
+      details: {
+        format: input.format,
+        title: input.title,
+        ...(input.rewards === undefined
+          ? {}
+          : { rewardPlacesCount: input.rewards.length }),
+      },
     })
     return tournament
   })
@@ -368,6 +378,7 @@ export async function updateDraftPvpTournament(
         ...oldSettings,
         description: input.description,
         location: input.location,
+        ...(input.rewards === undefined ? {} : { rewards: input.rewards }),
       },
       updatedAt: now.toISOString(),
     })
@@ -380,7 +391,12 @@ export async function updateDraftPvpTournament(
       action: 'updated',
       targetKind: 'tournament',
       targetId: tournament.id,
-      details: { fields: 'title,description,location,dates,limits' },
+      details: {
+        fields:
+          input.rewards === undefined
+            ? 'title,description,location,dates,limits'
+            : 'title,description,location,dates,limits,rewards',
+      },
     })
     return updated
   })

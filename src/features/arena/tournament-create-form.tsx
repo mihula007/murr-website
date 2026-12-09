@@ -1,14 +1,16 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { z } from 'zod'
 import {
   pvpTournamentCreateSchema,
   pvpTournamentUpdateSchema,
+  pvpTournamentRewardPlanSchema,
   type PvpFormat,
 } from '@contracts/pvp'
 import { moscowToUtc, utcToMoscow } from '@contracts/moscow-time'
 import {
   CalendarDays,
+  Award,
   ClipboardList,
   Eye,
   LayoutGrid,
@@ -29,6 +31,21 @@ import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard'
 import { formatDateTimeMsk } from '@/lib/format-date'
 import { usePvpAction, type PvpTournament } from './api'
 import arenaTrophy from '@/assets/arena/trophy.png'
+import { ArenaDateTimePicker } from './arena-date-time-picker'
+import { RewardAmountInput } from './reward-amount-input'
+
+type RewardCard = {
+  kind: 'currency' | 'item' | 'resource' | 'other'
+  quantity: string
+  distribution: 'team' | 'per_player'
+  description: string
+}
+const emptyRewardCards: RewardCard[] = [1, 2, 3].map(() => ({
+  kind: 'currency',
+  quantity: '',
+  distribution: 'team',
+  description: '',
+}))
 
 const arenaCreateFormSchema = z
   .object({
@@ -59,7 +76,7 @@ const arenaCreateFormSchema = z
 
 const steps = [
   { title: 'Основное', description: 'Название, описание и место' },
-  { title: 'Участники', description: 'Лимиты команд и игроков' },
+  { title: 'Участники и награды', description: 'Места и призы' },
   { title: 'Проверка', description: 'Предпросмотр и создание' },
 ] as const
 
@@ -117,6 +134,61 @@ export function TournamentCreateForm({
       ? tournament.settings
       : {}
   const isEditing = tournament !== undefined
+  const savedRewards = Array.isArray(existingSettings.rewards)
+    ? (existingSettings.rewards as Array<Record<string, unknown>>)
+    : null
+  const [rewardsEnabled, setRewardsEnabled] = useState(
+    savedRewards === null || savedRewards.length > 0,
+  )
+  const [rewardDirty, setRewardDirty] = useState(false)
+  const [rewardCards, setRewardCards] = useState<RewardCard[]>(() =>
+    emptyRewardCards.map((empty, index) => {
+      const saved = savedRewards?.find((reward) => reward.place === index + 1)
+      if (!saved) {
+        return empty
+      }
+      return {
+        kind:
+          saved.kind === 'item' ||
+          saved.kind === 'resource' ||
+          saved.kind === 'other'
+            ? saved.kind
+            : 'currency',
+        quantity:
+          typeof saved.quantity === 'number' ? String(saved.quantity) : '',
+        distribution:
+          saved.distribution === 'per_player' ? 'per_player' : 'team',
+        description:
+          typeof saved.description === 'string' ? saved.description : '',
+      }
+    }),
+  )
+  const [rewardError, setRewardError] = useState<string | null>(null)
+  const rewardPlanResult = useMemo(() => {
+    if (!rewardsEnabled) {
+      return { success: true as const, data: [] }
+    }
+    const entered = rewardCards
+      .map((card, index) => ({ card, place: index + 1 }))
+      .filter(({ card }) => card.quantity.trim() || card.description.trim())
+    if (!entered.length) {
+      return { success: false as const }
+    }
+    const parsed = pvpTournamentRewardPlanSchema.safeParse(
+      entered.map(({ card, place }) => ({
+        place,
+        kind: card.kind,
+        quantity: Number(
+          card.quantity.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'),
+        ),
+        distribution: card.distribution,
+        description: card.description.trim(),
+      })),
+    )
+    return parsed.success
+      ? { success: true as const, data: parsed.data }
+      : { success: false as const }
+  }, [rewardCards, rewardsEnabled])
   const defaults = {
     format,
     title: tournament?.title ?? '',
@@ -166,6 +238,13 @@ export function TournamentCreateForm({
     },
     onSubmit: async ({ value }) => {
       setServerError(null)
+      if (!rewardPlanResult.success) {
+        setStep(1)
+        setRewardError(
+          'Заполните хотя бы одну награду полностью или отключите награды.',
+        )
+        return
+      }
       const mskToIso = (dateTime: string) => {
         const [date, time] = dateTime.split('T')
         return moscowToUtc(date!, time!).toISOString()
@@ -174,6 +253,7 @@ export function TournamentCreateForm({
         ...value,
         startsAt: mskToIso(value.startsAt),
         registrationClosesAt: mskToIso(value.registrationClosesAt),
+        rewards: rewardPlanResult.success ? rewardPlanResult.data : [],
       }
       const parsed = isEditing
         ? pvpTournamentUpdateSchema.safeParse({
@@ -195,6 +275,7 @@ export function TournamentCreateForm({
           await create.mutateAsync(parsed.data)
         }
         form.reset()
+        setRewardDirty(false)
         onCreated()
       } catch {
         setServerError(
@@ -205,7 +286,7 @@ export function TournamentCreateForm({
       }
     },
   })
-  const { dialog } = useUnsavedChangesGuard(form.state.isDirty)
+  const { dialog } = useUnsavedChangesGuard(form.state.isDirty || rewardDirty)
   const values = useStore(form.store, (state) => state.values)
   const currentStep = steps[step] ?? steps[0]
   const formatLabel = values.format.replace('x', '×')
@@ -221,6 +302,18 @@ export function TournamentCreateForm({
   )
   const teamPlaces = fullTeamCount * playersPerTeam
   const freeParticipants = Math.max(0, safeParticipantLimit - teamPlaces)
+  const rewardTotal = rewardPlanResult.success
+    ? rewardPlanResult.data.reduce(
+        (sum, reward) =>
+          sum + (reward.kind === 'currency' ? reward.quantity : 0),
+        0,
+      )
+    : 0
+  const formatCompactMoney = (value: number) =>
+    new Intl.NumberFormat('ru-RU', {
+      notation: 'compact',
+      maximumFractionDigits: 2,
+    }).format(value)
   const next = () =>
     setStep((current) => Math.min(current + 1, steps.length - 1))
   const previous = () => setStep((current) => Math.max(current - 1, 0))
@@ -243,6 +336,7 @@ export function TournamentCreateForm({
         pendingLabel="Закрываем…"
         onConfirm={async () => {
           form.reset()
+          setRewardDirty(false)
           onCreated()
         }}
       />
@@ -298,12 +392,10 @@ export function TournamentCreateForm({
                     ШАГ {String(step + 1).padStart(2, '0')} /{' '}
                     {String(steps.length).padStart(2, '0')}
                   </p>
-                  <h3 className="m-0 text-xl">
-                    {step === 1 ? 'Участники турнира' : currentStep.title}
-                  </h3>
+                  <h3 className="m-0 text-xl">{currentStep.title}</h3>
                   <p className="m-0 text-sm text-muted-foreground">
                     {step === 1
-                      ? 'Настройте вместимость соревнования'
+                      ? 'Настройте вместимость соревнования и призовой фонд'
                       : currentStep.description}
                   </p>
                 </div>
@@ -393,21 +485,27 @@ export function TournamentCreateForm({
                             form.state.submissionAttempts > 0,
                           )}
                         >
-                          <Input
-                            type="datetime-local"
-                            {...fieldAria(
-                              'arena-start',
+                          <ArenaDateTimePicker
+                            id="arena-start"
+                            title="Начало турнира"
+                            value={field.state.value}
+                            onChange={field.handleChange}
+                            onBlur={field.handleBlur}
+                            ariaInvalid={Boolean(
                               fieldError(
                                 field.state.meta,
                                 form.state.submissionAttempts > 0,
                               ),
                             )}
-                            value={field.state.value}
-                            onBlur={field.handleBlur}
-                            onChange={(event) =>
-                              field.handleChange(event.target.value)
+                            ariaDescribedBy={
+                              fieldError(
+                                field.state.meta,
+                                form.state.submissionAttempts > 0,
+                              )
+                                ? 'arena-start-error'
+                                : undefined
                             }
-                            required
+                            defaultTime="20:00"
                           />
                         </FormField>
                       )}
@@ -422,21 +520,27 @@ export function TournamentCreateForm({
                             form.state.submissionAttempts > 0,
                           )}
                         >
-                          <Input
-                            type="datetime-local"
-                            {...fieldAria(
-                              'arena-close',
+                          <ArenaDateTimePicker
+                            id="arena-close"
+                            title="Окончание регистрации"
+                            value={field.state.value}
+                            onChange={field.handleChange}
+                            onBlur={field.handleBlur}
+                            ariaInvalid={Boolean(
                               fieldError(
                                 field.state.meta,
                                 form.state.submissionAttempts > 0,
                               ),
                             )}
-                            value={field.state.value}
-                            onBlur={field.handleBlur}
-                            onChange={(event) =>
-                              field.handleChange(event.target.value)
+                            ariaDescribedBy={
+                              fieldError(
+                                field.state.meta,
+                                form.state.submissionAttempts > 0,
+                              )
+                                ? 'arena-close-error'
+                                : undefined
                             }
-                            required
+                            defaultTime="19:00"
                           />
                         </FormField>
                       )}
@@ -653,6 +757,180 @@ export function TournamentCreateForm({
                       ? ` ${freeParticipants} ${russianCount(freeParticipants, 'участник останется', 'участника останутся', 'участников останутся')} вне основного состава.`
                       : ' Все места распределяются по основным составам.'}
                   </p>
+                  <section
+                    className="grid gap-3 border-t border-border/70 pt-4"
+                    aria-label="Призовой фонд"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <h4 className="m-0 flex items-center gap-2 text-lg">
+                        <Award size={20} aria-hidden="true" /> Призовой фонд
+                      </h4>
+                      <label className="inline-flex items-center gap-2 text-sm font-semibold">
+                        <input
+                          type="checkbox"
+                          aria-label="С наградами"
+                          checked={rewardsEnabled}
+                          onChange={(event) => {
+                            setRewardsEnabled(event.target.checked)
+                            setRewardDirty(true)
+                            setRewardError(null)
+                          }}
+                        />
+                        С наградами
+                      </label>
+                    </div>
+                    {rewardsEnabled ? (
+                      <div className="grid gap-3 lg:grid-cols-3">
+                        {rewardCards.map((card, index) => (
+                          <article
+                            key={index}
+                            className="grid content-start gap-3 rounded-xl border border-border-accent/70 bg-background/40 p-3"
+                            aria-label={`${index + 1} место`}
+                          >
+                            <h5 className="m-0 flex items-center gap-2 text-base text-primary">
+                              <img
+                                src={arenaTrophy}
+                                alt=""
+                                className="size-12 object-contain"
+                              />{' '}
+                              {index + 1} место
+                            </h5>
+                            <div className="grid gap-2 sm:grid-cols-2">
+                              <label className="grid gap-1 text-xs text-muted-foreground">
+                                Тип награды
+                                <select
+                                  aria-label={`Тип награды ${index + 1} место`}
+                                  className="h-10 rounded-lg border border-border-accent bg-background px-2 text-sm text-foreground"
+                                  value={card.kind}
+                                  onChange={(event) => {
+                                    setRewardCards((current) =>
+                                      current.map((item, itemIndex) =>
+                                        itemIndex === index
+                                          ? {
+                                              ...item,
+                                              kind: event.target
+                                                .value as RewardCard['kind'],
+                                            }
+                                          : item,
+                                      ),
+                                    )
+                                    setRewardDirty(true)
+                                  }}
+                                >
+                                  <option value="currency">Юани</option>
+                                  <option value="item">Предмет</option>
+                                  <option value="resource">Ресурс</option>
+                                  <option value="other">Другое</option>
+                                </select>
+                              </label>
+                              <label
+                                className="grid gap-1 text-xs text-muted-foreground"
+                                htmlFor={`arena-reward-quantity-${index + 1}`}
+                              >
+                                {card.kind === 'currency'
+                                  ? 'Сумма, юаней'
+                                  : 'Количество'}
+                                <RewardAmountInput
+                                  id={`arena-reward-quantity-${index + 1}`}
+                                  label={`Сумма награды ${index + 1} место`}
+                                  value={
+                                    Number(
+                                      card.quantity
+                                        .replace(/[\s\u00a0\u202f]/g, '')
+                                        .replace(',', '.'),
+                                    ) || 0
+                                  }
+                                  onValueChange={(amount) => {
+                                    setRewardCards((current) =>
+                                      current.map((item, itemIndex) =>
+                                        itemIndex === index
+                                          ? {
+                                              ...item,
+                                              quantity: amount
+                                                ? String(amount)
+                                                : '',
+                                            }
+                                          : item,
+                                      ),
+                                    )
+                                    setRewardDirty(true)
+                                  }}
+                                />
+                              </label>
+                            </div>
+                            <label className="grid gap-1 text-xs text-muted-foreground">
+                              Получатель
+                              <select
+                                aria-label={`Получатель награды ${index + 1} место`}
+                                className="h-10 rounded-lg border border-border-accent bg-background px-2 text-sm text-foreground"
+                                value={card.distribution}
+                                onChange={(event) => {
+                                  setRewardCards((current) =>
+                                    current.map((item, itemIndex) =>
+                                      itemIndex === index
+                                        ? {
+                                            ...item,
+                                            distribution: event.target
+                                              .value as RewardCard['distribution'],
+                                          }
+                                        : item,
+                                    ),
+                                  )
+                                  setRewardDirty(true)
+                                }}
+                              >
+                                <option value="team">Команде</option>
+                                <option value="per_player">
+                                  Каждому игроку
+                                </option>
+                              </select>
+                            </label>
+                            <label
+                              className="grid gap-1 text-xs text-muted-foreground"
+                              htmlFor={`arena-reward-description-${index + 1}`}
+                            >
+                              Описание награды
+                              <Input
+                                id={`arena-reward-description-${index + 1}`}
+                                aria-label={`Описание награды ${index + 1} место`}
+                                maxLength={500}
+                                placeholder="Описание приза"
+                                value={card.description}
+                                onChange={(event) => {
+                                  setRewardCards((current) =>
+                                    current.map((item, itemIndex) =>
+                                      itemIndex === index
+                                        ? {
+                                            ...item,
+                                            description: event.target.value,
+                                          }
+                                        : item,
+                                    ),
+                                  )
+                                  setRewardDirty(true)
+                                }}
+                              />
+                            </label>
+                          </article>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="m-0 text-sm text-muted-foreground">
+                        Для этого турнира награды не предусмотрены.
+                      </p>
+                    )}
+                    {rewardError ? (
+                      <p role="alert" className="m-0 text-sm text-destructive">
+                        {rewardError}
+                      </p>
+                    ) : null}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3 text-sm">
+                      <span>Общий денежный призовой фонд</span>
+                      <strong className="text-lg text-primary">
+                        {formatCompactMoney(rewardTotal)} юаней
+                      </strong>
+                    </div>
+                  </section>
                 </div>
               ) : null}
 
@@ -745,6 +1023,17 @@ export function TournamentCreateForm({
                 type="button"
                 onClick={(event) => {
                   event.preventDefault()
+                  if (step === 1 && !rewardPlanResult.success) {
+                    setRewardError(
+                      rewardsEnabled
+                        ? 'Заполните хотя бы одну награду полностью или отключите награды.'
+                        : 'Проверьте данные наград.',
+                    )
+                    return
+                  }
+                  if (step === 1) {
+                    setRewardError(null)
+                  }
                   next()
                 }}
               >

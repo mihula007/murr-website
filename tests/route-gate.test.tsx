@@ -65,7 +65,24 @@ describe('контроль доступа к маршрутам', () => {
           officerPermissions: permissions,
         })
         const allowed = canAccessPath(role, section.path, permissions)
-        if (section.id === 'permissions' || section.id === 'kh') {
+        if (
+          section.id === 'permissions' ||
+          section.id === 'kh' ||
+          section.id === 'arena-3x3' ||
+          section.id === 'arena-6x6' ||
+          section.id === 'arena-hall'
+        ) {
+          if (section.id.startsWith('arena-')) {
+            if (!allowed) {
+              await screen.findByRole('heading', {
+                name: 'Нет доступа',
+              })
+            } else if (role === 'admin') {
+              await screen.findAllByText(section.label)
+            } else {
+              await screen.findByText('Раздел в разработке')
+            }
+          }
           view.unmount()
           continue
         }

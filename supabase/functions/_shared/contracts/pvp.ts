@@ -19,6 +19,31 @@ export const pvpTournamentStateSchema = z.enum(PVP_TOURNAMENT_STATES)
 
 const isoDateTime = z.string().datetime({ offset: true })
 
+export const pvpTournamentRewardPlanSchema = z
+  .array(
+    z.object({
+      place: z.number().int().min(1).max(3),
+      description: z.string().trim().min(1).max(500),
+      kind: z.enum(['currency', 'item', 'resource', 'other']),
+      quantity: z.number().positive().max(1_000_000_000_000),
+      distribution: z.enum(['team', 'per_player']),
+    }),
+  )
+  .max(3)
+  .superRefine((rewards, context) => {
+    const seenPlaces = new Set<number>()
+    rewards.forEach((reward, index) => {
+      if (seenPlaces.has(reward.place)) {
+        context.addIssue({
+          code: 'custom',
+          path: [index, 'place'],
+          message: 'invalid',
+        })
+      }
+      seenPlaces.add(reward.place)
+    })
+  })
+
 export const pvpCursorPageSchema = z.object({
   cursor: z
     .string()
@@ -38,6 +63,7 @@ export const pvpTournamentCreateSchema = z
     participantLimit: z.number().int().min(6).max(1000).default(50),
     startsAt: isoDateTime,
     registrationClosesAt: isoDateTime,
+    rewards: pvpTournamentRewardPlanSchema.optional(),
   })
   .superRefine((value, context) => {
     if (Date.parse(value.registrationClosesAt) >= Date.parse(value.startsAt)) {
@@ -60,6 +86,7 @@ export const pvpTournamentUpdateSchema = z
     participantLimit: z.number().int().min(6).max(1000),
     startsAt: isoDateTime,
     registrationClosesAt: isoDateTime,
+    rewards: pvpTournamentRewardPlanSchema.optional(),
   })
   .superRefine((value, context) => {
     if (Date.parse(value.registrationClosesAt) >= Date.parse(value.startsAt)) {

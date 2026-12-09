@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
 import { useForm } from '@tanstack/react-form'
 import { z } from 'zod'
@@ -19,15 +19,16 @@ import { focusFirstInvalid } from '@/components/form/focus-first-invalid'
 import { EmptyState } from '@/components/states/empty-state'
 import { ErrorState } from '@/components/states/error-state'
 import { LoadingState } from '@/components/states/loading-state'
-import { PageHeader } from '@/components/states/page-header'
 import { Panel } from '@/components/ui/surfaces'
+import { ClassIcon } from '@/features/catalog/class-icon'
+import { useClasses } from '@/features/catalog/use-classes'
 import { formatDate, formatDateTimeMsk } from '@/lib/format-date'
 import { errorMessage, type AppError } from '@/lib/errors'
 import { callApi } from '@/lib/supabase/api'
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard'
 import { useSession } from '@/features/auth/session'
 import { ArenaAdminAccess } from './arena-admin-access'
-import arenaEmblem from '@/assets/arena/emblem.png'
+import { ArenaSectionLayout } from './arena-section-layout'
 import arenaTrophy from '@/assets/arena/trophy.png'
 import {
   useArenaEntries,
@@ -43,6 +44,7 @@ import {
 } from './api'
 import { TournamentCreateForm } from './tournament-create-form'
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog'
+import { RewardAmountInput } from './reward-amount-input'
 
 const stateLabels: Record<string, string> = {
   draft: 'Черновик',
@@ -53,109 +55,6 @@ const stateLabels: Record<string, string> = {
   running: 'Идёт турнир',
   completed: 'Завершён',
   cancelled: 'Отменён',
-}
-
-const rewardGroupSeparators = /[\s\u00a0\u202f]/g
-
-function formatRewardAmount(value: number) {
-  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(
-    value,
-  )
-}
-
-function formatRewardAmountInput(value: string) {
-  const normalized = value
-    .replace(rewardGroupSeparators, '')
-    .replace(',', '.')
-    .replace(/[^\d.]/g, '')
-  if (!normalized) {
-    return ''
-  }
-  const decimalIndex = normalized.indexOf('.')
-  const integerPart =
-    decimalIndex < 0 ? normalized : normalized.slice(0, decimalIndex)
-  const fractionPart =
-    decimalIndex < 0
-      ? null
-      : normalized.slice(decimalIndex + 1).replace(/\./g, '')
-  const integer = Number(integerPart || '0')
-  const groupedInteger = new Intl.NumberFormat('ru-RU', {
-    maximumFractionDigits: 0,
-  }).format(integer)
-  return fractionPart === null
-    ? groupedInteger
-    : `${groupedInteger},${fractionPart.slice(0, 2)}`
-}
-
-function RewardAmountInput({
-  id,
-  label,
-  value,
-  onValueChange,
-}: {
-  id: string
-  label: string
-  value: number
-  onValueChange: (value: number) => void
-}) {
-  const inputRef = useRef<HTMLInputElement>(null)
-  const pendingCaret = useRef<number | null>(null)
-  const [displayValue, setDisplayValue] = useState(() =>
-    formatRewardAmount(value),
-  )
-
-  useLayoutEffect(() => {
-    if (pendingCaret.current === null) {
-      return
-    }
-    inputRef.current?.setSelectionRange(
-      pendingCaret.current,
-      pendingCaret.current,
-    )
-    pendingCaret.current = null
-  }, [displayValue])
-
-  return (
-    <Input
-      ref={inputRef}
-      id={id}
-      aria-label={label}
-      type="text"
-      inputMode="decimal"
-      value={displayValue}
-      onChange={(event) => {
-        const input = event.currentTarget.value
-        const caret = event.currentTarget.selectionStart ?? input.length
-        const charactersBeforeCaret = input
-          .slice(0, caret)
-          .replace(rewardGroupSeparators, '').length
-        const nextDisplay = formatRewardAmountInput(input)
-        let nextCaret = 0
-        let countedCharacters = 0
-        for (let index = 0; index < nextDisplay.length; index += 1) {
-          if (!/[\s\u00a0\u202f]/.test(nextDisplay[index]!)) {
-            countedCharacters += 1
-          }
-          if (countedCharacters >= charactersBeforeCaret) {
-            nextCaret = index + 1
-            break
-          }
-        }
-        pendingCaret.current = nextCaret
-        setDisplayValue(nextDisplay)
-        const normalized = input
-          .replace(rewardGroupSeparators, '')
-          .replace(',', '.')
-          .replace(/[^\d.]/g, '')
-        const parsed = Number(normalized)
-        if (!normalized) {
-          onValueChange(0)
-        } else if (Number.isFinite(parsed)) {
-          onValueChange(parsed)
-        }
-      }}
-    />
-  )
 }
 
 function TournamentCard({
@@ -208,6 +107,7 @@ function TournamentDetails({
 }) {
   const query = useArenaTournament(id)
   const [editing, setEditing] = useState(false)
+  const [renderedAt] = useState(() => Date.now())
   const entries = useArenaEntries(id)
   const teams = useArenaTeams(id)
   const matches = useArenaMatches(id)
@@ -384,7 +284,9 @@ function TournamentDetails({
           ) : null}
         </div>
       ) : null}
-      {canManage && !tournament.has_started_match ? (
+      {canManage &&
+      !tournament.has_started_match &&
+      new Date(tournament.starts_at).getTime() > renderedAt ? (
         <Button
           type="button"
           variant="outline"
@@ -489,7 +391,11 @@ function Collection({
             {keys.map((key) =>
               row[key] == null || row[key] === '' ? null : (
                 <span key={key} className="mr-2">
-                  {String(row[key])}
+                  {key === 'character_class' ? (
+                    <ArenaClassIcon className={String(row[key])} />
+                  ) : (
+                    String(row[key])
+                  )}
                 </span>
               ),
             )}
@@ -505,6 +411,24 @@ function Collection({
   )
 }
 
+function ArenaClassIcon({ className }: { className: string }) {
+  const classes = useClasses()
+  const matched = classes.data?.find(
+    (item) =>
+      item.name.toLocaleLowerCase('ru-RU') ===
+      className.trim().toLocaleLowerCase('ru-RU'),
+  )
+  return matched ? (
+    <span>
+      <span className="sr-only">Класс персонажа: {className}</span>
+      <ClassIcon
+        classId={matched.id}
+        className={className}
+        wrapperClassName="size-7"
+      />
+    </span>
+  ) : null
+}
 function RegistrationPanel({
   tournamentId,
   registered,
@@ -1088,9 +1012,11 @@ function DraftPanel({
             key={String(player.id)}
             className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-secondary/60 p-2"
           >
-            <span>
-              {String(player.character_name ?? 'Участник')} ·{' '}
-              {String(player.character_class ?? '')}
+            <span className="inline-flex items-center gap-2">
+              <span>{String(player.character_name ?? 'Участник')}</span>
+              {typeof player.character_class === 'string' ? (
+                <ArenaClassIcon className={player.character_class} />
+              ) : null}
             </span>
             <Button
               type="button"
@@ -1787,9 +1713,13 @@ function DisputeForm({
 
 export function ArenaPage({ format }: { format: '3x3' | '6x6' }) {
   return (
-    <ArenaAdminAccess sectionId={format === '3x3' ? 'arena-3x3' : 'arena-6x6'}>
-      <ArenaPageContent format={format} />
-    </ArenaAdminAccess>
+    <ArenaSectionLayout active={format}>
+      <ArenaAdminAccess
+        sectionId={format === '3x3' ? 'arena-3x3' : 'arena-6x6'}
+      >
+        <ArenaPageContent format={format} />
+      </ArenaAdminAccess>
+    </ArenaSectionLayout>
   )
 }
 
@@ -1797,26 +1727,34 @@ function ArenaPageContent({ format }: { format: '3x3' | '6x6' }) {
   const { role, hasOfficerPermission } = useAccess()
   const query = useArenaTournaments(format)
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [createOpen, setCreateOpen] = useState(false)
   const items = query.data?.pages.flatMap((page) => page.items) ?? []
   const canOrganize =
     hasRole(role, MANAGER_ROLES) &&
     (role !== 'officer' || hasOfficerPermission('pvp.manage'))
   return (
-    <div className="grid gap-6">
-      <PageHeader
-        title={
-          <span className="flex items-center gap-3">
-            <img
-              src={arenaEmblem}
-              alt=""
-              className="size-12 shrink-0 object-contain sm:size-16"
-            />
-            <span>Murr Arena · {format.replace('x', '×')}</span>
-          </span>
-        }
-        description="Твоя команда. Твоя тактика. Твоя победа. Внутренние PvP-турниры для участников клана."
-      />
-      {canOrganize ? <OrganizerActions format={format} /> : null}
+    <div className="grid min-w-0 gap-5">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <h2 className="m-0 text-2xl">Турниры {format.replace('x', '×')}</h2>
+        {canOrganize ? (
+          <Button
+            type="button"
+            aria-expanded={createOpen}
+            onClick={() => setCreateOpen((open) => !open)}
+          >
+            {createOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+            {createOpen ? 'Скрыть форму' : '＋ Создать турнир'}
+          </Button>
+        ) : null}
+      </div>
+      {canOrganize && createOpen ? (
+        <Panel className="grid gap-3 p-4">
+          <TournamentCreateForm
+            format={format}
+            onCreated={() => setCreateOpen(false)}
+          />
+        </Panel>
+      ) : null}
       {selectedId ? (
         <TournamentDetails
           id={selectedId}
@@ -1896,9 +1834,9 @@ function RewardConfigPanel({
     firstDescription: '',
     secondDescription: '',
     thirdDescription: '',
-    firstKind: 'other' as const,
-    secondKind: 'other' as const,
-    thirdKind: 'other' as const,
+    firstKind: 'currency' as const,
+    secondKind: 'currency' as const,
+    thirdKind: 'currency' as const,
     firstQuantity: 1,
     secondQuantity: 1,
     thirdQuantity: 1,
@@ -2327,36 +2265,5 @@ function RewardPanel({ tournamentId }: { tournamentId: string }) {
         </Button>
       ) : null}
     </section>
-  )
-}
-
-function OrganizerActions({ format }: { format: '3x3' | '6x6' }) {
-  const [open, setOpen] = useState(false)
-  return (
-    <Panel className="grid gap-3 p-4">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="m-0 text-base">Организатору</h2>
-          <p className="m-0 text-sm text-muted-foreground">
-            Создайте внутренний PvP-турнир. Ивент клана не создаётся.
-          </p>
-        </div>
-        <Button
-          type="button"
-          variant="secondary"
-          aria-expanded={open}
-          onClick={() => setOpen((value) => !value)}
-        >
-          {open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}Создать
-          турнир
-        </Button>
-      </div>
-      {open ? (
-        <TournamentCreateForm
-          format={format}
-          onCreated={() => setOpen(false)}
-        />
-      ) : null}
-    </Panel>
   )
 }

@@ -6,6 +6,14 @@ import {
   within,
 } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from '@tanstack/react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { callApi } from '@/lib/supabase/api'
 import { AccessProvider, type AccessRole } from '@/app/access'
@@ -26,13 +34,43 @@ function renderArena(
   role: AccessRole = 'admin',
   officerPermissions: 'pvp.manage'[] = [],
 ) {
+  const rootRoute = createRootRoute({ component: Outlet })
+  const threeRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/arena/3x3',
+    component: () => <ArenaPage format="3x3" />,
+  })
+  const sixRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/arena/6x6',
+    component: () => <ArenaPage format="6x6" />,
+  })
+  const hallRoute = createRoute({
+    getParentRoute: () => rootRoute,
+    path: '/arena/hall',
+    component: () => null,
+  })
+  const router = createRouter({
+    routeTree: rootRoute.addChildren([threeRoute, sixRoute, hallRoute]),
+    history: createMemoryHistory({ initialEntries: [`/arena/${format}`] }),
+  })
   return render(
     <QueryClientProvider client={new QueryClient()}>
       <AccessProvider role={role} officerPermissions={officerPermissions}>
-        <ArenaPage format={format} />
+        <RouterProvider router={router} />
       </AccessProvider>
     </QueryClientProvider>,
   )
+}
+
+async function chooseToday(label: 'Начало (МСК)' | 'Регистрация до (МСК)') {
+  fireEvent.click(screen.getByLabelText(label))
+  fireEvent.click(await screen.findByRole('button', { name: 'Выбрать' }))
+}
+
+async function fillCreateDates() {
+  await chooseToday('Начало (МСК)')
+  await chooseToday('Регистрация до (МСК)')
 }
 
 beforeEach(() => {
@@ -48,10 +86,9 @@ describe('Murr Arena overview', () => {
     ['member', '6x6'],
     ['officer', '6x6'],
     ['master', '6x6'],
-  ] as const)('shows a placeholder to %s on %s', (role, format) => {
+  ] as const)('shows a placeholder to %s on %s', async (role, format) => {
     renderArena(format, role)
-
-    expect(screen.getByText('Раздел в разработке')).toBeVisible()
+    expect(await screen.findByText('Раздел в разработке')).toBeVisible()
     expect(api).not.toHaveBeenCalledWith(
       'pvp/tournament-create',
       expect.anything(),
@@ -101,12 +138,7 @@ describe('Murr Arena overview', () => {
     fireEvent.change(screen.getByLabelText('Название турнира'), {
       target: { value: 'Весенняя арена' },
     })
-    fireEvent.change(screen.getByLabelText('Начало (МСК)'), {
-      target: { value: '2027-01-10T20:00' },
-    })
-    fireEvent.change(screen.getByLabelText('Регистрация до (МСК)'), {
-      target: { value: '2027-01-09T20:00' },
-    })
+    await fillCreateDates()
     expect(
       screen.queryByLabelText('Подтверждение участия'),
     ).not.toBeInTheDocument()
@@ -118,13 +150,32 @@ describe('Murr Arena overview', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
     expect(await screen.findByText('ШАГ 02 / 03')).toBeVisible()
     expect(
-      screen.getByRole('heading', { name: 'Участники турнира' }),
+      screen.getByRole('heading', { name: 'Участники и награды' }),
     ).toBeVisible()
+    expect(screen.getByLabelText('С наградами')).toBeChecked()
+    expect(screen.getByLabelText('Тип награды 1 место')).toHaveTextContent(
+      'Юани',
+    )
+    expect(
+      screen.getByLabelText('Получатель награды 1 место'),
+    ).toHaveTextContent('Команде')
+    expect(screen.getByLabelText('Сумма награды 1 место')).toHaveValue('')
     const capacity = screen.getByRole('region', {
       name: 'Вместимость турнира',
     })
     expect(within(capacity).getByText('48')).toBeVisible()
     expect(within(capacity).getByText('2')).toBeVisible()
+    fireEvent.change(screen.getByLabelText('Описание награды 1 место'), {
+      target: { value: 'Приз победителю' },
+    })
+    fireEvent.change(screen.getByLabelText('Сумма награды 1 место'), {
+      target: { value: '300000000' },
+    })
+    expect(
+      screen.getByText((text) =>
+        text.replace(/\s+/g, ' ').includes('300 млн юаней'),
+      ),
+    ).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
     expect(await screen.findByText('ШАГ 03 / 03')).toBeVisible()
     expect(screen.getByRole('heading', { name: 'Проверка' })).toBeVisible()
@@ -133,16 +184,23 @@ describe('Murr Arena overview', () => {
       expect.anything(),
     )
     expect(screen.getAllByText('Весенняя арена').length).toBeGreaterThan(0)
-    fireEvent.click(
-      screen.getAllByRole('button', { name: 'Создать турнир' })[1]!,
-    )
+    fireEvent.click(screen.getByRole('button', { name: 'Создать турнир' }))
     await waitFor(() =>
       expect(api).toHaveBeenCalledWith(
         'pvp/tournament-create',
         expect.objectContaining({
           format: '3x3',
           title: 'Весенняя арена',
-          startsAt: '2027-01-10T17:00:00.000Z',
+          startsAt: expect.stringMatching(/T17:00:00\.000Z$/),
+          rewards: [
+            {
+              place: 1,
+              description: 'Приз победителю',
+              kind: 'currency',
+              quantity: 300000000,
+              distribution: 'team',
+            },
+          ],
         }),
       ),
     )
@@ -163,10 +221,9 @@ describe('Murr Arena overview', () => {
       await screen.findByRole('button', { name: /создать турнир/i }),
     )
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    fireEvent.click(screen.getByLabelText('С наградами'))
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
-    fireEvent.click(
-      screen.getAllByRole('button', { name: 'Создать турнир' })[1]!,
-    )
+    fireEvent.click(screen.getByRole('button', { name: 'Создать турнир' }))
     expect(
       await screen.findByRole('heading', { name: 'Основное' }),
     ).toBeVisible()
@@ -180,14 +237,14 @@ describe('Murr Arena overview', () => {
     )
   })
 
-  it('uses the 6x6 format defaults in the participant step', async () => {
+  it('uses the 6x6 format defaults in the participants and rewards step', async () => {
     renderArena('6x6', 'admin')
     fireEvent.click(
       await screen.findByRole('button', { name: /создать турнир/i }),
     )
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
     expect(
-      await screen.findByRole('heading', { name: 'Участники турнира' }),
+      await screen.findByRole('heading', { name: 'Участники и награды' }),
     ).toBeVisible()
     expect(screen.getByLabelText('Максимум участников')).toHaveValue(100)
     const capacity = screen.getByRole('region', {
@@ -202,6 +259,70 @@ describe('Murr Arena overview', () => {
     )
     await waitFor(() => expect(within(capacity).getByText('90')).toBeVisible())
     expect(within(capacity).getByText('10')).toBeVisible()
+  })
+
+  it('requires at least one complete reward card when rewards are enabled', async () => {
+    renderArena('3x3', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: /создать турнир/i }),
+    )
+    fireEvent.change(screen.getByLabelText('Название турнира'), {
+      target: { value: 'Турнир с призом' },
+    })
+    await fillCreateDates()
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    expect(
+      await screen.findByRole('heading', { name: 'Участники и награды' }),
+    ).toBeVisible()
+    expect(api).not.toHaveBeenCalledWith(
+      'pvp/tournament-create',
+      expect.anything(),
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Заполните хотя бы одну награду',
+    )
+
+    fireEvent.change(screen.getByLabelText('Описание награды 1 место'), {
+      target: { value: 'Награда без суммы' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Заполните хотя бы одну награду',
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Участники и награды' }),
+    ).toBeVisible()
+    expect(api).not.toHaveBeenCalledWith(
+      'pvp/tournament-create',
+      expect.anything(),
+    )
+  })
+
+  it('creates a tournament without a reward plan when rewards are disabled', async () => {
+    api.mockImplementation(async (route) =>
+      route === 'pvp/tournament-create'
+        ? { id: 'tournament-no-reward' }
+        : { items: [], nextCursor: null },
+    )
+    renderArena('3x3', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: /создать турнир/i }),
+    )
+    fireEvent.change(screen.getByLabelText('Название турнира'), {
+      target: { value: 'Турнир без награды' },
+    })
+    await fillCreateDates()
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    fireEvent.click(screen.getByLabelText('С наградами'))
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Создать турнир' }))
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(
+        'pvp/tournament-create',
+        expect.objectContaining({ rewards: [] }),
+      ),
+    )
   })
 
   it('opens tournament details and loads member collections by cursor', async () => {
@@ -398,6 +519,54 @@ describe('Murr Arena overview', () => {
     ).not.toBeInTheDocument()
   })
 
+  it('does not offer tournament deletion after its scheduled start without a recorded match', async () => {
+    api.mockImplementation(async (route) => {
+      if (route === 'pvp/tournaments') {
+        return {
+          items: [
+            {
+              id: 't-past-start',
+              title: 'Уже начался',
+              format: '3x3',
+              state: 'running',
+              starts_at: '2020-01-10T17:00:00.000Z',
+              registration_closes_at: '2020-01-09T17:00:00.000Z',
+              team_limit: 16,
+              participant_limit: 48,
+              reserve_slots: 0,
+            },
+          ],
+          nextCursor: null,
+        }
+      }
+      if (route === 'pvp/tournament') {
+        return {
+          id: 't-past-start',
+          title: 'Уже начался',
+          format: '3x3',
+          state: 'running',
+          starts_at: '2020-01-10T17:00:00.000Z',
+          registration_closes_at: '2020-01-09T17:00:00.000Z',
+          team_limit: 16,
+          participant_limit: 48,
+          reserve_slots: 0,
+          current_user_registered: false,
+          has_started_match: false,
+        }
+      }
+      return { items: [], nextCursor: null }
+    })
+    renderArena('3x3', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Открыть турнир' }),
+    )
+    await screen.findAllByRole('heading', { name: 'Уже начался', level: 2 })
+    await screen.findByText(/обычное событие клана для турнира не создаётся/i)
+    expect(
+      screen.queryByRole('button', { name: 'Удалить турнир' }),
+    ).not.toBeInTheDocument()
+  })
+
   it('lets the organizer edit a draft and shows the full trophy in the preview', async () => {
     api.mockImplementation(async (route) => {
       if (route === 'pvp/tournaments') {
@@ -414,7 +583,19 @@ describe('Murr Arena overview', () => {
               team_limit: 16,
               participant_limit: 48,
               reserve_slots: 0,
-              settings: { description: 'Описание', location: 'Город свободы' },
+              settings: {
+                description: 'Описание',
+                location: 'Город свободы',
+                rewards: [
+                  {
+                    place: 1,
+                    description: 'Награда победителю',
+                    kind: 'currency',
+                    quantity: 125000,
+                    distribution: 'team',
+                  },
+                ],
+              },
             },
           ],
           nextCursor: null,
@@ -432,7 +613,19 @@ describe('Murr Arena overview', () => {
           team_limit: 16,
           participant_limit: 48,
           reserve_slots: 0,
-          settings: { description: 'Описание', location: 'Город свободы' },
+          settings: {
+            description: 'Описание',
+            location: 'Город свободы',
+            rewards: [
+              {
+                place: 1,
+                description: 'Награда победителю',
+                kind: 'currency',
+                quantity: 125000,
+                distribution: 'team',
+              },
+            ],
+          },
         }
       }
       return { items: [], nextCursor: null }
@@ -452,6 +645,13 @@ describe('Murr Arena overview', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: /Участники/ }))
     expect(screen.getByLabelText('Максимум участников')).toHaveValue(48)
+    expect(screen.getByLabelText('С наградами')).toBeChecked()
+    expect(screen.getByLabelText('Описание награды 1 место')).toHaveValue(
+      'Награда победителю',
+    )
+    expect(screen.getByLabelText('Сумма награды 1 место')).toHaveValue(
+      '125\u00a0000',
+    )
     const trophy = screen
       .getByRole('complementary', {
         name: 'Предпросмотр турнира',
@@ -473,6 +673,15 @@ describe('Murr Arena overview', () => {
           expectedVersion: 1,
           title: 'Исправленное название',
           participantLimit: 48,
+          rewards: [
+            {
+              place: 1,
+              description: 'Награда победителю',
+              kind: 'currency',
+              quantity: 125000,
+              distribution: 'team',
+            },
+          ],
         }),
       ),
     )
@@ -656,7 +865,7 @@ describe('Murr Arena overview', () => {
 
   it('does not show organizer controls to members', async () => {
     renderArena('6x6', 'member')
-    expect(screen.getByText('Раздел в разработке')).toBeVisible()
+    expect(await screen.findByText('Раздел в разработке')).toBeVisible()
     expect(screen.queryByText('Организатору')).not.toBeInTheDocument()
   })
 })
