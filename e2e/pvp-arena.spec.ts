@@ -124,7 +124,7 @@ test('AR: администратор создаёт турнир без обыч
     'Награда в плане',
   )
   await expect(page.getByLabel('Сумма награды 1 место')).toHaveValue('125 000')
-  await page.getByRole('button', { name: 'Отмена' }).click()
+  await details.getByRole('button', { name: 'Отмена' }).click()
   await details.getByRole('button', { name: 'Открыть регистрацию' }).click()
   const listCard = page
     .getByRole('button', { name: `Открыть турнир: ${title}` })
@@ -141,6 +141,13 @@ test('AR: администратор создаёт турнир без обыч
     details.getByRole('heading', { name: 'План наград' }),
   ).toHaveCount(0)
 
+  const tournament = await sql(
+    (db) => db<{ id: string }[]>`
+      select id from app.pvp_tournaments where title = ${title}
+    `,
+  )
+  expect(tournament).toHaveLength(1)
+
   const ordinaryEvents = await sql(
     (db) => db<{ id: string }[]>`
       select id from app.events where title = ${title}
@@ -154,13 +161,17 @@ test('AR: администратор создаёт турнир без обыч
   await confirmation.getByRole('button', { name: 'Удалить турнир' }).click()
   await expect(page.getByRole('heading', { name: title })).toHaveCount(0)
   const deletionAudit = await sql(
-    (db) => db<{ id: number; tournament_id: string | null }[]>`
-      select id, tournament_id from app.pvp_audit
-      where action = 'deleted' and details->>'title' = ${title}
+    (db) => db<
+      { id: number; tournament_id: string | null; title: string | null }[]
+    >`
+      select id, tournament_id, details->>'title' as title from app.pvp_audit
+      where action = 'deleted' and target_kind = 'tournament'
+        and target_id = ${tournament[0]!.id}
     `,
   )
   expect(deletionAudit).toHaveLength(1)
   expect(deletionAudit[0]?.tournament_id).toBeNull()
+  expect(deletionAudit[0]?.title).toBe(title)
 
   const noRewardTitle = `Арена без наград ${randomUUID().slice(0, 8)}`
   await page.getByRole('button', { name: /создать турнир/i }).click()
