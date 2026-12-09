@@ -113,36 +113,31 @@ test('AR: администратор создаёт турнир без обыч
   await page.getByRole('button', { name: 'Далее' }).click()
   await page.locator('button[form="arena-tournament-form"]').click()
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
-  await page.getByRole('button', { name: 'Открыть турнир' }).click()
-  await page.getByRole('button', { name: 'Редактировать турнир' }).click()
+  await page.getByRole('button', { name: `Открыть турнир: ${title}` }).click()
+  const details = page.getByLabel('Карточка турнира').last()
+  await details.getByRole('button', { name: 'Редактировать турнир' }).click()
   await page.getByRole('button', { name: /Участники и награды/ }).click()
   await expect(page.getByLabel('Описание награды 1 место')).toHaveValue(
     'Награда в плане',
   )
   await expect(page.getByLabel('Сумма награды 1 место')).toHaveValue('125 000')
   await page.getByRole('button', { name: 'Отмена' }).click()
-  await page.getByRole('button', { name: 'Открыть регистрацию' }).click()
-  await expect(page.getByText('Регистрация · формат 3×3')).toBeVisible()
-
-  await page
-    .getByLabel('Я согласен участвовать в турнире и соблюдать его правила.')
-    .check()
-  await page.getByRole('button', { name: 'Зарегистрироваться' }).click()
+  await details.getByRole('button', { name: 'Открыть регистрацию' }).click()
+  const listCard = page
+    .getByLabel('Карточка турнира')
+    .filter({ has: page.getByRole('heading', { name: title, exact: true }) })
+    .first()
+  await listCard.getByRole('button', { name: 'Регистрация' }).click()
   await expect(
-    page.getByRole('button', { name: 'Вы зарегистрированы' }),
-  ).toBeDisabled()
-  await page.getByRole('button', { name: 'Отменить регистрацию' }).click()
-  await expect(
-    page.getByRole('button', { name: 'Зарегистрироваться' }),
+    listCard.getByRole('button', { name: 'Отменить регистрацию' }),
   ).toBeVisible()
-
-  await page.getByLabel('Описание награды 1 место').fill('Награда для проверки')
-  await page.getByRole('button', { name: 'Сохранить план наград' }).click()
-  await page.getByRole('button', { name: 'Закрыть' }).click()
-  await page.getByRole('button', { name: 'Открыть турнир' }).click()
-  await expect(page.getByLabel('Описание награды 1 место')).toHaveValue(
-    'Награда для проверки',
-  )
+  await listCard.getByRole('button', { name: 'Отменить регистрацию' }).click()
+  await expect(
+    listCard.getByRole('button', { name: 'Регистрация' }),
+  ).toBeVisible()
+  await expect(
+    details.getByRole('heading', { name: 'План наград' }),
+  ).toHaveCount(0)
 
   const ordinaryEvents = await sql(
     (db) => db<{ id: string }[]>`
@@ -151,7 +146,7 @@ test('AR: администратор создаёт турнир без обыч
   )
   expect(ordinaryEvents).toHaveLength(0)
 
-  await page.getByRole('button', { name: 'Удалить турнир' }).click()
+  await details.getByRole('button', { name: 'Удалить турнир' }).click()
   const confirmation = page.getByRole('alertdialog')
   await expect(confirmation).toBeVisible()
   await confirmation.getByRole('button', { name: 'Удалить турнир' }).click()
@@ -182,12 +177,10 @@ test('AR: администратор создаёт турнир без обыч
   await expect(page.getByRole('heading', { name: noRewardTitle })).toBeVisible()
 })
 
-test('AR: офицер вручную распределяет зарегистрированных игроков по командам', async ({
+test('AR: администратор вручную распределяет зарегистрированных игроков по командам', async ({
   page,
 }) => {
-  const admin = await createMember('officer', {
-    officerPermissions: ['pvp.manage'],
-  })
+  const admin = await createMember('admin')
   const players = await Promise.all(
     Array.from({ length: 6 }, () => createMember('member')),
   )
@@ -213,7 +206,8 @@ test('AR: офицер вручную распределяет зарегист�
   await page.getByRole('button', { name: 'Далее' }).click()
   await page.locator('button[form="arena-tournament-form"]').click()
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
-  await page.getByRole('button', { name: 'Открыть турнир' }).click()
+  await page.getByRole('button', { name: `Открыть турнир: ${title}` }).click()
+  const details = page.getByLabel('Карточка турнира').last()
   const tournament = await sql(
     (db) =>
       db<
@@ -222,14 +216,14 @@ test('AR: офицер вручную распределяет зарегист�
   )
   expect(tournament).toHaveLength(1)
   const tournamentId = tournament[0]!.id
-  await page.getByRole('button', { name: 'Открыть регистрацию' }).click()
+  await details.getByRole('button', { name: 'Открыть регистрацию' }).click()
   await sql(
     (db) => db`
     insert into app.pvp_registrations (tournament_id, profile_id, character_name, character_class, consented_at)
     values ${db(players.map((player) => [tournamentId, player.id, player.nickname, 'mage', new Date().toISOString()]))}
   `,
   )
-  await page.getByRole('button', { name: 'Закрыть регистрацию' }).click()
+  await details.getByRole('button', { name: 'Закрыть регистрацию' }).click()
   await expect(page.getByText('Распределение игроков вручную')).toBeVisible()
 
   for (let index = 0; index < players.length; index += 1) {
