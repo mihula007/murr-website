@@ -1726,22 +1726,40 @@ function ArenaPageContent({ format }: { format: '3x3' | '6x6' }) {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [createDirty, setCreateDirty] = useState(false)
+  const [hideCreateConfirmationOpen, setHideCreateConfirmationOpen] =
+    useState(false)
   const items = query.data?.pages.flatMap((page) => page.items) ?? []
   const canOrganize =
     hasRole(role, MANAGER_ROLES) &&
     (role !== 'officer' || hasOfficerPermission('pvp.manage'))
   return (
     <div className="grid min-w-0 gap-5">
+      <ConfirmActionDialog
+        open={hideCreateConfirmationOpen}
+        onOpenChange={setHideCreateConfirmationOpen}
+        title="Скрыть форму создания?"
+        description="Несохранённые изменения будут потеряны."
+        confirmLabel="Скрыть форму"
+        pendingLabel="Скрываем…"
+        onConfirm={async () => {
+          setCreateDirty(false)
+          setCreateOpen(false)
+        }}
+      />
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
         <h2 className="m-0 text-2xl">Турниры {format.replace('x', '×')}</h2>
         {canOrganize ? (
           <Button
             type="button"
             aria-expanded={createOpen}
-            disabled={createOpen && createDirty}
             onClick={() => {
-              setCreateOpen((open) => !open)
-              setCreateDirty(false)
+              if (!createOpen) {
+                setCreateOpen(true)
+              } else if (createDirty) {
+                setHideCreateConfirmationOpen(true)
+              } else {
+                setCreateOpen(false)
+              }
             }}
           >
             {createOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
