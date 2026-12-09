@@ -50,7 +50,7 @@ test('AR: администратор видит рабочие страницы 
   ] as const) {
     await page.goto(`./#/arena/${format}`)
     await expect(
-      page.getByRole('heading', { name: `Murr Arena · ${label}` }),
+      page.getByRole('heading', { name: `Турниры ${label}` }),
     ).toBeVisible()
     await expect(
       page.getByRole('combobox', { name: 'Фильтр турниров' }),
@@ -113,11 +113,14 @@ test('AR: администратор создаёт турнир без обыч
   await page.getByRole('button', { name: 'Далее' }).click()
   await page.locator('button[form="arena-tournament-form"]').click()
   await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  await page.getByRole('button', { name: 'Открыть турнир' }).click()
+  await page.getByRole('button', { name: 'Редактировать турнир' }).click()
+  await page.getByRole('button', { name: /Участники и награды/ }).click()
   await expect(page.getByLabel('Описание награды 1 место')).toHaveValue(
     'Награда в плане',
   )
   await expect(page.getByLabel('Сумма награды 1 место')).toHaveValue('125 000')
-  await page.getByRole('button', { name: 'Открыть турнир' }).click()
+  await page.getByRole('button', { name: 'Отмена' }).click()
   await page.getByRole('button', { name: 'Открыть регистрацию' }).click()
   await expect(page.getByText('Регистрация · формат 3×3')).toBeVisible()
 

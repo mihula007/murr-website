@@ -247,10 +247,7 @@ export async function deletePvpTournament(
     if (!tournament) {
       throw new ApiError('not_found')
     }
-    if (
-      new Date(tournament.starts_at) <= deps.now() ||
-      (await pvpRepository.hasStartedMatch(tx, tournamentId))
-    ) {
+    if (await pvpRepository.hasStartedMatch(tx, tournamentId)) {
       throw new ApiError('state_conflict')
     }
     await pvpRepository.writeAudit(tx, {

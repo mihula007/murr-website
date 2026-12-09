@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm, useStore } from '@tanstack/react-form'
 import { z } from 'zod'
 import {
@@ -111,10 +111,12 @@ function russianCount(count: number, one: string, few: string, many: string) {
 export function TournamentCreateForm({
   format,
   onCreated,
+  onDirtyChange,
   tournament,
 }: {
   format: PvpFormat
   onCreated: () => void
+  onDirtyChange?: (dirty: boolean) => void
   tournament?: PvpTournament
 }) {
   const [serverError, setServerError] = useState<string | null>(null)
@@ -170,7 +172,13 @@ export function TournamentCreateForm({
     }
     const entered = rewardCards
       .map((card, index) => ({ card, place: index + 1 }))
-      .filter(({ card }) => card.quantity.trim() || card.description.trim())
+      .filter(
+        ({ card }) =>
+          card.quantity.trim() ||
+          card.description.trim() ||
+          card.kind !== 'currency' ||
+          card.distribution !== 'team',
+      )
     if (!entered.length) {
       return { success: false as const }
     }
@@ -238,7 +246,7 @@ export function TournamentCreateForm({
     },
     onSubmit: async ({ value }) => {
       setServerError(null)
-      if (!rewardPlanResult.success) {
+      if ((!isEditing || rewardDirty) && !rewardPlanResult.success) {
         setStep(1)
         setRewardError(
           'Заполните хотя бы одну награду полностью или отключите награды.',
@@ -253,7 +261,9 @@ export function TournamentCreateForm({
         ...value,
         startsAt: mskToIso(value.startsAt),
         registrationClosesAt: mskToIso(value.registrationClosesAt),
-        rewards: rewardPlanResult.success ? rewardPlanResult.data : [],
+        ...(!isEditing || rewardDirty
+          ? { rewards: rewardPlanResult.success ? rewardPlanResult.data : [] }
+          : {}),
       }
       const parsed = isEditing
         ? pvpTournamentUpdateSchema.safeParse({
@@ -287,6 +297,10 @@ export function TournamentCreateForm({
     },
   })
   const { dialog } = useUnsavedChangesGuard(form.state.isDirty || rewardDirty)
+  const hasUnsavedChanges = form.state.isDirty || rewardDirty
+  useEffect(() => {
+    onDirtyChange?.(hasUnsavedChanges)
+  }, [hasUnsavedChanges, onDirtyChange])
   const values = useStore(form.store, (state) => state.values)
   const currentStep = steps[step] ?? steps[0]
   const formatLabel = values.format.replace('x', '×')
@@ -302,13 +316,15 @@ export function TournamentCreateForm({
   )
   const teamPlaces = fullTeamCount * playersPerTeam
   const freeParticipants = Math.max(0, safeParticipantLimit - teamPlaces)
-  const rewardTotal = rewardPlanResult.success
-    ? rewardPlanResult.data.reduce(
-        (sum, reward) =>
-          sum + (reward.kind === 'currency' ? reward.quantity : 0),
-        0,
-      )
-    : 0
+  const rewardTotal = rewardCards.reduce((sum, reward) => {
+    const quantity = Number(
+      reward.quantity.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'),
+    )
+    return (
+      sum +
+      (reward.kind === 'currency' && Number.isFinite(quantity) ? quantity : 0)
+    )
+  }, 0)
   const formatCompactMoney = (value: number) =>
     new Intl.NumberFormat('ru-RU', {
       notation: 'compact',
@@ -791,7 +807,7 @@ export function TournamentCreateForm({
                               <img
                                 src={arenaTrophy}
                                 alt=""
-                                className="size-12 object-contain"
+                                className={`size-12 object-contain ${index === 1 ? 'grayscale brightness-125' : index === 2 ? 'sepia saturate-150 brightness-90' : ''}`}
                               />{' '}
                               {index + 1} место
                             </h5>
@@ -840,15 +856,14 @@ export function TournamentCreateForm({
                                         .replace(',', '.'),
                                     ) || 0
                                   }
-                                  onValueChange={(amount) => {
+                                  onValueChange={() => {}}
+                                  onRawValueChange={(amount) => {
                                     setRewardCards((current) =>
                                       current.map((item, itemIndex) =>
                                         itemIndex === index
                                           ? {
                                               ...item,
-                                              quantity: amount
-                                                ? String(amount)
-                                                : '',
+                                              quantity: amount,
                                             }
                                           : item,
                                       ),
@@ -1011,7 +1026,9 @@ export function TournamentCreateForm({
                 type="button"
                 variant="ghost"
                 onClick={() =>
-                  form.state.isDirty ? setCancelOpen(true) : onCreated()
+                  form.state.isDirty || rewardDirty
+                    ? setCancelOpen(true)
+                    : onCreated()
                 }
               >
                 Отмена
@@ -1023,7 +1040,11 @@ export function TournamentCreateForm({
                 type="button"
                 onClick={(event) => {
                   event.preventDefault()
-                  if (step === 1 && !rewardPlanResult.success) {
+                  if (
+                    step === 1 &&
+                    (!isEditing || rewardDirty) &&
+                    !rewardPlanResult.success
+                  ) {
                     setRewardError(
                       rewardsEnabled
                         ? 'Заполните хотя бы одну награду полностью или отключите награды.'

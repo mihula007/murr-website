@@ -269,6 +269,7 @@ describe('Murr Arena overview', () => {
     fireEvent.change(screen.getByLabelText('Название турнира'), {
       target: { value: 'Турнир с призом' },
     })
+    expect(screen.getByRole('button', { name: /Скрыть форму/ })).toBeDisabled()
     await fillCreateDates()
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
@@ -293,6 +294,35 @@ describe('Murr Arena overview', () => {
     expect(
       await screen.findByRole('heading', { name: 'Участники и награды' }),
     ).toBeVisible()
+    expect(api).not.toHaveBeenCalledWith(
+      'pvp/tournament-create',
+      expect.anything(),
+    )
+  })
+
+  it('rejects a partially configured extra reward card instead of dropping it', async () => {
+    renderArena('3x3', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: /создать турнир/i }),
+    )
+    fireEvent.change(screen.getByLabelText('Название турнира'), {
+      target: { value: 'Турнир с частичным призом' },
+    })
+    await fillCreateDates()
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    fireEvent.change(screen.getByLabelText('Описание награды 1 место'), {
+      target: { value: 'Полный приз' },
+    })
+    fireEvent.change(screen.getByLabelText('Сумма награды 1 место'), {
+      target: { value: '100' },
+    })
+    fireEvent.change(screen.getByLabelText('Тип награды 2 место'), {
+      target: { value: 'item' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Заполните хотя бы одну награду полностью',
+    )
     expect(api).not.toHaveBeenCalledWith(
       'pvp/tournament-create',
       expect.anything(),
@@ -519,7 +549,7 @@ describe('Murr Arena overview', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('does not offer tournament deletion after its scheduled start without a recorded match', async () => {
+  it('allows tournament deletion after its scheduled start without a recorded match', async () => {
     api.mockImplementation(async (route) => {
       if (route === 'pvp/tournaments') {
         return {
@@ -562,9 +592,7 @@ describe('Murr Arena overview', () => {
     )
     await screen.findAllByRole('heading', { name: 'Уже начался', level: 2 })
     await screen.findByText(/обычное событие клана для турнира не создаётся/i)
-    expect(
-      screen.queryByRole('button', { name: 'Удалить турнир' }),
-    ).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Удалить турнир' })).toBeVisible()
   })
 
   it('lets the organizer edit a draft and shows the full trophy in the preview', async () => {
@@ -586,15 +614,6 @@ describe('Murr Arena overview', () => {
               settings: {
                 description: 'Описание',
                 location: 'Город свободы',
-                rewards: [
-                  {
-                    place: 1,
-                    description: 'Награда победителю',
-                    kind: 'currency',
-                    quantity: 125000,
-                    distribution: 'team',
-                  },
-                ],
               },
             },
           ],
@@ -616,15 +635,6 @@ describe('Murr Arena overview', () => {
           settings: {
             description: 'Описание',
             location: 'Город свободы',
-            rewards: [
-              {
-                place: 1,
-                description: 'Награда победителю',
-                kind: 'currency',
-                quantity: 125000,
-                distribution: 'team',
-              },
-            ],
           },
         }
       }
@@ -646,12 +656,8 @@ describe('Murr Arena overview', () => {
     fireEvent.click(screen.getByRole('button', { name: /Участники/ }))
     expect(screen.getByLabelText('Максимум участников')).toHaveValue(48)
     expect(screen.getByLabelText('С наградами')).toBeChecked()
-    expect(screen.getByLabelText('Описание награды 1 место')).toHaveValue(
-      'Награда победителю',
-    )
-    expect(screen.getByLabelText('Сумма награды 1 место')).toHaveValue(
-      '125\u00a0000',
-    )
+    expect(screen.getByLabelText('Описание награды 1 место')).toHaveValue('')
+    expect(screen.getByLabelText('Сумма награды 1 место')).toHaveValue('')
     const trophy = screen
       .getByRole('complementary', {
         name: 'Предпросмотр турнира',
@@ -673,17 +679,12 @@ describe('Murr Arena overview', () => {
           expectedVersion: 1,
           title: 'Исправленное название',
           participantLimit: 48,
-          rewards: [
-            {
-              place: 1,
-              description: 'Награда победителю',
-              kind: 'currency',
-              quantity: 125000,
-              distribution: 'team',
-            },
-          ],
         }),
       ),
+    )
+    expect(api).toHaveBeenCalledWith(
+      'pvp/tournament-update',
+      expect.not.objectContaining({ rewards: expect.anything() }),
     )
   })
 
@@ -772,6 +773,12 @@ describe('Murr Arena overview', () => {
     )
     expect(screen.getByLabelText('Сумма или количество 1 место')).toHaveValue(
       '250 000',
+    )
+    expect(screen.getByLabelText('Сумма или количество 2 место')).toHaveValue(
+      '',
+    )
+    expect(screen.getByLabelText('Сумма или количество 3 место')).toHaveValue(
+      '',
     )
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
       configurable: true,

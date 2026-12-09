@@ -29,11 +29,13 @@ export function RewardAmountInput({
   label,
   value,
   onValueChange,
+  onRawValueChange,
 }: {
   id: string
   label: string
   value: number
   onValueChange: (value: number) => void
+  onRawValueChange?: (value: string) => void
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
   const pendingCaret = useRef<number | null>(null)
@@ -80,12 +82,10 @@ export function RewardAmountInput({
         }
         pendingCaret.current = nextCaret
         setDisplayValue(next)
-        const normalized = input
-          .replace(separators, '')
-          .replace(',', '.')
-          .replace(/[^\d.]/g, '')
+        const normalized = next.replace(separators, '').replace(',', '.')
         const parsed = Number(normalized)
         onValueChange(normalized && Number.isFinite(parsed) ? parsed : 0)
+        onRawValueChange?.(normalized)
       }}
     />
   )

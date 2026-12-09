@@ -252,7 +252,7 @@ describe('Murr Arena tournament details and deletion', () => {
     ).rejects.toMatchObject({ code: 'state_conflict' })
   })
 
-  it('rejects deletion after the scheduled tournament start even if no match was recorded', async () => {
+  it('allows deletion after the scheduled tournament start when no match was recorded', async () => {
     const organizerUser = await createProfiledUser(db, 'admin')
     const organizer = await actorOf(db, organizerUser.id)
     const created = await createPvpTournament(deps, organizer, tournament)
@@ -262,7 +262,7 @@ describe('Murr Arena tournament details and deletion', () => {
       callPvp('pvp/tournament-delete', organizer, {
         tournamentId: created.id,
       }),
-    ).rejects.toMatchObject({ code: 'state_conflict' })
+    ).resolves.toEqual({ deleted: true })
   })
 
   it('rejects tournament deletion by a member without organizer permission', async () => {

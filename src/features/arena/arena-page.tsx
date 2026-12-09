@@ -107,7 +107,6 @@ function TournamentDetails({
 }) {
   const query = useArenaTournament(id)
   const [editing, setEditing] = useState(false)
-  const [renderedAt] = useState(() => Date.now())
   const entries = useArenaEntries(id)
   const teams = useArenaTeams(id)
   const matches = useArenaMatches(id)
@@ -284,9 +283,7 @@ function TournamentDetails({
           ) : null}
         </div>
       ) : null}
-      {canManage &&
-      !tournament.has_started_match &&
-      new Date(tournament.starts_at).getTime() > renderedAt ? (
+      {canManage && !tournament.has_started_match ? (
         <Button
           type="button"
           variant="outline"
@@ -1728,6 +1725,7 @@ function ArenaPageContent({ format }: { format: '3x3' | '6x6' }) {
   const query = useArenaTournaments(format)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
+  const [createDirty, setCreateDirty] = useState(false)
   const items = query.data?.pages.flatMap((page) => page.items) ?? []
   const canOrganize =
     hasRole(role, MANAGER_ROLES) &&
@@ -1740,7 +1738,11 @@ function ArenaPageContent({ format }: { format: '3x3' | '6x6' }) {
           <Button
             type="button"
             aria-expanded={createOpen}
-            onClick={() => setCreateOpen((open) => !open)}
+            disabled={createOpen && createDirty}
+            onClick={() => {
+              setCreateOpen((open) => !open)
+              setCreateDirty(false)
+            }}
           >
             {createOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
             {createOpen ? 'Скрыть форму' : '＋ Создать турнир'}
@@ -1751,7 +1753,11 @@ function ArenaPageContent({ format }: { format: '3x3' | '6x6' }) {
         <Panel className="grid gap-3 p-4">
           <TournamentCreateForm
             format={format}
-            onCreated={() => setCreateOpen(false)}
+            onCreated={() => {
+              setCreateDirty(false)
+              setCreateOpen(false)
+            }}
+            onDirtyChange={setCreateDirty}
           />
         </Panel>
       ) : null}
@@ -1837,9 +1843,9 @@ function RewardConfigPanel({
     firstKind: 'currency' as const,
     secondKind: 'currency' as const,
     thirdKind: 'currency' as const,
-    firstQuantity: 1,
-    secondQuantity: 1,
-    thirdQuantity: 1,
+    firstQuantity: 0,
+    secondQuantity: 0,
+    thirdQuantity: 0,
     firstDistribution: 'team' as const,
     secondDistribution: 'team' as const,
     thirdDistribution: 'team' as const,
@@ -1888,9 +1894,9 @@ function RewardConfigPanel({
           firstKind: z.enum(['currency', 'item', 'resource', 'other']),
           secondKind: z.enum(['currency', 'item', 'resource', 'other']),
           thirdKind: z.enum(['currency', 'item', 'resource', 'other']),
-          firstQuantity: z.number().positive(),
-          secondQuantity: z.number().positive(),
-          thirdQuantity: z.number().positive(),
+          firstQuantity: z.number().min(0),
+          secondQuantity: z.number().min(0),
+          thirdQuantity: z.number().min(0),
           firstDistribution: z.enum(['team', 'per_player']),
           secondDistribution: z.enum(['team', 'per_player']),
           thirdDistribution: z.enum(['team', 'per_player']),
@@ -1903,6 +1909,13 @@ function RewardConfigPanel({
               value.thirdDescription,
             ].some((item) => item.trim()),
           { message: 'Укажите хотя бы одну награду' },
+        )
+        .refine(
+          (value) =>
+            (!value.firstDescription.trim() || value.firstQuantity > 0) &&
+            (!value.secondDescription.trim() || value.secondQuantity > 0) &&
+            (!value.thirdDescription.trim() || value.thirdQuantity > 0),
+          { message: 'Для награды укажите сумму или количество больше нуля' },
         ),
     },
     onSubmitInvalid: focusFirstInvalid,
@@ -2141,7 +2154,9 @@ function RewardConfigPanel({
               { kind: values.secondKind, quantity: values.secondQuantity },
               { kind: values.thirdKind, quantity: values.thirdQuantity },
             ]
-              .filter((reward) => reward.kind === 'currency')
+              .filter(
+                (reward) => reward.kind === 'currency' && reward.quantity > 0,
+              )
               .reduce((total, reward) => total + reward.quantity, 0)
             const formattedPrizeFund = new Intl.NumberFormat('ru-RU', {
               notation: 'compact',
