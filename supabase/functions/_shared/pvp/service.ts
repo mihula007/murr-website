@@ -3000,7 +3000,7 @@ const rewardPlanSchema = z
   .array(
     z.object({
       place: z.number().int().positive().max(100),
-      description: z.string().trim().min(1).max(500),
+      description: z.string().trim().max(500),
       kind: z.enum(['currency', 'item', 'resource', 'other']),
       quantity: z.number().positive().max(1_000_000_000_000),
       distribution: z.enum(['team', 'per_player']),
@@ -3425,7 +3425,7 @@ export async function issuePvpReward(
       actorId: organizer.userId,
       kind: 'pvp_reward',
       title: 'Отмечена выдача награды за PvP-турнир',
-      body: reward.description,
+      body: reward.description || `Награда за ${reward.place} место турнира`,
       source: { kind: 'pvp_reward_issued', id: reward.id },
       target: { kind: 'pvp_tournament', id: tournament.id },
     })

@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(54);
+select plan(55);
 
 select has_table('app', 'pvp_tournaments', 'таблица турниров создана');
 select has_table('app', 'pvp_registrations', 'таблица регистраций создана');
@@ -14,6 +14,15 @@ select has_table('app', 'pvp_round_scores', 'таблица раундов со�
 select has_table('app', 'pvp_match_lineups', 'таблица составов матчей создана');
 select has_table('app', 'pvp_disputes', 'таблица споров создана');
 select has_table('app', 'pvp_rewards', 'таблица наград создана');
+select ok(
+  exists (
+    select 1 from pg_constraint
+    where conrelid = 'app.pvp_rewards'::regclass
+      and conname = 'pvp_rewards_description_length'
+      and pg_get_constraintdef(oid) ilike '%length(btrim(description)) <= 500%'
+  ),
+  'описание награды необязательно и ограничено 500 символами'
+);
 select has_table('app', 'pvp_audit', 'таблица истории Arena создана');
 select has_table('app', 'pvp_team_results', 'итоги команд хранятся отдельными записями');
 select has_table('app', 'pvp_player_results', 'личная история участников хранится отдельно');

@@ -23,7 +23,7 @@ export const pvpTournamentRewardPlanSchema = z
   .array(
     z.object({
       place: z.number().int().min(1).max(3),
-      description: z.string().trim().min(1).max(500),
+      description: z.string().trim().max(500),
       kind: z.enum(['currency', 'item', 'resource', 'other']),
       quantity: z.number().positive().max(1_000_000_000_000),
       distribution: z.enum(['team', 'per_player']),

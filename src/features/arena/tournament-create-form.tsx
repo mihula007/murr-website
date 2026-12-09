@@ -904,7 +904,7 @@ export function TournamentCreateForm({
                               className="grid gap-1 text-xs text-muted-foreground"
                               htmlFor={`arena-reward-description-${index + 1}`}
                             >
-                              Описание награды
+                              Описание награды (необязательно)
                               <Input
                                 id={`arena-reward-description-${index + 1}`}
                                 aria-label={`Описание награды ${index + 1} место`}

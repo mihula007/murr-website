@@ -1921,19 +1921,10 @@ function RewardConfigPanel({
         })
         .refine(
           (value) =>
-            [
-              value.firstDescription,
-              value.secondDescription,
-              value.thirdDescription,
-            ].some((item) => item.trim()),
-          { message: 'Укажите хотя бы одну награду' },
-        )
-        .refine(
-          (value) =>
-            (!value.firstDescription.trim() || value.firstQuantity > 0) &&
-            (!value.secondDescription.trim() || value.secondQuantity > 0) &&
-            (!value.thirdDescription.trim() || value.thirdQuantity > 0),
-          { message: 'Для награды укажите сумму или количество больше нуля' },
+            value.firstQuantity > 0 ||
+            value.secondQuantity > 0 ||
+            value.thirdQuantity > 0,
+          { message: 'Укажите сумму или количество хотя бы одной награды' },
         ),
     },
     onSubmitInvalid: focusFirstInvalid,
@@ -1961,7 +1952,7 @@ function RewardConfigPanel({
           distribution: value.thirdDistribution,
         },
       ]
-        .filter((prize) => prize.description.trim())
+        .filter((prize) => prize.quantity > 0)
         .map((prize) => ({ ...prize, description: prize.description.trim() }))
       await save.mutateAsync({ tournamentId, rewards })
     },
@@ -2143,7 +2134,7 @@ function RewardConfigPanel({
                         className="shrink-0 text-primary"
                         aria-hidden="true"
                       />
-                      Описание награды
+                      Описание награды (необязательно)
                     </label>
                     <form.Field name={descriptionName}>
                       {(field) => (
