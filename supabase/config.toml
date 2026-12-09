@@ -4,15 +4,15 @@ project_id = "murr-website"
 
 [api]
 enabled = true
-port = 54321
+port = 56431
 schemas = ["public"]
 extra_search_path = ["public", "extensions"]
 max_rows = 1000
 auto_expose_new_tables = false
 
 [db]
-port = 54322
-shadow_port = 54320
+port = 56432
+shadow_port = 56430
 major_version = 17
 
 [db.migrations]
@@ -28,12 +28,12 @@ enabled = true
 
 [studio]
 enabled = true
-port = 54323
+port = 56433
 api_url = "http://127.0.0.1"
 
 [local_smtp]
 enabled = true
-port = 54324
+port = 56434
 
 [storage]
 enabled = true

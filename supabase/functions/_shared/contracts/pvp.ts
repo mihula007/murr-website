@@ -63,6 +63,8 @@ export const pvpTournamentCreateSchema = z
     participantLimit: z.number().int().min(6).max(1000).default(50),
     startsAt: isoDateTime,
     registrationClosesAt: isoDateTime,
+    teamFormation: z.enum(['mpi', 'manual']).optional(),
+    responsibleProfileId: z.uuid().optional(),
     rewards: pvpTournamentRewardPlanSchema.optional(),
   })
   .superRefine((value, context) => {
@@ -86,6 +88,8 @@ export const pvpTournamentUpdateSchema = z
     participantLimit: z.number().int().min(6).max(1000),
     startsAt: isoDateTime,
     registrationClosesAt: isoDateTime,
+    teamFormation: z.enum(['mpi', 'manual']).optional(),
+    responsibleProfileId: z.uuid().optional(),
     rewards: pvpTournamentRewardPlanSchema.optional(),
   })
   .superRefine((value, context) => {

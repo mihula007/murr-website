@@ -12,14 +12,39 @@ import { arenaKeys } from './query-keys'
 
 import type { Database } from '../../../supabase/functions/_shared/db/database.types'
 export type PvpTournament = Database['app']['Tables']['pvp_tournaments']['Row']
+export type PvpTournamentListItem = PvpTournament & {
+  registration_count: number
+  current_user_registered: boolean
+  registration_open: boolean
+  registration_available: boolean
+  current_user_can_cancel_registration: boolean
+}
 export type PvpTournamentDetails = PvpTournament & {
   current_user_registered: boolean
   current_user_can_cancel_registration: boolean
   has_started_match: boolean
 }
 export type PvpTournamentList = {
-  items: PvpTournament[]
+  items: PvpTournamentListItem[]
   nextCursor: string | null
+}
+
+export type PvpResponsibleManager = {
+  id: string
+  nickname: string
+  role: 'admin' | 'master' | 'officer'
+}
+
+export function useArenaResponsibleManagers(enabled = true) {
+  return useQuery({
+    queryKey: ['arena', 'responsible-managers'],
+    queryFn: () =>
+      callApi<{
+        items: PvpResponsibleManager[]
+        currentProfileId: string
+      }>('pvp/eligible-organizers'),
+    enabled,
+  })
 }
 
 export function useArenaTournaments(

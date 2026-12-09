@@ -241,6 +241,7 @@ import {
   invitePvpTeamMember,
   leavePvpTeam,
   listPvpTournaments,
+  listPvpResponsibleManagers,
   lockPvpTeamRoster,
   publishPvpTournament,
   previewPvpBalance,
@@ -445,6 +446,8 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
       templateNextDate(deps, actor, body),
     'pvp/tournaments': ({ actor, body }) =>
       listPvpTournaments(deps, actor, body),
+    'pvp/eligible-organizers': ({ actor }) =>
+      listPvpResponsibleManagers(deps, actor),
     'pvp/tournament': ({ actor, body }) => getPvpTournament(deps, actor, body),
     'pvp/tournament-create': ({ actor, body }) =>
       createPvpTournament(deps, actor, body),

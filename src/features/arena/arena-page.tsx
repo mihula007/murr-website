@@ -3,12 +3,9 @@ import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
 import { useForm } from '@tanstack/react-form'
 import { z } from 'zod'
 import {
-  CalendarDays,
   ChevronDown,
   ChevronUp,
-  Coins,
   FilePenLine,
-  Gift,
   Users,
 } from 'lucide-react'
 import { hasRole, MANAGER_ROLES, useAccess } from '@/app/access'
@@ -33,6 +30,7 @@ import arenaTrophy from '@/assets/arena/trophy.png'
 import {
   useArenaEntries,
   useArenaMatches,
+  useArenaResponsibleManagers,
   useArenaMatch,
   useArenaRewards,
   useArenaRoster,
@@ -40,11 +38,11 @@ import {
   useArenaTournament,
   useArenaTournaments,
   usePvpAction,
-  type PvpTournament,
+  type PvpTournamentListItem,
 } from './api'
 import { TournamentCreateForm } from './tournament-create-form'
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog'
-import { RewardAmountInput } from './reward-amount-input'
+import { VirtualList, pagingOf } from '@/components/virtual-list'
 
 const stateLabels: Record<string, string> = {
   draft: 'Черновик',
@@ -60,40 +58,187 @@ const stateLabels: Record<string, string> = {
 function TournamentCard({
   tournament,
   onOpen,
+  canManage,
+  managers,
 }: {
-  tournament: PvpTournament
+  tournament: PvpTournamentListItem
   onOpen: (id: string) => void
+  canManage: boolean
+  managers: Array<{ id: string; nickname: string }>
 }) {
+  const [participantsOpen, setParticipantsOpen] = useState(false)
+  const entries = useArenaEntries(tournament.id, participantsOpen)
+  const publish = usePvpAction<{ tournamentId: string }, unknown>(
+    'pvp/tournament-publish',
+    tournament.id,
+  )
+  const closeRegistration = usePvpAction<
+    { tournamentId: string; state: string },
+    unknown
+  >('pvp/tournament-transition', tournament.id)
+  const register = usePvpAction<
+    { tournamentId: string; consent: true },
+    unknown
+  >('pvp/register', tournament.id)
+  const cancelRegistration = usePvpAction<{ tournamentId: string }, unknown>(
+    'pvp/cancel-registration',
+    tournament.id,
+  )
+  const settings =
+    typeof tournament.settings === 'object' &&
+    tournament.settings !== null &&
+    !Array.isArray(tournament.settings)
+      ? (tournament.settings as Record<string, unknown>)
+      : {}
+  const rewards = Array.isArray(settings.rewards)
+    ? (settings.rewards as Array<Record<string, unknown>>)
+    : []
+  const prizeFund = rewards.reduce((sum, reward) => {
+    const quantity = Number(reward.quantity)
+    return reward.kind === 'currency' && Number.isFinite(quantity)
+      ? sum + quantity
+      : sum
+  }, 0)
+  const prizeFundLabel = new Intl.NumberFormat('ru-RU').format(prizeFund)
+  const responsibleId =
+    typeof settings.responsibleProfileId === 'string'
+      ? settings.responsibleProfileId
+      : tournament.created_by
+  const responsible = managers.find((manager) => manager.id === responsibleId)
+  const formation = settings.teamFormation === 'manual' ? 'Вручную офицером' : 'Рандом по MPI'
+  const entriesRows = entries.data?.pages.flatMap((page) => page.items) ?? []
+  const stateLabel = tournament.state === 'registration'
+    ? 'Регистрация открыта'
+    : stateLabels[tournament.state] ?? tournament.state
+
   return (
-    <Panel className="grid gap-3 p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="grid gap-1">
-          <h2 className="m-0 text-xl">{tournament.title}</h2>
-          <span className="text-sm text-muted-foreground">
-            {stateLabels[tournament.state] ?? tournament.state}
-          </span>
+    <Panel className="grid gap-4 p-4">
+      <div className="grid gap-4 lg:grid-cols-[4.5rem_minmax(0,1fr)_auto] lg:items-center">
+        <img
+          src={arenaTrophy}
+          alt=""
+          className="size-16 object-contain"
+          aria-hidden="true"
+        />
+        <div className="grid min-w-0 gap-1">
+          <div className="text-xs text-muted-foreground">
+            {stateLabel} · {tournament.format.replace('x', '×')}
+          </div>
+          <h3 className="m-0 w-fit font-display text-2xl text-foreground">
+            <button
+              type="button"
+              className="border-0 bg-transparent p-0 text-left font-display text-inherit font-bold hover:text-primary"
+              aria-label={`Открыть турнир: ${tournament.title}`}
+              onClick={() => onOpen(tournament.id)}
+            >
+              {tournament.title}
+            </button>
+          </h3>
+          <p className="m-0 text-sm">
+            {formatDateTimeMsk(tournament.starts_at)} · {tournament.team_limit} команд · {tournament.participant_limit} участников
+          </p>
+          <p className="m-0 text-sm">Призовой фонд: {prizeFundLabel} юаней</p>
+          <p className="m-0 text-sm">
+            {formation} · {responsible?.nickname ?? 'Ответственный не указан'}
+          </p>
         </div>
-        <span className="rounded-full bg-secondary px-3 py-1 text-sm">
-          {tournament.format.replace('x', '×')}
-        </span>
+        <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={
+              register.isPending ||
+              cancelRegistration.isPending ||
+              (tournament.current_user_registered
+                ? !tournament.current_user_can_cancel_registration
+                : !tournament.registration_available)
+            }
+            onClick={() =>
+              void (tournament.current_user_registered
+                ? cancelRegistration.mutateAsync({ tournamentId: tournament.id })
+                : register.mutateAsync({ tournamentId: tournament.id, consent: true }))
+            }
+          >
+            {tournament.current_user_registered
+              ? 'Отменить регистрацию'
+              : 'Регистрация'}
+          </Button>
+          {canManage ? (
+            <Button type="button" variant="secondary" onClick={() => onOpen(tournament.id)}>
+              <FilePenLine size={16} aria-hidden="true" /> Редактировать
+            </Button>
+          ) : null}
+          {canManage && tournament.state === 'draft' ? (
+            <Button
+              type="button"
+              disabled={publish.isPending}
+              onClick={() => void publish.mutateAsync({ tournamentId: tournament.id })}
+            >
+              Открыть регистрацию
+            </Button>
+          ) : null}
+          {canManage && tournament.state === 'registration' ? (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={closeRegistration.isPending}
+              onClick={() => void closeRegistration.mutateAsync({ tournamentId: tournament.id, state: 'team_formation' })}
+            >
+              Закрыть регистрацию
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            variant="secondary"
+            aria-expanded={participantsOpen}
+            onClick={() => setParticipantsOpen((open) => !open)}
+          >
+            <Users size={16} aria-hidden="true" />
+            Участники · {tournament.registration_count}
+            {participantsOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+          </Button>
+        </div>
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-2 text-sm text-muted-foreground">
-        <span className="inline-flex items-center gap-1">
-          <CalendarDays size={16} aria-hidden="true" />
-          Начало: {formatDate(tournament.starts_at)}
-        </span>
-        <span>
-          Регистрация до: {formatDate(tournament.registration_closes_at)}
-        </span>
-        <span>Команд: до {tournament.team_limit}</span>
-      </div>
-      <Button
-        type="button"
-        variant="secondary"
-        onClick={() => onOpen(tournament.id)}
-      >
-        Открыть турнир
-      </Button>
+      {participantsOpen ? (
+        <section className="grid gap-2 border-t border-border/70 pt-4" aria-label="Заявки участников">
+          <div className="flex items-center justify-between gap-3">
+            <h3 className="m-0 text-base">Заявки участников</h3>
+            <strong>{tournament.registration_count} / {tournament.participant_limit}</strong>
+          </div>
+          <p className="m-0 text-sm text-muted-foreground">
+            Игроки попадают в этот список сразу после регистрации. MPI и персонажи — демонстрационные данные.
+          </p>
+          {entries.isPending ? <LoadingState label="Загружаем заявки…" /> : null}
+          {entries.isError ? (
+            <ErrorState
+              message={errorMessage((entries.error as AppError).code)}
+              onRetry={() => void entries.refetch()}
+            />
+          ) : null}
+          {entries.isSuccess && entriesRows.length === 0 ? (
+            <p className="m-0 text-sm">Заявок пока нет.</p>
+          ) : null}
+          {entriesRows.length > 0 ? (
+            <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2">
+              {entriesRows.map((entry, index) => {
+                const characterClass = typeof entry.character_class === 'string' ? entry.character_class : ''
+                return (
+                  <li key={`${String(entry.id ?? index)}`} className="flex items-center gap-2 rounded-md bg-secondary/40 p-2 text-sm">
+                    {characterClass ? <ArenaClassIcon className={characterClass} /> : null}
+                    <span>{typeof entry.character_name === 'string' ? entry.character_name : 'Участник'}</span>
+                  </li>
+                )
+              })}
+            </ul>
+          ) : null}
+          {entries.hasNextPage ? (
+            <Button type="button" variant="secondary" disabled={entries.isFetchingNextPage} onClick={() => void entries.fetchNextPage()}>
+              {entries.isFetchingNextPage ? 'Загружаем…' : 'Показать ещё'}
+            </Button>
+          ) : null}
+          <p className="m-0 text-xs text-muted-foreground">Формирование доступно после закрытия регистрации.</p>
+        </section>
+      ) : null}
     </Panel>
   )
 }
@@ -221,18 +366,12 @@ function TournamentDetails({
           <strong>Место проведения:</strong> {settings.location}
         </p>
       ) : null}
-      {tournament.state === 'registration' ? (
-        <RegistrationPanel
-          tournamentId={id}
-          registered={tournament.current_user_registered}
-          canCancel={tournament.current_user_can_cancel_registration}
-        />
-      ) : null}
       {tournament.state === 'team_formation' ? (
         <TeamPanel
           tournamentId={id}
           format={tournament.format as '3x3' | '6x6'}
           teamLimit={tournament.team_limit}
+          formation={settings.teamFormation === 'manual' ? 'manual' : 'mpi'}
         />
       ) : null}
       {tournament.state === 'team_formation' ||
@@ -251,9 +390,6 @@ function TournamentDetails({
       ) : null}
       {tournament.state === 'completed' ? (
         <RewardPanel tournamentId={id} />
-      ) : null}
-      {canManage && !['completed', 'cancelled'].includes(tournament.state) ? (
-        <RewardConfigPanel tournamentId={id} savedRewards={settings.rewards} />
       ) : null}
       {canManage ? (
         <div className="flex flex-wrap gap-2">
@@ -281,17 +417,17 @@ function TournamentDetails({
               Закрыть регистрацию
             </Button>
           ) : null}
+          {canManage && !tournament.has_started_match ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="border-destructive text-destructive"
+              onClick={() => setDeleteOpen(true)}
+            >
+              Удалить турнир
+            </Button>
+          ) : null}
         </div>
-      ) : null}
-      {canManage && !tournament.has_started_match ? (
-        <Button
-          type="button"
-          variant="outline"
-          className="border-destructive text-destructive"
-          onClick={() => setDeleteOpen(true)}
-        >
-          Удалить турнир
-        </Button>
       ) : null}
       <ConfirmActionDialog
         open={deleteOpen}
@@ -426,119 +562,16 @@ function ArenaClassIcon({ className }: { className: string }) {
     </span>
   ) : null
 }
-function RegistrationPanel({
-  tournamentId,
-  registered,
-  canCancel,
-}: {
-  tournamentId: string
-  registered: boolean
-  canCancel: boolean
-}) {
-  const register = usePvpAction<
-    { tournamentId: string; consent: boolean; rolePreference: string | null },
-    unknown
-  >('pvp/register', tournamentId)
-  const cancel = usePvpAction<{ tournamentId: string }, unknown>(
-    'pvp/cancel-registration',
-    tournamentId,
-  )
-  const form = useForm({
-    defaultValues: { consent: false, rolePreference: '' },
-    validators: {
-      onChange: z.object({
-        consent: z.literal(true),
-        rolePreference: z.string().max(80),
-      }),
-    },
-    onSubmitInvalid: focusFirstInvalid,
-    onSubmit: async ({ value }) => {
-      await register.mutateAsync({
-        tournamentId,
-        consent: true,
-        rolePreference: value.rolePreference.trim() || null,
-      })
-    },
-  })
-  if (registered) {
-    return (
-      <section className="grid gap-2 rounded-xl border border-border p-3">
-        <h3 className="m-0 text-base">Регистрация игрока</h3>
-        <Button type="button" variant="secondary" disabled>
-          Вы зарегистрированы
-        </Button>
-        {canCancel ? (
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={cancel.isPending}
-            onClick={() => void cancel.mutateAsync({ tournamentId })}
-          >
-            {cancel.isPending ? 'Отменяем…' : 'Отменить регистрацию'}
-          </Button>
-        ) : null}
-      </section>
-    )
-  }
-  return (
-    <section className="grid gap-2 rounded-xl border border-border p-3">
-      <h3 className="m-0 text-base">Регистрация игрока</h3>
-      <p className="m-0 text-sm text-muted-foreground">
-        Используется персонаж из вашего профиля. Укажите роль при желании и
-        подтвердите согласие.
-      </p>
-      <form
-        className="grid gap-2"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault()
-          void form.handleSubmit()
-        }}
-      >
-        <form.Field name="rolePreference">
-          {(field) => (
-            <Input
-              aria-label="Роль в команде (необязательно)"
-              maxLength={80}
-              placeholder="Роль в команде (необязательно)"
-              value={field.state.value}
-              onBlur={field.handleBlur}
-              onChange={(event) => field.handleChange(event.target.value)}
-            />
-          )}
-        </form.Field>
-        <form.Field name="consent">
-          {(field) => (
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                className="mt-1 size-4 accent-primary"
-                type="checkbox"
-                checked={field.state.value}
-                onBlur={field.handleBlur}
-                onChange={(event) => field.handleChange(event.target.checked)}
-              />
-              <span>
-                Я согласен участвовать в турнире и соблюдать его правила.
-              </span>
-            </label>
-          )}
-        </form.Field>
-        <Button type="submit" disabled={register.isPending}>
-          {register.isPending ? 'Отправляем…' : 'Зарегистрироваться'}
-        </Button>
-      </form>
-    </section>
-  )
-}
-
 function TeamPanel({
   tournamentId,
   format,
   teamLimit,
+  formation,
 }: {
   tournamentId: string
   format: '3x3' | '6x6'
   teamLimit: number
+  formation: 'mpi' | 'manual'
 }) {
   const teams = useArenaTeams(tournamentId)
   const create = usePvpAction<{ tournamentId: string; name: string }, unknown>(
@@ -573,15 +606,31 @@ function TeamPanel({
   return (
     <section className="grid gap-3 rounded-xl border border-border p-3">
       <h3 className="m-0 text-base">Команды</h3>
-      <p className="m-0 text-sm text-muted-foreground">
-        Создайте свою команду как капитан или подайте заявку в открытую. Команда
-        действует только в этом турнире.
-      </p>
-      <TeamCreateForm
-        tournamentId={tournamentId}
-        onCreate={(name) => create.mutateAsync({ tournamentId, name })}
-        pending={create.isPending}
-      />
+      {formation === 'manual' && rows.length === 0 ? (
+        <ManualTeamAssignmentPanel
+          tournamentId={tournamentId}
+          format={format}
+          teamLimit={teamLimit}
+        />
+      ) : null}
+      {formation === 'manual' && rows.length > 0 ? (
+        <p className="m-0 rounded-lg bg-secondary/60 p-3 text-sm">
+          Составы команд сформированы.
+        </p>
+      ) : null}
+      {formation === 'mpi' ? (
+        <>
+          <p className="m-0 text-sm text-muted-foreground">
+            Создайте свою команду как капитан или подайте заявку в открытую.
+            Команда действует только в этом турнире.
+          </p>
+          <TeamCreateForm
+            tournamentId={tournamentId}
+            onCreate={(name) => create.mutateAsync({ tournamentId, name })}
+            pending={create.isPending}
+          />
+        </>
+      ) : null}
       <ul className="m-0 grid gap-2 p-0 list-none sm:grid-cols-2">
         {rows.map((row) => (
           <li
@@ -592,27 +641,29 @@ function TeamPanel({
             <span className="text-xs text-muted-foreground">
               {String(row.status)}
             </span>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={apply.isPending}
-              onClick={() =>
-                void apply.mutateAsync({
-                  tournamentId,
-                  teamId: String(row.id),
-                  position: 'player',
-                })
-              }
-            >
-              Подать заявку
-            </Button>
+            {formation === 'mpi' ? (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={apply.isPending}
+                onClick={() =>
+                  void apply.mutateAsync({
+                    tournamentId,
+                    teamId: String(row.id),
+                    position: 'player',
+                  })
+                }
+              >
+                Подать заявку
+              </Button>
+            ) : null}
           </li>
         ))}
       </ul>
       {rows.length === 0 && !teams.isPending ? (
         <p className="m-0 text-sm text-muted-foreground">Команд пока нет.</p>
       ) : null}
-      {canOrganize && canStartDraft ? (
+      {formation === 'mpi' && canOrganize && canStartDraft ? (
         <Button
           type="button"
           variant="secondary"
@@ -629,7 +680,7 @@ function TeamPanel({
           {startDraft.isPending ? 'Запускаем…' : 'Запустить капитанский драфт'}
         </Button>
       ) : null}
-      {rows.length === 0 && !teams.isPending ? (
+      {formation === 'mpi' && rows.length === 0 && !teams.isPending ? (
         <BalancedTeamsPanel
           tournamentId={tournamentId}
           format={format}
@@ -645,15 +696,232 @@ function TeamPanel({
           Ещё команды
         </Button>
       ) : null}
-      <Button
-        type="button"
-        variant="secondary"
-        disabled={freeze.isPending}
-        onClick={() => void freeze.mutateAsync({ tournamentId })}
-      >
-        Зафиксировать MPI по профилям
-      </Button>
+      {formation === 'mpi' ? (
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={freeze.isPending}
+          onClick={() => void freeze.mutateAsync({ tournamentId })}
+        >
+          Зафиксировать MPI по профилям
+        </Button>
+      ) : null}
     </section>
+  )
+}
+
+type ManualAssignment = { teamNo: string; position: 'captain' | 'player' }
+
+function ManualTeamAssignmentPanel({
+  tournamentId,
+  format,
+  teamLimit,
+}: {
+  tournamentId: string
+  format: '3x3' | '6x6'
+  teamLimit: number
+}) {
+  const entries = useArenaEntries(tournamentId)
+  const commit = usePvpAction<
+    {
+      tournamentId: string
+      assignments: Array<{
+        profileId: string
+        teamNo: number
+        position: 'captain' | 'player'
+      }>
+    },
+    unknown
+  >('pvp/balance-commit', tournamentId)
+  const { role, hasOfficerPermission } = useAccess()
+  const canOrganize =
+    role === 'admin' ||
+    role === 'master' ||
+    (role === 'officer' && hasOfficerPermission('pvp.manage'))
+  const form = useForm({
+    defaultValues: {
+      teamCount: 2,
+      assignments: {} as Record<string, ManualAssignment>,
+    },
+    validators: {
+      onSubmit: z.object({
+        teamCount: z.number().int().min(2).max(100),
+        assignments: z.record(
+          z.string(),
+          z.object({
+            teamNo: z.string(),
+            position: z.enum(['captain', 'player']),
+          }),
+        ),
+      }),
+    },
+    onSubmitInvalid: focusFirstInvalid,
+    onSubmit: async ({ value }) => {
+      const assignments = Object.entries(value.assignments)
+        .filter(([, assignment]) => assignment.teamNo !== '')
+        .map(([profileId, assignment]) => ({
+          profileId,
+          teamNo: Number(assignment.teamNo),
+          position: assignment.position,
+        }))
+      await commit.mutateAsync({ tournamentId, assignments })
+      form.reset()
+    },
+  })
+  const { dialog } = useUnsavedChangesGuard(form.state.isDirty)
+  const rows = entries.data?.pages.flatMap((page) => page.items) ?? []
+  const teamSize = format === '3x3' ? 3 : 6
+  const assignments = form.state.values.assignments
+  const teamCount = form.state.values.teamCount
+  const counts = Array.from({ length: teamCount }, (_, index) => {
+    const teamNo = String(index + 1)
+    const assigned = Object.values(assignments).filter(
+      (item) => item.teamNo === teamNo,
+    )
+    return {
+      players: assigned.length,
+      captains: assigned.filter((item) => item.position === 'captain').length,
+    }
+  })
+  const selectedCount = Object.values(assignments).filter(
+    (item) => item.teamNo !== '',
+  ).length
+  const complete =
+    counts.every((team) => team.players === teamSize && team.captains === 1) &&
+    selectedCount === teamCount * teamSize
+  return (
+    <>
+      {dialog}
+      <form
+        className="grid gap-3"
+        aria-label="Ручное распределение команд"
+        onSubmit={(event) => {
+          event.preventDefault()
+          void form.handleSubmit()
+        }}
+      >
+        <h4 className="m-0">Распределение игроков вручную</h4>
+        <p className="m-0 text-sm text-muted-foreground">
+          Выберите число команд. Для каждой команды назначьте {teamSize} игроков
+          и одного капитана. Остальные останутся свободными.
+        </p>
+        <form.Field name="teamCount">
+          {(field) => (
+            <Select
+              aria-label="Количество команд вручную"
+              value={String(field.state.value)}
+              onValueChange={(value) => field.handleChange(Number(value))}
+              options={Array.from(
+                { length: Math.max(0, teamLimit - 1) },
+                (_, index) => ({
+                  value: String(index + 2),
+                  label: `${index + 2} команды`,
+                }),
+              )}
+            />
+          )}
+        </form.Field>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {counts.map((team, index) => (
+            <p
+              key={index}
+              className="m-0 rounded-lg bg-secondary/60 p-2 text-sm"
+            >
+              Команда {index + 1}: {team.players}/{teamSize}, капитанов{' '}
+              {team.captains}/1
+            </p>
+          ))}
+        </div>
+        {entries.isPending ? (
+          <LoadingState label="Загружаем участников…" />
+        ) : null}
+        {entries.isError ? (
+          <ErrorState
+            message="Не удалось загрузить список участников."
+            onRetry={() => void entries.refetch()}
+          />
+        ) : null}
+        {rows.length > 0 ? (
+          <form.Field name="assignments">
+            {(field) => (
+              <VirtualList
+                items={rows}
+                getKey={(item) => String(item.profile_id)}
+                label="Участники для распределения"
+                estimateSize={72}
+                paging={pagingOf(entries)}
+                renderItem={(item) => {
+                  const profileId = String(item.profile_id)
+                  const value = field.state.value[profileId] ?? {
+                    teamNo: '',
+                    position: 'player' as const,
+                  }
+                  return (
+                    <div className="grid min-w-0 gap-2 rounded-lg border border-border p-2 sm:grid-cols-[minmax(0,1fr)_12rem_12rem] sm:items-center">
+                      <strong className="truncate">
+                        {String(
+                          item.nickname ?? item.character_name ?? 'Участник',
+                        )}
+                      </strong>
+                      <Select
+                        aria-label={`Команда игрока ${profileId}`}
+                        value={value.teamNo || 'free'}
+                        onValueChange={(teamNo) =>
+                          field.handleChange({
+                            ...field.state.value,
+                            [profileId]: {
+                              ...value,
+                              teamNo: teamNo === 'free' ? '' : teamNo,
+                            },
+                          })
+                        }
+                        options={[
+                          { value: 'free', label: 'Не распределён' },
+                          ...Array.from({ length: teamCount }, (_, index) => ({
+                            value: String(index + 1),
+                            label: `Команда ${index + 1}`,
+                          })),
+                        ]}
+                      />
+                      <Select
+                        aria-label={`Роль игрока ${profileId}`}
+                        value={value.position}
+                        onValueChange={(position) =>
+                          field.handleChange({
+                            ...field.state.value,
+                            [profileId]: {
+                              ...value,
+                              position:
+                                position as ManualAssignment['position'],
+                            },
+                          })
+                        }
+                        options={[
+                          { value: 'player', label: 'Игрок' },
+                          { value: 'captain', label: 'Капитан' },
+                        ]}
+                      />
+                    </div>
+                  )
+                }}
+              />
+            )}
+          </form.Field>
+        ) : null}
+        <Button
+          type="submit"
+          disabled={
+            !canOrganize ||
+            !complete ||
+            commit.isPending ||
+            entries.isPending ||
+            rows.length === 0
+          }
+        >
+          {commit.isPending ? 'Сохраняем составы…' : 'Сохранить составы команд'}
+        </Button>
+      </form>
+    </>
   )
 }
 
@@ -1732,6 +2000,7 @@ function ArenaPageContent({ format }: { format: '3x3' | '6x6' }) {
   const canOrganize =
     hasRole(role, MANAGER_ROLES) &&
     (role !== 'officer' || hasOfficerPermission('pvp.manage'))
+  const managers = useArenaResponsibleManagers(canOrganize)
   return (
     <div className="grid min-w-0 gap-5">
       <ConfirmActionDialog
@@ -1804,6 +2073,8 @@ function ArenaPageContent({ format }: { format: '3x3' | '6x6' }) {
             key={item.id}
             tournament={item}
             onOpen={setSelectedId}
+            canManage={canOrganize}
+            managers={managers.data?.items ?? []}
           />
         ))}
       </div>
@@ -1818,382 +2089,6 @@ function ArenaPageContent({ format }: { format: '3x3' | '6x6' }) {
         </Button>
       ) : null}
     </div>
-  )
-}
-
-function RewardConfigPanel({
-  tournamentId,
-  savedRewards,
-}: {
-  tournamentId: string
-  savedRewards: unknown
-}) {
-  const save = usePvpAction<
-    {
-      tournamentId: string
-      rewards: Array<{
-        place: number
-        description: string
-        kind: 'currency' | 'item' | 'resource' | 'other'
-        quantity: number
-        distribution: 'team' | 'per_player'
-      }>
-    },
-    unknown
-  >('pvp/rewards-configure', tournamentId)
-  const defaults: {
-    firstDescription: string
-    secondDescription: string
-    thirdDescription: string
-    firstKind: 'currency' | 'item' | 'resource' | 'other'
-    secondKind: 'currency' | 'item' | 'resource' | 'other'
-    thirdKind: 'currency' | 'item' | 'resource' | 'other'
-    firstQuantity: number
-    secondQuantity: number
-    thirdQuantity: number
-    firstDistribution: 'team' | 'per_player'
-    secondDistribution: 'team' | 'per_player'
-    thirdDistribution: 'team' | 'per_player'
-  } = {
-    firstDescription: '',
-    secondDescription: '',
-    thirdDescription: '',
-    firstKind: 'currency' as const,
-    secondKind: 'currency' as const,
-    thirdKind: 'currency' as const,
-    firstQuantity: 0,
-    secondQuantity: 0,
-    thirdQuantity: 0,
-    firstDistribution: 'team' as const,
-    secondDistribution: 'team' as const,
-    thirdDistribution: 'team' as const,
-  }
-  if (Array.isArray(savedRewards)) {
-    for (const reward of savedRewards) {
-      if (typeof reward !== 'object' || reward === null) {
-        continue
-      }
-      const saved = reward as Record<string, unknown>
-      if (![1, 2, 3].includes(Number(saved.place))) {
-        continue
-      }
-      const place = Number(saved.place)
-      const prefix = place === 1 ? 'first' : place === 2 ? 'second' : 'third'
-      if (typeof saved.description === 'string') {
-        defaults[`${prefix}Description` as keyof typeof defaults] =
-          saved.description as never
-      }
-      if (
-        ['currency', 'item', 'resource', 'other'].includes(String(saved.kind))
-      ) {
-        defaults[`${prefix}Kind` as keyof typeof defaults] = saved.kind as never
-      }
-      if (
-        typeof saved.quantity === 'number' &&
-        Number.isFinite(saved.quantity)
-      ) {
-        defaults[`${prefix}Quantity` as keyof typeof defaults] =
-          saved.quantity as never
-      }
-      if (['team', 'per_player'].includes(String(saved.distribution))) {
-        defaults[`${prefix}Distribution` as keyof typeof defaults] =
-          saved.distribution as never
-      }
-    }
-  }
-  const form = useForm({
-    defaultValues: defaults,
-    validators: {
-      onChange: z
-        .object({
-          firstDescription: z.string().max(500),
-          secondDescription: z.string().max(500),
-          thirdDescription: z.string().max(500),
-          firstKind: z.enum(['currency', 'item', 'resource', 'other']),
-          secondKind: z.enum(['currency', 'item', 'resource', 'other']),
-          thirdKind: z.enum(['currency', 'item', 'resource', 'other']),
-          firstQuantity: z.number().min(0),
-          secondQuantity: z.number().min(0),
-          thirdQuantity: z.number().min(0),
-          firstDistribution: z.enum(['team', 'per_player']),
-          secondDistribution: z.enum(['team', 'per_player']),
-          thirdDistribution: z.enum(['team', 'per_player']),
-        })
-        .refine(
-          (value) =>
-            value.firstQuantity > 0 ||
-            value.secondQuantity > 0 ||
-            value.thirdQuantity > 0,
-          { message: 'Укажите сумму или количество хотя бы одной награды' },
-        ),
-    },
-    onSubmitInvalid: focusFirstInvalid,
-    onSubmit: async ({ value }) => {
-      const rewards = [
-        {
-          place: 1,
-          description: value.firstDescription,
-          kind: value.firstKind,
-          quantity: value.firstQuantity,
-          distribution: value.firstDistribution,
-        },
-        {
-          place: 2,
-          description: value.secondDescription,
-          kind: value.secondKind,
-          quantity: value.secondQuantity,
-          distribution: value.secondDistribution,
-        },
-        {
-          place: 3,
-          description: value.thirdDescription,
-          kind: value.thirdKind,
-          quantity: value.thirdQuantity,
-          distribution: value.thirdDistribution,
-        },
-      ]
-        .filter((prize) => prize.quantity > 0)
-        .map((prize) => ({ ...prize, description: prize.description.trim() }))
-      await save.mutateAsync({ tournamentId, rewards })
-    },
-  })
-  return (
-    <section
-      className="relative grid gap-5 overflow-hidden rounded-2xl border border-border-strong bg-surface-inset p-4 sm:p-6"
-      aria-label="План наград турнира"
-    >
-      <header className="relative flex items-start gap-3 overflow-hidden rounded-xl border-b border-border/70 pb-4">
-        <Gift
-          className="mt-1 shrink-0 text-primary"
-          size={28}
-          aria-hidden="true"
-        />
-        <div className="grid gap-1">
-          <h3 className="m-0 text-2xl">План наград</h3>
-          <p className="m-0 text-sm text-muted-foreground">
-            Задайте награды для призовых мест. Выдача и передача отмечаются
-            вручную.
-          </p>
-        </div>
-        <div
-          className="pointer-events-none absolute inset-y-0 right-0 -z-0 w-1/2 bg-linear-to-l from-primary/10 to-transparent"
-          aria-hidden="true"
-        />
-      </header>
-      <form
-        className="grid gap-5"
-        noValidate
-        onSubmit={(event) => {
-          event.preventDefault()
-          void form.handleSubmit()
-        }}
-      >
-        <div className="grid gap-4 xl:grid-cols-3">
-          {[1, 2, 3].map((place) => {
-            const descriptionName = (
-              [
-                'firstDescription',
-                'secondDescription',
-                'thirdDescription',
-              ] as const
-            )[place - 1]!
-            const kindName = (
-              ['firstKind', 'secondKind', 'thirdKind'] as const
-            )[place - 1]!
-            const quantityName = (
-              ['firstQuantity', 'secondQuantity', 'thirdQuantity'] as const
-            )[place - 1]!
-            const distributionName = (
-              [
-                'firstDistribution',
-                'secondDistribution',
-                'thirdDistribution',
-              ] as const
-            )[place - 1]!
-            const accents = [
-              'border-primary/70 shadow-lg shadow-primary/10',
-              'border-muted-foreground/50',
-              'border-border-accent/70',
-            ]
-            const trophyTints = [
-              '',
-              'grayscale brightness-125',
-              'sepia saturate-150 brightness-90',
-            ]
-            const placeLabelAccents = [
-              'border-primary/50 bg-background/90 text-primary',
-              'border-muted-foreground/50 bg-background/90 text-muted-foreground',
-              'border-border-accent/70 bg-background/90 text-border-accent',
-            ]
-            return (
-              <fieldset
-                key={place}
-                aria-label={`${place} место`}
-                className={`grid min-w-0 content-start gap-3 rounded-2xl border bg-background/70 p-3 sm:p-4 ${accents[place - 1]}`}
-              >
-                <legend className="sr-only">{place} место</legend>
-                <div className="relative grid aspect-[1.65/1] place-items-center overflow-hidden rounded-xl border border-border/70 bg-primary/5">
-                  <img
-                    src={arenaTrophy}
-                    alt={`Кубок за ${place} место`}
-                    className={`absolute inset-0 size-full object-contain opacity-90 ${trophyTints[place - 1]}`}
-                  />
-                  <span
-                    className={`absolute bottom-2 rounded-full border px-5 py-1.5 text-sm font-bold shadow-lg backdrop-blur-sm ${placeLabelAccents[place - 1]}`}
-                  >
-                    {place} место
-                  </span>
-                </div>
-                <div className="grid gap-2">
-                  <div className="grid min-w-0 items-center gap-1.5 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-2">
-                    <span className="flex items-center gap-2 text-sm">
-                      <Coins
-                        size={18}
-                        className="shrink-0 text-primary"
-                        aria-hidden="true"
-                      />
-                      Тип награды
-                    </span>
-                    <form.Field name={kindName}>
-                      {(field) => (
-                        <Select
-                          aria-label={`Тип награды ${place} место`}
-                          value={field.state.value}
-                          options={[
-                            { value: 'currency', label: 'Юани' },
-                            { value: 'item', label: 'Предмет' },
-                            { value: 'resource', label: 'Ресурс' },
-                            { value: 'other', label: 'Другое' },
-                          ]}
-                          onValueChange={(value) =>
-                            field.handleChange(
-                              value as typeof field.state.value,
-                            )
-                          }
-                        />
-                      )}
-                    </form.Field>
-                  </div>
-                  <div className="grid min-w-0 items-center gap-1.5 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-2">
-                    <label
-                      htmlFor={`arena-reward-quantity-${place}`}
-                      className="flex items-center gap-2 text-sm"
-                    >
-                      <Coins
-                        size={18}
-                        className="shrink-0 text-primary"
-                        aria-hidden="true"
-                      />
-                      Сумма / количество
-                    </label>
-                    <form.Field name={quantityName}>
-                      {(field) => (
-                        <RewardAmountInput
-                          id={`arena-reward-quantity-${place}`}
-                          label={`Сумма или количество ${place} место`}
-                          value={field.state.value}
-                          onValueChange={field.handleChange}
-                        />
-                      )}
-                    </form.Field>
-                  </div>
-                  <div className="grid min-w-0 items-center gap-1.5 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-2">
-                    <span className="flex items-center gap-2 text-sm">
-                      <Users
-                        size={18}
-                        className="shrink-0 text-primary"
-                        aria-hidden="true"
-                      />
-                      Кому выдаётся
-                    </span>
-                    <form.Field name={distributionName}>
-                      {(field) => (
-                        <Select
-                          aria-label={`Кому выдаётся ${place} место`}
-                          value={field.state.value}
-                          options={[
-                            { value: 'team', label: 'Команде' },
-                            { value: 'per_player', label: 'Каждому игроку' },
-                          ]}
-                          onValueChange={(value) =>
-                            field.handleChange(
-                              value as typeof field.state.value,
-                            )
-                          }
-                        />
-                      )}
-                    </form.Field>
-                  </div>
-                  <div className="grid min-w-0 items-center gap-1.5 sm:grid-cols-[8.5rem_minmax(0,1fr)] sm:gap-2">
-                    <label
-                      htmlFor={`arena-reward-description-${place}`}
-                      className="flex items-center gap-2 text-sm"
-                    >
-                      <FilePenLine
-                        size={18}
-                        className="shrink-0 text-primary"
-                        aria-hidden="true"
-                      />
-                      Описание награды (необязательно)
-                    </label>
-                    <form.Field name={descriptionName}>
-                      {(field) => (
-                        <Input
-                          id={`arena-reward-description-${place}`}
-                          aria-label={`Описание награды ${place} место`}
-                          maxLength={500}
-                          placeholder="Например, главный приз турнира"
-                          value={field.state.value}
-                          onChange={(event) =>
-                            field.handleChange(event.target.value)
-                          }
-                        />
-                      )}
-                    </form.Field>
-                  </div>
-                </div>
-              </fieldset>
-            )
-          })}
-        </div>
-        <form.Subscribe selector={(state) => state.values}>
-          {(values) => {
-            const prizeFund = [
-              { kind: values.firstKind, quantity: values.firstQuantity },
-              { kind: values.secondKind, quantity: values.secondQuantity },
-              { kind: values.thirdKind, quantity: values.thirdQuantity },
-            ]
-              .filter(
-                (reward) => reward.kind === 'currency' && reward.quantity > 0,
-              )
-              .reduce((total, reward) => total + reward.quantity, 0)
-            const formattedPrizeFund = new Intl.NumberFormat('ru-RU', {
-              notation: 'compact',
-              compactDisplay: 'short',
-              maximumFractionDigits: 2,
-            }).format(prizeFund)
-            return (
-              <div className="grid items-center gap-4 border-t border-border/70 pt-4 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,0.8fr)]">
-                <div className="flex flex-wrap items-center gap-3 text-lg">
-                  <Coins
-                    className="shrink-0 text-primary"
-                    size={28}
-                    aria-hidden="true"
-                  />
-                  <span>Общий призовой фонд</span>
-                  <strong className="text-xl text-primary" aria-live="polite">
-                    {formattedPrizeFund} юаней
-                  </strong>
-                </div>
-                <Button type="submit" disabled={save.isPending}>
-                  {save.isPending ? 'Сохраняем…' : 'Сохранить план наград'}
-                </Button>
-              </div>
-            )
-          }}
-        </form.Subscribe>
-      </form>
-    </section>
   )
 }
 

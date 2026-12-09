@@ -281,6 +281,79 @@ describe('Murr Arena tournament details and deletion', () => {
 })
 
 describe('Murr Arena tournament lifecycle', () => {
+  it('lists only eligible tournament managers and marks the current manager', async () => {
+    const admin = await createProfiledUser(db, 'admin')
+    const master = await createProfiledUser(db, 'master')
+    const managerOfficer = await createProfiledUser(db, 'officer', {
+      officerPermissions: ['pvp.manage'],
+    })
+    const otherOfficer = await createProfiledUser(db, 'officer', {
+      officerPermissions: [],
+    })
+    const member = await createProfiledUser(db, 'member')
+
+    const result = (await callPvp(
+      'pvp/eligible-organizers',
+      await actorOf(db, admin.id),
+      {},
+    )) as { currentProfileId: string; items: Array<{ id: string }> }
+
+    expect(result).toMatchObject({ currentProfileId: admin.id })
+    expect(result.items.map((item: { id: string }) => item.id)).toEqual(
+      expect.arrayContaining([admin.id, master.id, managerOfficer.id]),
+    )
+    expect(result.items.map((item: { id: string }) => item.id)).not.toEqual(
+      expect.arrayContaining([otherOfficer.id, member.id]),
+    )
+  })
+
+  it('saves formation method and responsible manager while preserving old-client defaults', async () => {
+    const admin = await createProfiledUser(db, 'admin')
+    const master = await createProfiledUser(db, 'master')
+    const member = await createProfiledUser(db, 'member')
+    const organizer = await actorOf(db, admin.id)
+    const masterId = master.id
+
+    const defaultDraft = await createPvpTournament(deps, organizer, tournament)
+    expect(defaultDraft.settings).toMatchObject({
+      teamFormation: 'mpi',
+      responsibleProfileId: admin.id,
+    })
+
+    const manualDraft = await createPvpTournament(deps, organizer, {
+      ...tournament,
+      teamFormation: 'manual',
+      responsibleProfileId: masterId,
+    })
+    expect(manualDraft.settings).toMatchObject({
+      teamFormation: 'manual',
+      responsibleProfileId: masterId,
+    })
+
+    await expect(
+      createPvpTournament(deps, organizer, {
+        ...tournament,
+        responsibleProfileId: member.id,
+      }),
+    ).rejects.toMatchObject({ code: 'validation_failed' })
+
+    const updated = await updateDraftPvpTournament(deps, organizer, {
+      tournamentId: manualDraft.id,
+      expectedVersion: manualDraft.version,
+      title: manualDraft.title,
+      description: '',
+      location: '',
+      teamLimit: manualDraft.team_limit,
+      participantLimit: manualDraft.participant_limit,
+      startsAt: '2027-01-01T14:00:00.000Z',
+      registrationClosesAt: '2027-01-01T13:00:00.000Z',
+    })
+    expect(updated.settings).toMatchObject({
+      teamFormation: 'manual',
+      responsibleProfileId: masterId,
+    })
+  })
+
   it('saves an optional reward plan when creating and updating a draft', async () => {
     const organizerUser = await createProfiledUser(db, 'admin')
     const organizer = await actorOf(db, organizerUser.id)
@@ -1422,6 +1495,116 @@ describe('Murr Arena tournament lifecycle', () => {
         .where('profile_id', '=', freePlayer.id)
         .execute(),
     ).toHaveLength(0)
+  })
+
+  it('lets managers manually assign full teams without MPI and records the change without notices', async () => {
+    const organizerUser = await createProfiledUser(db, 'master')
+    const organizer = await actorOf(db, organizerUser.id)
+    const players = await Promise.all(
+      Array.from({ length: 6 }, () => createProfiledUser(db, 'member')),
+    )
+    const nonRegistered = await createProfiledUser(db, 'member')
+    const freePlayer = await createProfiledUser(db, 'member')
+    const draft = await createPvpTournament(deps, organizer, {
+      ...tournament,
+      teamLimit: 2,
+      participantLimit: 7,
+      teamFormation: 'manual',
+    })
+    await publishPvpTournament(deps, organizer, { tournamentId: draft.id })
+    for (const player of [...players, freePlayer]) {
+      await registerPvpPlayer(deps, await actorOf(db, player.id), {
+        tournamentId: draft.id,
+        consent: true,
+      })
+    }
+    now = new Date('2027-01-01T13:00:00.000Z')
+    await transitionPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+      state: 'team_formation',
+    })
+    const assignments = players.map((player, index) => ({
+      profileId: player.id,
+      teamNo: index < 3 ? 1 : 2,
+      position: index % 3 === 0 ? ('captain' as const) : ('player' as const),
+    }))
+    await expect(
+      commitPvpBalance(deps, organizer, {
+        tournamentId: draft.id,
+        assignments: assignments.map((entry) => ({
+          ...entry,
+          position: 'player' as const,
+        })),
+      }),
+    ).rejects.toMatchObject({ code: 'validation_failed' })
+    await expect(
+      commitPvpBalance(deps, organizer, {
+        tournamentId: draft.id,
+        assignments: assignments.slice(0, 5),
+      }),
+    ).rejects.toMatchObject({ code: 'validation_failed' })
+    await expect(
+      commitPvpBalance(deps, organizer, {
+        tournamentId: draft.id,
+        assignments: [
+          assignments[0]!,
+          ...assignments.slice(1).map((entry) => ({
+            ...entry,
+            profileId: assignments[0]!.profileId,
+          })),
+        ],
+      }),
+    ).rejects.toMatchObject({ code: 'validation_failed' })
+    await expect(
+      commitPvpBalance(deps, organizer, {
+        tournamentId: draft.id,
+        assignments: assignments.map((entry, index) =>
+          index === 0 ? { ...entry, profileId: nonRegistered.id } : entry,
+        ),
+      }),
+    ).rejects.toMatchObject({ code: 'validation_failed' })
+    expect(
+      await db.selectFrom('app.pvp_teams').select('id').execute(),
+    ).toHaveLength(0)
+    const noticesBefore = await db
+      .selectFrom('app.user_notifications')
+      .select(({ fn }) => fn.countAll<number>().as('count'))
+      .executeTakeFirstOrThrow()
+
+    await expect(
+      commitPvpBalance(deps, organizer, {
+        tournamentId: draft.id,
+        assignments,
+      }),
+    ).resolves.toEqual({ teamsCreated: 2 })
+
+    expect(
+      await db
+        .selectFrom('app.pvp_team_members')
+        .select('id')
+        .where('tournament_id', '=', draft.id)
+        .execute(),
+    ).toHaveLength(6)
+    expect(
+      await db
+        .selectFrom('app.pvp_team_members')
+        .select('id')
+        .where('profile_id', '=', freePlayer.id)
+        .execute(),
+    ).toHaveLength(0)
+    expect(
+      await db
+        .selectFrom('app.pvp_audit')
+        .select('action')
+        .where('tournament_id', '=', draft.id)
+        .where('action', '=', 'manual_teams_committed')
+        .executeTakeFirst(),
+    ).toEqual({ action: 'manual_teams_committed' })
+    const noticesAfter = await db
+      .selectFrom('app.user_notifications')
+      .select(({ fn }) => fn.countAll<number>().as('count'))
+      .executeTakeFirstOrThrow()
+    expect(noticesAfter.count).toBe(noticesBefore.count)
   })
 
   it('runs snake draft atomically, enforces captain turns, pause and correction', async () => {

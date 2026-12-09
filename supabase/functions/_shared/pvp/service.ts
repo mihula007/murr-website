@@ -191,7 +191,7 @@ export async function listPvpTournaments(
   actor: Actor,
   body: unknown,
 ) {
-  requireRole(actor, INTERNAL_ROLES)
+  const participant = requireRole(actor, INTERNAL_ROLES)
   const input = parseBody(pvpTournamentListSchema, body)
   const after = input.cursor
     ? decodeCursor(tournamentCursorSchema, input.cursor)
@@ -199,13 +199,55 @@ export async function listPvpTournaments(
   const rows = await pvpRepository.listTournaments(deps.db, {
     format: input.format,
     states: input.states,
+    profileId: participant.userId,
     after: after ? { createdAt: after[0], id: after[1] } : null,
     limit: input.limit + 1,
   })
   const page = splitPage(rows, input.limit, (row) => [row.created_at, row.id])
   return {
-    items: page.rows,
+    items: page.rows.map((row) => {
+      const registrationCount = Number(row.registration_count)
+      const registrationOpen =
+        row.state === 'registration' &&
+        deps.now() < new Date(row.registration_closes_at)
+      return {
+        ...row,
+        registration_count: registrationCount,
+        registration_open: registrationOpen,
+        registration_available:
+          registrationOpen &&
+          !row.current_user_registered &&
+          registrationCount < row.participant_limit,
+        current_user_can_cancel_registration:
+          registrationOpen && row.current_user_registered,
+      }
+    }),
     nextCursor: page.nextCursor,
+  }
+}
+
+export async function listPvpResponsibleManagers(deps: AppDeps, actor: Actor) {
+  const organizer = await requireOrganizer(deps, actor)
+  const rows = await pvpRepository.listPvpManagerProfiles(deps.db)
+  if (rows.length > 50) {
+    throw new ApiError('state_conflict', { managers: 'too_many' })
+  }
+  return {
+    items: rows.map((row) => ({
+      id: row.id,
+      nickname: row.game_nickname,
+      role: row.access_role,
+    })),
+    currentProfileId: organizer.userId,
+  }
+}
+
+async function validateResponsibleProfile(deps: AppDeps, profileId: string) {
+  const managerIds = await pvpRepository.listPvpManagerIds(deps.db)
+  if (!managerIds.includes(profileId)) {
+    throw new ApiError('validation_failed', {
+      responsibleProfileId: 'not_manager',
+    })
   }
 }
 
@@ -286,6 +328,10 @@ export async function createPvpTournament(
   ) {
     throw new ApiError('validation_failed', { startsAt: 'must_be_future' })
   }
+  const responsibleProfileId = input.responsibleProfileId ?? organizer.userId
+  if (input.responsibleProfileId !== undefined) {
+    await validateResponsibleProfile(deps, input.responsibleProfileId)
+  }
 
   return withTransaction(deps.db, async (tx) => {
     const tournament = await pvpRepository.createTournament(tx, {
@@ -300,6 +346,8 @@ export async function createPvpTournament(
       settings: {
         description: input.description,
         location: input.location,
+        teamFormation: input.teamFormation ?? 'mpi',
+        responsibleProfileId,
         ...(input.rewards === undefined ? {} : { rewards: input.rewards }),
       } as NonNullable<Json>,
       checkInOpensAt: null,
@@ -315,6 +363,8 @@ export async function createPvpTournament(
       details: {
         format: input.format,
         title: input.title,
+        teamFormation: input.teamFormation ?? 'mpi',
+        responsibleProfileId,
         ...(input.rewards === undefined
           ? {}
           : { rewardPlacesCount: input.rewards.length }),
@@ -342,6 +392,9 @@ export async function updateDraftPvpTournament(
   ) {
     throw new ApiError('validation_failed', { startsAt: 'must_be_future' })
   }
+  if (input.responsibleProfileId !== undefined) {
+    await validateResponsibleProfile(deps, input.responsibleProfileId)
+  }
 
   return withTransaction(deps.db, async (tx) => {
     const tournament = await pvpRepository.lockTournament(
@@ -363,6 +416,12 @@ export async function updateDraftPvpTournament(
       !Array.isArray(tournament.settings)
         ? tournament.settings
         : {}
+    const savedFormation =
+      oldSettings.teamFormation === 'manual' ? 'manual' : 'mpi'
+    const savedResponsibleProfileId =
+      typeof oldSettings.responsibleProfileId === 'string'
+        ? oldSettings.responsibleProfileId
+        : tournament.created_by
     const updated = await pvpRepository.updateDraftTournament(tx, {
       tournamentId: tournament.id,
       expectedVersion: input.expectedVersion,
@@ -375,6 +434,9 @@ export async function updateDraftPvpTournament(
         ...oldSettings,
         description: input.description,
         location: input.location,
+        teamFormation: input.teamFormation ?? savedFormation,
+        responsibleProfileId:
+          input.responsibleProfileId ?? savedResponsibleProfileId,
         ...(input.rewards === undefined ? {} : { rewards: input.rewards }),
       },
       updatedAt: now.toISOString(),
@@ -391,8 +453,8 @@ export async function updateDraftPvpTournament(
       details: {
         fields:
           input.rewards === undefined
-            ? 'title,description,location,dates,limits'
-            : 'title,description,location,dates,limits,rewards',
+            ? 'title,description,location,dates,limits,teamFormation,responsibleProfileId'
+            : 'title,description,location,dates,limits,teamFormation,responsibleProfileId,rewards',
       },
     })
     return updated
@@ -1426,7 +1488,17 @@ export async function commitPvpBalance(
     if (!tournament) {
       throw new ApiError('not_found')
     }
-    if (tournament.state !== 'team_formation' || !tournament.mpi_snapshot) {
+    const tournamentSettings =
+      typeof tournament.settings === 'object' &&
+      tournament.settings !== null &&
+      !Array.isArray(tournament.settings)
+        ? (tournament.settings as Record<string, unknown>)
+        : {}
+    const manual = tournamentSettings.teamFormation === 'manual'
+    if (
+      tournament.state !== 'team_formation' ||
+      (!manual && !tournament.mpi_snapshot)
+    ) {
       throw new ApiError('state_conflict')
     }
     const existingTeams = await pvpRepository.existingTeamCount(
@@ -1442,6 +1514,9 @@ export async function commitPvpBalance(
     )
     const participantSnapshots = new Map(
       registrations.map((registration) => {
+        if (manual) {
+          return [registration.profile_id, null] as const
+        }
         const parsed = mpiSnapshotParticipantSchema.safeParse(
           registration.mpi_snapshot,
         )
@@ -1487,7 +1562,7 @@ export async function commitPvpBalance(
       ) {
         throw new ApiError('validation_failed', { assignments: 'invalid_team' })
       }
-      for (const role of input.requiredRoles) {
+      for (const role of manual ? [] : input.requiredRoles) {
         const covered = starters.some((item) =>
           participantSnapshots.get(item.profileId)?.roles.includes(role),
         )
@@ -1521,7 +1596,7 @@ export async function commitPvpBalance(
     await pvpRepository.writeAudit(tx, {
       tournamentId: tournament.id,
       actorId: organizer.userId,
-      action: 'balanced_teams_committed',
+      action: manual ? 'manual_teams_committed' : 'balanced_teams_committed',
       targetKind: 'tournament',
       targetId: tournament.id,
       details: {

@@ -181,3 +181,78 @@ test('AR: администратор создаёт турнир без обыч
   await page.locator('button[form="arena-tournament-form"]').click()
   await expect(page.getByRole('heading', { name: noRewardTitle })).toBeVisible()
 })
+
+test('AR: офицер вручную распределяет зарегистрированных игроков по командам', async ({
+  page,
+}) => {
+  const admin = await createMember('officer', {
+    officerPermissions: ['pvp.manage'],
+  })
+  const players = await Promise.all(
+    Array.from({ length: 6 }, () => createMember('member')),
+  )
+  await skipSplash(page)
+  await signInUi(page, admin.email)
+  await expectSignedIn(page)
+  await page.goto('./#/arena/3x3')
+  await page.getByRole('button', { name: /создать турнир/i }).click()
+
+  const title = `Ручная арена ${randomUUID().slice(0, 8)}`
+  await page.getByLabel('Название турнира').fill(title)
+  await chooseNextMonthDate(page, 'Начало (МСК)', 'Начало турнира', 15)
+  await chooseNextMonthDate(
+    page,
+    'Регистрация до (МСК)',
+    'Окончание регистрации',
+    14,
+  )
+  await page.getByRole('combobox', { name: 'Формирование команд' }).click()
+  await page.getByRole('option', { name: 'Вручную офицером' }).click()
+  await page.getByRole('button', { name: 'Далее' }).click()
+  await page.getByLabel('С наградами').uncheck()
+  await page.getByRole('button', { name: 'Далее' }).click()
+  await page.locator('button[form="arena-tournament-form"]').click()
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  await page.getByRole('button', { name: 'Открыть турнир' }).click()
+  const tournament = await sql(
+    (db) =>
+      db<
+        { id: string }[]
+      >`select id from app.pvp_tournaments where title = ${title}`,
+  )
+  expect(tournament).toHaveLength(1)
+  const tournamentId = tournament[0]!.id
+  await page.getByRole('button', { name: 'Открыть регистрацию' }).click()
+  await sql(
+    (db) => db`
+    insert into app.pvp_registrations (tournament_id, profile_id, character_name, character_class, consented_at)
+    values ${db(players.map((player) => [tournamentId, player.id, player.nickname, 'mage', new Date().toISOString()]))}
+  `,
+  )
+  await page.getByRole('button', { name: 'Закрыть регистрацию' }).click()
+  await expect(page.getByText('Распределение игроков вручную')).toBeVisible()
+
+  for (let index = 0; index < players.length; index += 1) {
+    const team = index < 3 ? 'Команда 1' : 'Команда 2'
+    const profileId = players[index]!.id
+    await page
+      .getByRole('combobox', { name: `Команда игрока ${profileId}` })
+      .click()
+    await page.getByRole('option', { name: team, exact: true }).click()
+    if (index === 0 || index === 3) {
+      await page
+        .getByRole('combobox', { name: `Роль игрока ${profileId}` })
+        .click()
+      await page.getByRole('option', { name: 'Капитан', exact: true }).click()
+    }
+  }
+  await page.getByRole('button', { name: 'Сохранить составы команд' }).click()
+  await expect(page.getByText('Составы команд сформированы.')).toBeVisible()
+  const members = await sql(
+    (db) =>
+      db<
+        { count: number }[]
+      >`select count(*)::int as count from app.pvp_team_members where tournament_id = ${tournamentId}`,
+  )
+  expect(members[0]?.count).toBe(6)
+})

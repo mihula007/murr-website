@@ -12,6 +12,7 @@ import {
   CalendarDays,
   Award,
   ClipboardList,
+  Coins,
   Eye,
   LayoutGrid,
   MapPin,
@@ -28,9 +29,15 @@ import { useAccess } from '@/app/access'
 import { FormField, fieldError, fieldAria } from '@/components/form/form-field'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
+import { Select } from '@/components/ui/select'
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard'
+import { AppError, errorMessage } from '@/lib/errors'
 import { formatDateTimeMsk } from '@/lib/format-date'
-import { usePvpAction, type PvpTournament } from './api'
+import {
+  useArenaResponsibleManagers,
+  usePvpAction,
+  type PvpTournament,
+} from './api'
 import arenaTrophy from '@/assets/arena/trophy.png'
 import { ArenaDateTimePicker } from './arena-date-time-picker'
 import { RewardAmountInput } from './reward-amount-input'
@@ -48,7 +55,12 @@ const emptyRewardCards: RewardCard[] = [1, 2, 3].map(() => ({
   description: '',
 }))
 
-const arenaCreateFormSchema = z
+function isFutureMoscowDateTime(value: string) {
+  const [date, time] = value.split('T')
+  return Boolean(date && time && moscowToUtc(date, time).getTime() > Date.now())
+}
+
+export const arenaCreateFormSchema = z
   .object({
     format: z.enum(['3x3', '6x6']),
     title: z.string().trim().min(1).max(120),
@@ -59,11 +71,15 @@ const arenaCreateFormSchema = z
     startsAt: z
       .string()
       .min(1)
-      .refine((value) => Number.isFinite(new Date(value).getTime())),
+      .refine((value) => Number.isFinite(new Date(value).getTime()))
+      .refine(isFutureMoscowDateTime, 'must_be_future'),
     registrationClosesAt: z
       .string()
       .min(1)
-      .refine((value) => Number.isFinite(new Date(value).getTime())),
+      .refine((value) => Number.isFinite(new Date(value).getTime()))
+      .refine(isFutureMoscowDateTime, 'must_be_future'),
+    teamFormation: z.enum(['mpi', 'manual']),
+    responsibleProfileId: z.uuid(),
   })
   .superRefine((value, context) => {
     if (new Date(value.registrationClosesAt) >= new Date(value.startsAt)) {
@@ -122,6 +138,7 @@ export function TournamentCreateForm({
 }) {
   const [serverError, setServerError] = useState<string | null>(null)
   const { nickname } = useAccess()
+  const responsibleManagers = useArenaResponsibleManagers()
   const [cancelOpen, setCancelOpen] = useState(false)
   const [step, setStep] = useState(0)
   const create = usePvpAction<Record<string, unknown>, { id: string }>(
@@ -210,6 +227,12 @@ export function TournamentCreateForm({
       typeof existingSettings.location === 'string'
         ? existingSettings.location
         : '',
+    teamFormation:
+      existingSettings.teamFormation === 'manual' ? 'manual' : 'mpi',
+    responsibleProfileId:
+      typeof existingSettings.responsibleProfileId === 'string'
+        ? existingSettings.responsibleProfileId
+        : (tournament?.created_by ?? ''),
     teamLimit: 16,
     participantLimit: format === '3x3' ? 50 : 100,
     startsAt: '',
@@ -233,6 +256,14 @@ export function TournamentCreateForm({
       const invalidFields = result.success
         ? []
         : result.error.issues.map((issue) => issue.path[0])
+      setServerError(
+        !result.success &&
+          result.error.issues.some(
+            (issue) => issue.message === 'must_be_future',
+          )
+          ? 'Дата и время начала и регистрации должны быть в будущем.'
+          : null,
+      )
       const basicFields = new Set(['title', 'startsAt', 'registrationClosesAt'])
       setStep(
         invalidFields.some((field) => basicFields.has(String(field)))
@@ -289,15 +320,40 @@ export function TournamentCreateForm({
         form.reset()
         setRewardDirty(false)
         onCreated()
-      } catch {
+      } catch (error) {
+        if (
+          error instanceof AppError &&
+          error.code === 'validation_failed' &&
+          ['startsAt', 'registrationClosesAt'].some(
+            (field) => error.fields[field] === 'must_be_future',
+          )
+        ) {
+          setStep(0)
+          setServerError(
+            'Дата и время начала и регистрации должны быть в будущем.',
+          )
+          return
+        }
         setServerError(
-          isEditing
-            ? 'Не удалось сохранить изменения. Черновик мог быть уже опубликован; обновите карточку турнира.'
-            : 'Не удалось создать турнир. Проверьте права и попробуйте ещё раз.',
+          error instanceof AppError
+            ? errorMessage(error.code)
+            : isEditing
+              ? 'Не удалось сохранить изменения. Обновите карточку турнира и попробуйте ещё раз.'
+              : 'Не удалось создать турнир. Попробуйте ещё раз.',
         )
       }
     },
   })
+  useEffect(() => {
+    const currentProfileId = responsibleManagers.data?.currentProfileId
+    if (
+      !isEditing &&
+      !form.state.values.responsibleProfileId &&
+      currentProfileId
+    ) {
+      form.setFieldValue('responsibleProfileId', currentProfileId)
+    }
+  }, [form, isEditing, responsibleManagers.data?.currentProfileId])
   const { dialog } = useUnsavedChangesGuard(form.state.isDirty || rewardDirty)
   const hasUnsavedChanges = form.state.isDirty || rewardDirty
   useEffect(() => {
@@ -349,6 +405,13 @@ export function TournamentCreateForm({
   )
   const preserveExistingRewardPlan =
     isEditing && !rewardDirty && savedRewards === null
+  const responsibleManagerLabel =
+    responsibleManagers.data?.items.find(
+      (manager) => manager.id === values.responsibleProfileId,
+    )?.nickname ??
+    (isEditing ? 'Ответственный не найден' : 'Выберите ответственного')
+  const teamFormationLabel =
+    values.teamFormation === 'manual' ? 'Вручную офицером' : 'Система MPI'
   const formatFullMoney = (value: number) =>
     new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(value)
   const next = () =>
@@ -582,6 +645,76 @@ export function TournamentCreateForm({
                         </FormField>
                       )}
                     </form.Field>
+                  </div>
+                  <div className="grid min-w-0 gap-4 border-t border-border/70 pt-4 sm:grid-cols-2">
+                    <form.Field name="teamFormation">
+                      {(field) => (
+                        <FormField
+                          id="arena-team-formation"
+                          label="Формирование команд"
+                        >
+                          <Select
+                            id="arena-team-formation"
+                            aria-label="Формирование команд"
+                            value={field.state.value}
+                            onValueChange={(value) =>
+                              field.handleChange(value as 'mpi' | 'manual')
+                            }
+                            options={[
+                              { value: 'mpi', label: 'Система MPI' },
+                              {
+                                value: 'manual',
+                                label: 'Вручную офицером',
+                              },
+                            ]}
+                          />
+                        </FormField>
+                      )}
+                    </form.Field>
+                    <form.Field name="responsibleProfileId">
+                      {(field) => (
+                        <FormField
+                          id="arena-responsible-officer"
+                          label="Ответственный офицер"
+                        >
+                          <Select
+                            id="arena-responsible-officer"
+                            aria-label="Ответственный офицер"
+                            value={field.state.value}
+                            disabled={responsibleManagers.isPending}
+                            onValueChange={field.handleChange}
+                            options={
+                              responsibleManagers.data?.items.map(
+                                (manager) => ({
+                                  value: manager.id,
+                                  label: `${manager.nickname} · ${manager.role === 'admin' ? 'администратор' : manager.role === 'master' ? 'мастер' : 'офицер'}`,
+                                }),
+                              ) ?? []
+                            }
+                          />
+                        </FormField>
+                      )}
+                    </form.Field>
+                    {responsibleManagers.isPending ? (
+                      <output className="m-0 text-xs text-muted-foreground sm:col-span-2">
+                        Загружаем список ответственных…
+                      </output>
+                    ) : null}
+                    {responsibleManagers.isError ? (
+                      <div
+                        className="flex flex-wrap items-center gap-2 text-sm text-destructive sm:col-span-2"
+                        role="alert"
+                      >
+                        Не удалось загрузить список ответственных.
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          onClick={() => void responsibleManagers.refetch()}
+                        >
+                          Повторить
+                        </Button>
+                      </div>
+                    ) : null}
                   </div>
                   <p className="m-0 text-xs text-muted-foreground">
                     {isEditing
@@ -993,10 +1126,12 @@ export function TournamentCreateForm({
                       ],
                       ['Максимум команд', String(values.teamLimit)],
                       ['Максимум участников', String(values.participantLimit)],
-                      ['Формирование команд', 'Рандом по MPI'],
+                      ['Формирование команд', teamFormationLabel],
                       [
                         'Ответственный офицер',
-                        nickname ? `${nickname} (вы)` : 'Вы',
+                        responsibleManagerLabel === nickname
+                          ? `${responsibleManagerLabel} (вы)`
+                          : responsibleManagerLabel,
                       ],
                     ].map(([label, value]) => (
                       <div
@@ -1207,7 +1342,7 @@ export function TournamentCreateForm({
                 <Users size={16} aria-hidden="true" />
                 Формирование
               </dt>
-              <dd className="m-0 text-right">Рандом по MPI</dd>
+              <dd className="m-0 text-right">{teamFormationLabel}</dd>
             </div>
             <div className="flex items-start justify-between gap-3 border-b border-border/60 py-2">
               <dt className="flex items-center gap-2 text-muted-foreground">
@@ -1215,7 +1350,9 @@ export function TournamentCreateForm({
                 Офицер
               </dt>
               <dd className="m-0 text-right">
-                {nickname ? `${nickname} (вы)` : 'Вы'}
+                {responsibleManagerLabel === nickname
+                  ? `${responsibleManagerLabel} (вы)`
+                  : responsibleManagerLabel}
               </dd>
             </div>
             <div className="flex items-start justify-between gap-3 py-2">

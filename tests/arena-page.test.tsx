@@ -18,6 +18,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { callApi } from '@/lib/supabase/api'
 import { AccessProvider, type AccessRole } from '@/app/access'
 import { ArenaPage } from '@/features/arena/arena-page'
+import { arenaCreateFormSchema } from '@/features/arena/tournament-create-form'
 
 vi.mock('@/lib/supabase/api', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -63,19 +64,49 @@ function renderArena(
   )
 }
 
-async function chooseToday(label: 'Начало (МСК)' | 'Регистрация до (МСК)') {
+async function chooseFutureDate(
+  label: 'Начало (МСК)' | 'Регистрация до (МСК)',
+) {
   fireEvent.click(screen.getByLabelText(label))
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Следующий месяц' }),
+  )
+  fireEvent.click(await screen.findByRole('button', { name: /^1 / }))
   fireEvent.click(await screen.findByRole('button', { name: 'Выбрать' }))
 }
 
 async function fillCreateDates() {
-  await chooseToday('Начало (МСК)')
-  await chooseToday('Регистрация до (МСК)')
+  await chooseFutureDate('Начало (МСК)')
+  await chooseFutureDate('Регистрация до (МСК)')
+}
+
+async function fillCreateDatesInPast() {
+  for (const label of ['Начало (МСК)', 'Регистрация до (МСК)'] as const) {
+    fireEvent.click(screen.getByLabelText(label))
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Предыдущий месяц' }),
+    )
+    fireEvent.click(await screen.findByRole('button', { name: /^1 / }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Выбрать' }))
+  }
 }
 
 beforeEach(() => {
   api.mockReset()
-  api.mockResolvedValue({ items: [], nextCursor: null })
+  api.mockImplementation(async (route) =>
+    route === 'pvp/eligible-organizers'
+      ? {
+          items: [
+            {
+              id: '00000000-0000-4000-8000-000000000001',
+              nickname: 'Frost001',
+              role: 'admin',
+            },
+          ],
+          currentProfileId: '00000000-0000-4000-8000-000000000001',
+        }
+      : { items: [], nextCursor: null },
+  )
 })
 
 describe('Murr Arena overview', () => {
@@ -122,11 +153,80 @@ describe('Murr Arena overview', () => {
     ).toBeVisible()
   })
 
+  it('shows formation and responsible controls on the first step and review', async () => {
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: vi.fn<() => void>(),
+    })
+    api.mockImplementation(async (route) =>
+      route === 'pvp/eligible-organizers'
+        ? {
+            items: [
+              {
+                id: '00000000-0000-4000-8000-000000000001',
+                nickname: 'Frost001',
+                role: 'admin',
+              },
+              {
+                id: '00000000-0000-4000-8000-000000000002',
+                nickname: 'Михула',
+                role: 'officer',
+              },
+            ],
+            currentProfileId: '00000000-0000-4000-8000-000000000001',
+          }
+        : { items: [], nextCursor: null },
+    )
+    renderArena('3x3', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: /создать турнир/i }),
+    )
+
+    const formation = await screen.findByRole('combobox', {
+      name: 'Формирование команд',
+    })
+    expect(formation).toHaveTextContent('Система MPI')
+    const responsible = screen.getByRole('combobox', {
+      name: 'Ответственный офицер',
+    })
+    await waitFor(() => expect(responsible).toHaveTextContent('Frost001'))
+
+    fireEvent.click(formation)
+    fireEvent.click(
+      await screen.findByRole('option', { name: 'Вручную офицером' }),
+    )
+    fireEvent.click(responsible)
+    fireEvent.click(await screen.findByRole('option', { name: /Михула/ }))
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', { name: 'Шаги создания турнира' }),
+      ).getByRole('button', { name: /Проверка/ }),
+    )
+
+    expect(await screen.findAllByText('Вручную офицером')).not.toHaveLength(0)
+    expect(screen.getAllByText('Михула').length).toBeGreaterThan(0)
+    expect(api).not.toHaveBeenCalledWith(
+      'pvp/tournament-create',
+      expect.anything(),
+    )
+  })
+
   it('creates a draft through three steps and previews the tournament without removed options', async () => {
     api.mockImplementation(async (route) =>
-      route === 'pvp/tournament-create'
-        ? { id: 'tournament-1' }
-        : { items: [], nextCursor: null },
+      route === 'pvp/eligible-organizers'
+        ? {
+            items: [
+              {
+                id: '00000000-0000-4000-8000-000000000001',
+                nickname: 'Frost001',
+                role: 'admin',
+              },
+            ],
+            currentProfileId: '00000000-0000-4000-8000-000000000001',
+          }
+        : route === 'pvp/tournament-create'
+          ? { id: 'tournament-1' }
+          : { items: [], nextCursor: null },
     )
     renderArena('3x3', 'admin')
     fireEvent.click(
@@ -237,6 +337,65 @@ describe('Murr Arena overview', () => {
     )
   })
 
+  it('rejects past tournament dates before sending a create request', async () => {
+    renderArena('3x3', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: /создать турнир/i }),
+    )
+    expect(
+      await screen.findAllByText('Frost001 · администратор'),
+    ).not.toHaveLength(0)
+    fireEvent.change(screen.getByLabelText('Название турнира'), {
+      target: { value: 'Турнир с прошедшими датами' },
+    })
+    await fillCreateDatesInPast()
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    fireEvent.click(screen.getByLabelText('С наградами'))
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Создать турнир' }))
+
+    expect(api).not.toHaveBeenCalledWith(
+      'pvp/tournament-create',
+      expect.anything(),
+    )
+    expect(
+      await screen.findByText(
+        'Дата и время начала и регистрации должны быть в будущем.',
+      ),
+    ).toBeVisible()
+  })
+
+  it('rejects past Moscow dates in the create form schema', () => {
+    const result = arenaCreateFormSchema.safeParse({
+      format: '3x3',
+      title: 'Турнир',
+      description: '',
+      location: '',
+      teamLimit: 16,
+      participantLimit: 50,
+      startsAt: '2026-11-01T20:00',
+      registrationClosesAt: '2026-11-01T19:00',
+      teamFormation: 'mpi',
+      responsibleProfileId: '00000000-0000-4000-8000-000000000001',
+    })
+
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(result.error.issues).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            path: ['startsAt'],
+            message: 'must_be_future',
+          }),
+          expect.objectContaining({
+            path: ['registrationClosesAt'],
+            message: 'must_be_future',
+          }),
+        ]),
+      )
+    }
+  })
+
   it('uses the 6x6 format defaults in the participants and rewards step', async () => {
     renderArena('6x6', 'admin')
     fireEvent.click(
@@ -269,7 +428,7 @@ describe('Murr Arena overview', () => {
     fireEvent.change(screen.getByLabelText('Название турнира'), {
       target: { value: 'Турнир с призом' },
     })
-    expect(screen.getByRole('button', { name: /Скрыть форму/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Скрыть форму/ })).toBeEnabled()
     await fillCreateDates()
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
     fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
@@ -331,9 +490,20 @@ describe('Murr Arena overview', () => {
 
   it('creates a tournament without a reward plan when rewards are disabled', async () => {
     api.mockImplementation(async (route) =>
-      route === 'pvp/tournament-create'
-        ? { id: 'tournament-no-reward' }
-        : { items: [], nextCursor: null },
+      route === 'pvp/eligible-organizers'
+        ? {
+            items: [
+              {
+                id: '00000000-0000-4000-8000-000000000001',
+                nickname: 'Frost001',
+                role: 'admin',
+              },
+            ],
+            currentProfileId: '00000000-0000-4000-8000-000000000001',
+          }
+        : route === 'pvp/tournament-create'
+          ? { id: 'tournament-no-reward' }
+          : { items: [], nextCursor: null },
     )
     renderArena('3x3', 'admin')
     fireEvent.click(
@@ -597,6 +767,18 @@ describe('Murr Arena overview', () => {
 
   it('lets the organizer edit a draft and shows the full trophy in the preview', async () => {
     api.mockImplementation(async (route) => {
+      if (route === 'pvp/eligible-organizers') {
+        return {
+          items: [
+            {
+              id: '00000000-0000-4000-8000-000000000001',
+              nickname: 'Frost001',
+              role: 'admin',
+            },
+          ],
+          currentProfileId: '00000000-0000-4000-8000-000000000001',
+        }
+      }
       if (route === 'pvp/tournaments') {
         return {
           items: [
@@ -623,6 +805,7 @@ describe('Murr Arena overview', () => {
       if (route === 'pvp/tournament') {
         return {
           id: '00000000-0000-4000-8000-000000000001',
+          created_by: '00000000-0000-4000-8000-000000000001',
           title: 'Черновик кубка',
           format: '3x3',
           state: 'draft',
@@ -868,6 +1051,79 @@ describe('Murr Arena overview', () => {
         }),
       ),
     )
+  })
+
+  it('lets an organizer assign registered players manually and save complete teams', async () => {
+    const players = Array.from({ length: 6 }, (_, index) => ({
+      profile_id: `player-${index + 1}`,
+      nickname: `Игрок ${index + 1}`,
+    }))
+    api.mockImplementation(async (route) => {
+      if (route === 'pvp/tournaments') {
+        return {
+          items: [
+            {
+              id: 't-manual',
+              title: 'Ручной кубок',
+              format: '3x3',
+              state: 'team_formation',
+              starts_at: '2027-01-10T17:00:00.000Z',
+              registration_closes_at: '2027-01-09T17:00:00.000Z',
+              team_limit: 4,
+              participant_limit: 12,
+              reserve_slots: 0,
+            },
+          ],
+          nextCursor: null,
+        }
+      }
+      if (route === 'pvp/tournament') {
+        return {
+          id: 't-manual',
+          title: 'Ручной кубок',
+          format: '3x3',
+          state: 'team_formation',
+          starts_at: '2027-01-10T17:00:00.000Z',
+          registration_closes_at: '2027-01-09T17:00:00.000Z',
+          team_limit: 4,
+          participant_limit: 12,
+          reserve_slots: 0,
+          settings: { teamFormation: 'manual' },
+        }
+      }
+      if (route === 'pvp/tournament-entries') {
+        return { items: players, nextCursor: null }
+      }
+      if (route === 'pvp/balance-commit') {
+        return { teamsCreated: 2 }
+      }
+      return { items: [], nextCursor: null }
+    })
+    renderArena('3x3', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Открыть турнир' }),
+    )
+    expect(
+      await screen.findByText('Распределение игроков вручную'),
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Сохранить составы команд' }),
+    ).toBeDisabled()
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: vi.fn<() => void>(),
+    })
+
+    async function selectOption(label: string, option: string) {
+      fireEvent.click(screen.getByRole('combobox', { name: label }))
+      fireEvent.click(await screen.findByRole('option', { name: option }))
+    }
+    await selectOption('Команда игрока player-1', 'Команда 1')
+    await selectOption('Роль игрока player-1', 'Капитан')
+    const save = screen.getByRole('button', {
+      name: 'Сохранить составы команд',
+    })
+    expect(save).toBeDisabled()
   })
 
   it('does not show organizer controls to members', async () => {

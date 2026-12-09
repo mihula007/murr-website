@@ -38,6 +38,7 @@ export type FieldErrorCode =
   | 'invalid'
   | 'invalid_number'
   | 'invalid_date'
+  | 'must_be_future'
   | 'invalid_url'
   | 'nickname_taken'
   | 'profile_exists'
@@ -141,6 +142,7 @@ const MESSAGES: Record<ClientErrorCode | FieldErrorCode, string> = {
   invalid: 'Проверьте значение',
   invalid_number: 'Введите число или число с «к» для тысяч',
   invalid_date: 'Укажите корректную дату',
+  must_be_future: 'Выберите дату и время в будущем',
   invalid_url: 'Нужна ссылка, начинающаяся с http:// или https://',
   nickname_taken: 'Этот ник уже занят',
   profile_exists: 'Профиль уже существует',

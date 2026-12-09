@@ -35,11 +35,27 @@ export const pvpRepository = {
       .where('access_role', 'in', ['admin', 'master'])
       .execute()
     const officers = await tx
-      .selectFrom('app.officer_permissions')
-      .select('officer_id as id')
-      .where('permission_code', '=', 'pvp.manage')
+      .selectFrom('app.officer_permissions as op')
+      .innerJoin('app.profiles as p', 'p.id', 'op.officer_id')
+      .select('op.officer_id as id')
+      .where('op.permission_code', '=', 'pvp.manage')
+      .where('p.access_role', '=', 'officer')
       .execute()
     return [...new Set([...managers, ...officers].map(({ id }) => id))]
+  },
+  async listPvpManagerProfiles(tx: Executor) {
+    const managerIds = await pvpRepository.listPvpManagerIds(tx)
+    if (managerIds.length === 0) {
+      return []
+    }
+    return tx
+      .selectFrom('app.profiles')
+      .select(['id', 'game_nickname', 'access_role'])
+      .where('id', 'in', managerIds)
+      .orderBy('game_nickname')
+      .orderBy('id')
+      .limit(51)
+      .execute()
   },
   createTournament(
     tx: Executor,
@@ -1566,29 +1582,48 @@ export const pvpRepository = {
     options: {
       format: PvpFormat
       states: readonly PvpTournamentState[]
+      profileId: string
       after: { createdAt: string; id: string } | null
       limit: number
     },
   ) {
     let query = db
-      .selectFrom('app.pvp_tournaments')
-      .selectAll()
-      .where('format', '=', options.format)
+      .selectFrom('app.pvp_tournaments as t')
+      .selectAll('t')
+      .select((eb) =>
+        eb
+          .selectFrom('app.pvp_registrations as r')
+          .select(eb.fn.countAll<number>().as('count'))
+          .whereRef('r.tournament_id', '=', 't.id')
+          .as('registration_count'),
+      )
+      .select((eb) =>
+        eb
+          .exists(
+            eb
+              .selectFrom('app.pvp_registrations as mine')
+              .select('mine.id')
+              .whereRef('mine.tournament_id', '=', 't.id')
+              .where('mine.profile_id', '=', options.profileId),
+          )
+          .as('current_user_registered'),
+      )
+      .where('t.format', '=', options.format)
     if (options.states.length > 0) {
-      query = query.where('state', 'in', [...options.states])
+      query = query.where('t.state', 'in', [...options.states])
     }
     if (options.after) {
       query = query.where((eb) =>
         eb(
-          eb.refTuple('created_at', 'id'),
+          eb.refTuple('t.created_at', 't.id'),
           '<',
           eb.tuple(options.after!.createdAt, options.after!.id),
         ),
       )
     }
     return query
-      .orderBy('created_at', 'desc')
-      .orderBy('id', 'desc')
+      .orderBy('t.created_at', 'desc')
+      .orderBy('t.id', 'desc')
       .limit(options.limit)
       .execute()
   },
