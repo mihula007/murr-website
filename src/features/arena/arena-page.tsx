@@ -2,12 +2,7 @@ import { useState } from 'react'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
 import { useForm } from '@tanstack/react-form'
 import { z } from 'zod'
-import {
-  ChevronDown,
-  ChevronUp,
-  FilePenLine,
-  Users,
-} from 'lucide-react'
+import { ChevronDown, ChevronUp, FilePenLine, Users } from 'lucide-react'
 import { hasRole, MANAGER_ROLES, useAccess } from '@/app/access'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
@@ -105,11 +100,13 @@ function TournamentCard({
       ? settings.responsibleProfileId
       : tournament.created_by
   const responsible = managers.find((manager) => manager.id === responsibleId)
-  const formation = settings.teamFormation === 'manual' ? 'Вручную офицером' : 'Рандом по MPI'
+  const formation =
+    settings.teamFormation === 'manual' ? 'Вручную офицером' : 'Рандом по MPI'
   const entriesRows = entries.data?.pages.flatMap((page) => page.items) ?? []
-  const stateLabel = tournament.state === 'registration'
-    ? 'Регистрация открыта'
-    : stateLabels[tournament.state] ?? tournament.state
+  const stateLabel =
+    tournament.state === 'registration'
+      ? 'Регистрация открыта'
+      : (stateLabels[tournament.state] ?? tournament.state)
 
   return (
     <Panel className="grid gap-4 p-4">
@@ -124,10 +121,10 @@ function TournamentCard({
           <div className="text-xs text-muted-foreground">
             {stateLabel} · {tournament.format.replace('x', '×')}
           </div>
-          <h3 className="m-0 w-fit font-display text-2xl text-foreground">
+          <h3 className="m-0 w-fit text-2xl text-foreground">
             <button
               type="button"
-              className="border-0 bg-transparent p-0 text-left font-display text-inherit font-bold hover:text-primary"
+              className="border-0 bg-transparent p-0 text-left text-inherit font-bold hover:text-primary"
               aria-label={`Открыть турнир: ${tournament.title}`}
               onClick={() => onOpen(tournament.id)}
             >
@@ -135,7 +132,8 @@ function TournamentCard({
             </button>
           </h3>
           <p className="m-0 text-sm">
-            {formatDateTimeMsk(tournament.starts_at)} · {tournament.team_limit} команд · {tournament.participant_limit} участников
+            {formatDateTimeMsk(tournament.starts_at)} · {tournament.team_limit}{' '}
+            команд · {tournament.participant_limit} участников
           </p>
           <p className="m-0 text-sm">Призовой фонд: {prizeFundLabel} юаней</p>
           <p className="m-0 text-sm">
@@ -155,8 +153,13 @@ function TournamentCard({
             }
             onClick={() =>
               void (tournament.current_user_registered
-                ? cancelRegistration.mutateAsync({ tournamentId: tournament.id })
-                : register.mutateAsync({ tournamentId: tournament.id, consent: true }))
+                ? cancelRegistration.mutateAsync({
+                    tournamentId: tournament.id,
+                  })
+                : register.mutateAsync({
+                    tournamentId: tournament.id,
+                    consent: true,
+                  }))
             }
           >
             {tournament.current_user_registered
@@ -164,7 +167,11 @@ function TournamentCard({
               : 'Регистрация'}
           </Button>
           {canManage ? (
-            <Button type="button" variant="secondary" onClick={() => onOpen(tournament.id)}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => onOpen(tournament.id)}
+            >
               <FilePenLine size={16} aria-hidden="true" /> Редактировать
             </Button>
           ) : null}
@@ -172,7 +179,9 @@ function TournamentCard({
             <Button
               type="button"
               disabled={publish.isPending}
-              onClick={() => void publish.mutateAsync({ tournamentId: tournament.id })}
+              onClick={() =>
+                void publish.mutateAsync({ tournamentId: tournament.id })
+              }
             >
               Открыть регистрацию
             </Button>
@@ -182,7 +191,12 @@ function TournamentCard({
               type="button"
               variant="secondary"
               disabled={closeRegistration.isPending}
-              onClick={() => void closeRegistration.mutateAsync({ tournamentId: tournament.id, state: 'team_formation' })}
+              onClick={() =>
+                void closeRegistration.mutateAsync({
+                  tournamentId: tournament.id,
+                  state: 'team_formation',
+                })
+              }
             >
               Закрыть регистрацию
             </Button>
@@ -195,20 +209,32 @@ function TournamentCard({
           >
             <Users size={16} aria-hidden="true" />
             Участники · {tournament.registration_count}
-            {participantsOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            {participantsOpen ? (
+              <ChevronUp size={16} />
+            ) : (
+              <ChevronDown size={16} />
+            )}
           </Button>
         </div>
       </div>
       {participantsOpen ? (
-        <section className="grid gap-2 border-t border-border/70 pt-4" aria-label="Заявки участников">
+        <section
+          className="grid gap-2 border-t border-border/70 pt-4"
+          aria-label="Заявки участников"
+        >
           <div className="flex items-center justify-between gap-3">
             <h3 className="m-0 text-base">Заявки участников</h3>
-            <strong>{tournament.registration_count} / {tournament.participant_limit}</strong>
+            <strong>
+              {tournament.registration_count} / {tournament.participant_limit}
+            </strong>
           </div>
           <p className="m-0 text-sm text-muted-foreground">
-            Игроки попадают в этот список сразу после регистрации. MPI и персонажи — демонстрационные данные.
+            Игроки попадают в этот список сразу после регистрации. MPI и
+            персонажи — демонстрационные данные.
           </p>
-          {entries.isPending ? <LoadingState label="Загружаем заявки…" /> : null}
+          {entries.isPending ? (
+            <LoadingState label="Загружаем заявки…" />
+          ) : null}
           {entries.isError ? (
             <ErrorState
               message={errorMessage((entries.error as AppError).code)}
@@ -221,22 +247,41 @@ function TournamentCard({
           {entriesRows.length > 0 ? (
             <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2">
               {entriesRows.map((entry, index) => {
-                const characterClass = typeof entry.character_class === 'string' ? entry.character_class : ''
+                const characterClass =
+                  typeof entry.character_class === 'string'
+                    ? entry.character_class
+                    : ''
                 return (
-                  <li key={`${String(entry.id ?? index)}`} className="flex items-center gap-2 rounded-md bg-secondary/40 p-2 text-sm">
-                    {characterClass ? <ArenaClassIcon className={characterClass} /> : null}
-                    <span>{typeof entry.character_name === 'string' ? entry.character_name : 'Участник'}</span>
+                  <li
+                    key={`${String(entry.id ?? index)}`}
+                    className="flex items-center gap-2 rounded-md bg-secondary/40 p-2 text-sm"
+                  >
+                    {characterClass ? (
+                      <ArenaClassIcon className={characterClass} />
+                    ) : null}
+                    <span>
+                      {typeof entry.character_name === 'string'
+                        ? entry.character_name
+                        : 'Участник'}
+                    </span>
                   </li>
                 )
               })}
             </ul>
           ) : null}
           {entries.hasNextPage ? (
-            <Button type="button" variant="secondary" disabled={entries.isFetchingNextPage} onClick={() => void entries.fetchNextPage()}>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={entries.isFetchingNextPage}
+              onClick={() => void entries.fetchNextPage()}
+            >
               {entries.isFetchingNextPage ? 'Загружаем…' : 'Показать ещё'}
             </Button>
           ) : null}
-          <p className="m-0 text-xs text-muted-foreground">Формирование доступно после закрытия регистрации.</p>
+          <p className="m-0 text-xs text-muted-foreground">
+            Формирование доступно после закрытия регистрации.
+          </p>
         </section>
       ) : null}
     </Panel>

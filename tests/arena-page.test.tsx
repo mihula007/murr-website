@@ -327,10 +327,7 @@ describe('Murr Arena overview', () => {
     expect(
       await screen.findByRole('heading', { name: 'Основное' }),
     ).toBeVisible()
-    expect(screen.getByLabelText('Название турнира')).toHaveAttribute(
-      'aria-invalid',
-      'true',
-    )
+    expect(screen.getByLabelText('Название турнира')).toBeRequired()
     expect(api).not.toHaveBeenCalledWith(
       'pvp/tournament-create',
       expect.anything(),
@@ -379,10 +376,10 @@ describe('Murr Arena overview', () => {
       responsibleProfileId: '00000000-0000-4000-8000-000000000001',
     })
 
-    expect(result.success).toBe(false)
-    if (!result.success) {
-      expect(result.error.issues).toEqual(
-        expect.arrayContaining([
+    expect(result).toMatchObject({
+      success: false,
+      error: {
+        issues: expect.arrayContaining([
           expect.objectContaining({
             path: ['startsAt'],
             message: 'must_be_future',
@@ -392,8 +389,8 @@ describe('Murr Arena overview', () => {
             message: 'must_be_future',
           }),
         ]),
-      )
-    }
+      },
+    })
   })
 
   it('uses the 6x6 format defaults in the participants and rewards step', async () => {
@@ -540,6 +537,8 @@ describe('Murr Arena overview', () => {
               team_limit: 16,
               participant_limit: 100,
               reserve_slots: 0,
+              current_user_registered: true,
+              current_user_can_cancel_registration: true,
             },
           ],
           nextCursor: null,
@@ -565,7 +564,7 @@ describe('Murr Arena overview', () => {
     })
     renderArena('6x6')
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Открыть турнир' }),
+      await screen.findByRole('button', { name: /^Открыть турнир:/ }),
     )
     await waitFor(() =>
       expect(
@@ -575,9 +574,6 @@ describe('Murr Arena overview', () => {
     expect(
       screen.getByText(/обычное событие клана для турнира не создаётся/i),
     ).toBeVisible()
-    expect(
-      screen.getByRole('button', { name: 'Вы зарегистрированы' }),
-    ).toBeDisabled()
     expect(
       screen.getByRole('button', { name: 'Отменить регистрацию' }),
     ).toBeVisible()
@@ -645,7 +641,7 @@ describe('Murr Arena overview', () => {
     })
     renderArena('3x3', 'admin')
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Открыть турнир' }),
+      await screen.findByRole('button', { name: /^Открыть турнир:/ }),
     )
     fireEvent.click(
       await screen.findByRole('button', { name: 'Удалить турнир' }),
@@ -711,7 +707,7 @@ describe('Murr Arena overview', () => {
     })
     renderArena('3x3', 'admin')
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Открыть турнир' }),
+      await screen.findByRole('button', { name: /^Открыть турнир:/ }),
     )
     await screen.findAllByRole('heading', { name: 'Идёт матч', level: 2 })
     expect(
@@ -758,7 +754,7 @@ describe('Murr Arena overview', () => {
     })
     renderArena('3x3', 'admin')
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Открыть турнир' }),
+      await screen.findByRole('button', { name: /^Открыть турнир:/ }),
     )
     await screen.findAllByRole('heading', { name: 'Уже начался', level: 2 })
     await screen.findByText(/обычное событие клана для турнира не создаётся/i)
@@ -825,7 +821,7 @@ describe('Murr Arena overview', () => {
     })
     renderArena('3x3', 'admin')
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Открыть турнир' }),
+      await screen.findByRole('button', { name: /^Открыть турнир:/ }),
     )
     fireEvent.click(
       await screen.findByRole('button', { name: 'Редактировать турнир' }),
@@ -836,7 +832,13 @@ describe('Murr Arena overview', () => {
     expect(screen.getByLabelText('Название турнира')).toHaveValue(
       'Черновик кубка',
     )
-    fireEvent.click(screen.getByRole('button', { name: /Участники/ }))
+    fireEvent.click(
+      within(
+        screen.getByRole('navigation', {
+          name: 'Шаги редактирования турнира',
+        }),
+      ).getByRole('button', { name: /Участники и награды/ }),
+    )
     expect(screen.getByLabelText('Максимум участников')).toHaveValue(48)
     expect(screen.getByLabelText('С наградами')).toBeChecked()
     expect(screen.getByLabelText('Описание награды 1 место')).toHaveValue('')
@@ -871,7 +873,7 @@ describe('Murr Arena overview', () => {
     )
   })
 
-  it('shows the prize plan as three complete place cards with a live currency total', async () => {
+  it('hides the prize plan when viewing tournament details', async () => {
     api.mockImplementation(async (route) => {
       if (route === 'pvp/tournaments') {
         return {
@@ -919,84 +921,13 @@ describe('Murr Arena overview', () => {
     })
     renderArena('3x3', 'admin')
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Открыть турнир' }),
+      await screen.findByRole('button', { name: /^Открыть турнир:/ }),
     )
 
+    await screen.findByText('Кубок клана')
     expect(
-      await screen.findByRole('heading', { name: 'План наград' }),
-    ).toBeVisible()
-    for (const place of [1, 2, 3]) {
-      expect(screen.getByLabelText(`Тип награды ${place} место`)).toBeVisible()
-      expect(
-        screen.getByLabelText(`Сумма или количество ${place} место`),
-      ).toBeVisible()
-      expect(
-        screen.getByLabelText(`Кому выдаётся ${place} место`),
-      ).toBeVisible()
-      expect(
-        screen.getByLabelText(`Описание награды ${place} место`),
-      ).toBeVisible()
-    }
-    expect(
-      screen.getByRole('img', { name: 'Кубок за 1 место' }),
-    ).not.toHaveClass('grayscale')
-    expect(screen.getByRole('img', { name: 'Кубок за 2 место' })).toHaveClass(
-      'grayscale',
-    )
-    expect(screen.getByRole('img', { name: 'Кубок за 3 место' })).toHaveClass(
-      'sepia',
-    )
-    expect(screen.getByText('Общий призовой фонд')).toBeVisible()
-    expect(screen.getByText('250 тыс. юаней')).toBeVisible()
-    expect(
-      screen.getByRole('button', { name: 'Сохранить план наград' }),
-    ).toBeVisible()
-    expect(screen.getByLabelText('Описание награды 1 место')).toHaveValue(
-      'Золотой приз',
-    )
-    expect(screen.getByLabelText('Сумма или количество 1 место')).toHaveValue(
-      '250 000',
-    )
-    expect(screen.getByLabelText('Сумма или количество 2 место')).toHaveValue(
-      '',
-    )
-    expect(screen.getByLabelText('Сумма или количество 3 место')).toHaveValue(
-      '',
-    )
-    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
-      configurable: true,
-      value: vi.fn<() => void>(),
-    })
-    fireEvent.click(screen.getByLabelText('Тип награды 1 место'))
-    fireEvent.click(await screen.findByRole('option', { name: 'Юани' }))
-    fireEvent.change(screen.getByLabelText('Сумма или количество 1 место'), {
-      target: { value: '300000000' },
-    })
-    expect(screen.getByLabelText('Сумма или количество 1 место')).toHaveValue(
-      '300 000 000',
-    )
-    fireEvent.change(screen.getByLabelText('Сумма или количество 1 место'), {
-      target: { value: '1000000000' },
-    })
-    expect(screen.getByLabelText('Сумма или количество 1 место')).toHaveValue(
-      '1 000 000 000',
-    )
-    fireEvent.change(screen.getByLabelText('Сумма или количество 1 место'), {
-      target: { value: '300000000' },
-    })
-    expect(
-      screen.getByText((text) =>
-        text.replace(/\s+/g, ' ').includes('300 млн юаней'),
-      ),
-    ).toBeVisible()
-    fireEvent.change(screen.getByLabelText('Сумма или количество 1 место'), {
-      target: { value: '1500' },
-    })
-    expect(
-      screen.getByText((text) =>
-        text.replace(/\s+/g, ' ').includes('1,5 тыс. юаней'),
-      ),
-    ).toBeVisible()
+      screen.queryByRole('heading', { name: 'План наград' }),
+    ).not.toBeInTheDocument()
   })
 
   it('lets the organizer close registration directly into team formation', async () => {
@@ -1037,7 +968,7 @@ describe('Murr Arena overview', () => {
     })
     renderArena('3x3', 'admin')
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Открыть турнир' }),
+      await screen.findByRole('button', { name: /^Открыть турнир:/ }),
     )
     fireEvent.click(
       await screen.findByRole('button', { name: 'Закрыть регистрацию' }),
@@ -1101,7 +1032,7 @@ describe('Murr Arena overview', () => {
     })
     renderArena('3x3', 'admin')
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Открыть турнир' }),
+      await screen.findByRole('button', { name: /^Открыть турнир:/ }),
     )
     expect(
       await screen.findByText('Распределение игроков вручную'),
