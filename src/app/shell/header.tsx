@@ -10,12 +10,15 @@ import { AccountButton } from './account-button'
 import { DesktopNav } from './desktop-nav'
 import { MobileNav } from './mobile-nav'
 
-export function Header() {
+export function Header({ inert = false }: { inert?: boolean }) {
   const { role, officerPermissions } = useAccess()
   const categories = visibleNavigation(role, officerPermissions)
   const notifications = useHeaderNotifications()
   return (
-    <header className="sticky top-0 z-30 border-b border-border-strong bg-surface-header/93 pt-[var(--safe-area-top)] backdrop-blur-[14px]">
+    <header
+      inert={inert}
+      className="sticky top-0 z-30 border-b border-border-strong bg-surface-header/93 pt-[var(--safe-area-top)] backdrop-blur-[14px]"
+    >
       <div className="mx-auto flex h-[76px] w-full max-w-[1240px] items-center gap-7 px-[22px] max-lg:gap-2.5 max-[560px]:h-[66px] max-[560px]:px-3.5">
         <MobileNav categories={categories} counts={notifications.counts} />
         <Link

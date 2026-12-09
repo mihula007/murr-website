@@ -106,11 +106,11 @@
 - Update only the plan checkboxes and wording in this plan if implementation reveals a mismatch.
 
 - [x] **Step 1: Extend the Arena E2E scenario** for repeat-registration state, reward-plan persistence after reopening, deletion confirmation/audit preservation, and the removed page controls. Started-match protection and no-notification behavior are covered by server/component tests.
-- [ ] **Step 2: Run `npm run check:quick`** and resolve all failures.
+- [x] **Step 2: Run `npm run check:quick`** and resolve all failures (333 affected tests passed).
 - [x] **Step 3: Apply local migrations, then run `npm run test:server` (565 passed) and `npm run supabase:test` (333 passed)** after the last backend/schema change.
 - [x] **Step 4: Run `npm run security:check` and inspect `git diff --check` plus `git status --short`** before the implementation commit.
-- [ ] **Step 5: Commit** as `test(arena): проверить удаление и повторную регистрацию`.
+- [x] **Step 5: Commit** as `test(arena): проверить удаление и повторную регистрацию` (`1c9aa6e`).
 
-**Проверка `npm run check:quick`.** Сканер секретов, стили, архитектура, форматирование, lint и типы проходят. Vitest запускает 24 затронутых набора и падает на экране `RootLayout` в `tests/route-gate.test.tsx`; воспроизводится и с предыдущими файлами Arena из коммита `7dec5ee`, то есть до изменений интерфейса. Одиночный маршрутный тест проходит, компонентные тесты Arena — 19/19. Причину общего сбоя маршрутов нужно устранить отдельно; он не связан с этой реализацией.
+**Проверка `npm run check:quick`.** Первый запуск показал сбой тестов маршрутов: `SplashGate` оборачивал `AppShell` вокруг `<Outlet />`, и в сочетании с реальными маршрутными страницами React получал неопределённый элемент. Устранено перестановкой оболочки и заставки; видимость заставки передаётся оболочке, чтобы шапка, ссылка перехода к содержимому и подвал оставались `inert` до закрытия заставки. Повторный запуск `npm run check:quick` проходит.
 
 The E2E suite is written in step 3 but runs in CI only after the owner accepts and the change is pushed in step 6.

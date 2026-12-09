@@ -10,7 +10,10 @@ const SHOWCASE_PATHS = ['/', '/login', '/register', '/reset-password']
 const isShowcase = (pathname: string) =>
   SHOWCASE_PATHS.includes(pathname) || pathname.startsWith('/register/')
 
-export function AppShell({ children }: PropsWithChildren) {
+export function AppShell({
+  children,
+  splashVisible = false,
+}: PropsWithChildren<{ splashVisible?: boolean }>) {
   const pathname = useRouterState({
     select: (state) => state.location.pathname,
   })
@@ -67,6 +70,7 @@ export function AppShell({ children }: PropsWithChildren) {
         />
       </div>
       <a
+        inert={splashVisible}
         href="#main-content"
         onClick={(event) => {
           event.preventDefault()
@@ -76,7 +80,7 @@ export function AppShell({ children }: PropsWithChildren) {
       >
         Перейти к содержимому
       </a>
-      <Header />
+      <Header inert={splashVisible} />
       <main
         id="main-content"
         tabIndex={-1}
@@ -99,6 +103,7 @@ export function AppShell({ children }: PropsWithChildren) {
         {children}
       </main>
       <footer
+        inert={splashVisible}
         className={cn(
           'border-t border-border py-[25px] text-xs text-muted-foreground',
           (fullScreenYuanPage || fullScreenBoardPage) && 'hidden',

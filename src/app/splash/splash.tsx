@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type PropsWithChildren,
@@ -76,10 +77,19 @@ function useActivityTracking(enabled: boolean) {
  * получает `inert`, а прокрутка заблокирована классом на `html`; блокировка
  * снимается в момент закрытия и при размонтировании.
  */
-export function SplashGate({ children }: PropsWithChildren) {
+export function SplashGate({
+  children,
+  onVisibilityChange,
+}: PropsWithChildren<{
+  onVisibilityChange?: (visible: boolean) => void
+}>) {
   const [phase, setPhase] = useState<Phase>(() =>
     shouldShowSplash(Date.now(), readLastActivity()) ? 'visible' : 'gone',
   )
+
+  useLayoutEffect(() => {
+    onVisibilityChange?.(phase !== 'gone')
+  }, [onVisibilityChange, phase])
 
   const close = useCallback(() => {
     setPhase((current) => {
