@@ -98,9 +98,11 @@ test.afterEach(async () => {
       // the disposable local database, so temporarily disable its guard while
       // removing the matching test tournaments and their audit records.
       await tx`alter table app.pvp_audit disable trigger pvp_audit_no_update`
-      await tx`delete from app.pvp_audit where tournament_id in (
-        select id from app.pvp_tournaments where created_by in ${tx(ids)}
-      )`
+      await tx`delete from app.pvp_audit
+        where actor_id in ${tx(ids)}
+          or tournament_id in (
+            select id from app.pvp_tournaments where created_by in ${tx(ids)}
+          )`
       await tx`alter table app.pvp_audit enable trigger pvp_audit_no_update`
       await tx`delete from app.pvp_tournaments where created_by in ${tx(ids)}`
     })

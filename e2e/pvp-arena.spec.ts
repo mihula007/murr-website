@@ -116,7 +116,10 @@ test('AR: администратор создаёт турнир без обыч
   await page.getByRole('button', { name: `Открыть турнир: ${title}` }).click()
   const details = page.getByLabel('Карточка турнира').last()
   await details.getByRole('button', { name: 'Редактировать турнир' }).click()
-  await page.getByRole('button', { name: /Участники и награды/ }).click()
+  await page
+    .getByRole('navigation', { name: 'Шаги редактирования турнира' })
+    .getByRole('button', { name: /Участники и награды/ })
+    .click()
   await expect(page.getByLabel('Описание награды 1 место')).toHaveValue(
     'Награда в плане',
   )
@@ -230,24 +233,35 @@ test('AR: администратор вручную распределяет з�
     `,
   )
   await details.getByRole('button', { name: 'Закрыть регистрацию' }).click()
-  await expect(page.getByText('Распределение игроков вручную')).toBeVisible()
+  // The details panel fetched entries before the direct SQL fixture insert.
+  // Reload so the manual assignment panel receives the newly inserted players.
+  await page.reload()
+  await page.getByRole('button', { name: `Открыть турнир: ${title}` }).click()
+  const refreshedDetails = page.getByLabel('Карточка турнира').last()
+  await expect(
+    refreshedDetails.getByText('Распределение игроков вручную'),
+  ).toBeVisible()
 
   for (let index = 0; index < players.length; index += 1) {
     const team = index < 3 ? 'Команда 1' : 'Команда 2'
     const profileId = players[index]!.id
-    await page
+    await refreshedDetails
       .getByRole('combobox', { name: `Команда игрока ${profileId}` })
       .click()
     await page.getByRole('option', { name: team, exact: true }).click()
     if (index === 0 || index === 3) {
-      await page
+      await refreshedDetails
         .getByRole('combobox', { name: `Роль игрока ${profileId}` })
         .click()
       await page.getByRole('option', { name: 'Капитан', exact: true }).click()
     }
   }
-  await page.getByRole('button', { name: 'Сохранить составы команд' }).click()
-  await expect(page.getByText('Составы команд сформированы.')).toBeVisible()
+  await refreshedDetails
+    .getByRole('button', { name: 'Сохранить составы команд' })
+    .click()
+  await expect(
+    refreshedDetails.getByText('Составы команд сформированы.'),
+  ).toBeVisible()
   const members = await sql(
     (db) =>
       db<
