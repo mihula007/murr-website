@@ -603,7 +603,7 @@ export function TournamentCreateForm({
                               type="number"
                               min={2}
                               max={100}
-                              className="text-center"
+                              className="appearance-none text-center"
                               value={field.state.value}
                               onChange={(event) =>
                                 field.handleChange(Number(event.target.value))
@@ -661,7 +661,7 @@ export function TournamentCreateForm({
                               type="number"
                               min={6}
                               max={1000}
-                              className="text-center"
+                              className="appearance-none text-center"
                               value={field.state.value}
                               onChange={(event) =>
                                 field.handleChange(Number(event.target.value))
