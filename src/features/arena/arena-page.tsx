@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
-import { useForm } from '@tanstack/react-form'
+import { useForm, useStore } from '@tanstack/react-form'
 import { z } from 'zod'
 import { ChevronDown, ChevronUp, FilePenLine, Users } from 'lucide-react'
 import { hasRole, MANAGER_ROLES, useAccess } from '@/app/access'
@@ -816,8 +816,9 @@ function ManualTeamAssignmentPanel({
   const { dialog } = useUnsavedChangesGuard(form.state.isDirty)
   const rows = entries.data?.pages.flatMap((page) => page.items) ?? []
   const teamSize = format === '3x3' ? 3 : 6
-  const assignments = form.state.values.assignments
-  const teamCount = form.state.values.teamCount
+  const values = useStore(form.store, (state) => state.values)
+  const assignments = values.assignments
+  const teamCount = values.teamCount
   const counts = Array.from({ length: teamCount }, (_, index) => {
     const teamNo = String(index + 1)
     const assigned = Object.values(assignments).filter(

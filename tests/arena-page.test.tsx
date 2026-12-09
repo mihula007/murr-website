@@ -1088,10 +1088,33 @@ describe('Murr Arena overview', () => {
     }
     await selectOption('Команда игрока player-1', 'Команда 1')
     await selectOption('Роль игрока player-1', 'Капитан')
+    await selectOption('Команда игрока player-2', 'Команда 1')
+    await selectOption('Команда игрока player-3', 'Команда 1')
+    await selectOption('Команда игрока player-4', 'Команда 2')
+    await selectOption('Роль игрока player-4', 'Капитан')
+    await selectOption('Команда игрока player-5', 'Команда 2')
+    await selectOption('Команда игрока player-6', 'Команда 2')
     const save = screen.getByRole('button', {
       name: 'Сохранить составы команд',
     })
-    expect(save).toBeDisabled()
+    expect(save).toBeEnabled()
+    fireEvent.click(save)
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(
+        'pvp/balance-commit',
+        expect.objectContaining({
+          tournamentId: 't-manual',
+          assignments: expect.arrayContaining([
+            { profileId: 'player-1', teamNo: 1, position: 'captain' },
+            { profileId: 'player-2', teamNo: 1, position: 'player' },
+            { profileId: 'player-3', teamNo: 1, position: 'player' },
+            { profileId: 'player-4', teamNo: 2, position: 'captain' },
+            { profileId: 'player-5', teamNo: 2, position: 'player' },
+            { profileId: 'player-6', teamNo: 2, position: 'player' },
+          ]),
+        }),
+      ),
+    )
   })
 
   it('does not show organizer controls to members', async () => {

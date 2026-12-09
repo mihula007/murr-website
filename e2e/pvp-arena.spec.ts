@@ -126,7 +126,7 @@ test('AR: администратор создаёт турнир без обыч
   const listCard = page
     .getByLabel('Карточка турнира')
     .filter({ has: page.getByRole('heading', { name: title, exact: true }) })
-    .first()
+    .last()
   await listCard.getByRole('button', { name: 'Регистрация' }).click()
   await expect(
     listCard.getByRole('button', { name: 'Отменить регистрацию' }),
