@@ -221,6 +221,7 @@ import {
   cancelPvpRegistration,
   createPvpTeam,
   createPvpTournament,
+  deletePvpTournament,
   getPvpTournament,
   getPvpHallOfFame,
   getPvpPersonalHistory,
@@ -447,6 +448,8 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
     'pvp/tournament': ({ actor, body }) => getPvpTournament(deps, actor, body),
     'pvp/tournament-create': ({ actor, body }) =>
       createPvpTournament(deps, actor, body),
+    'pvp/tournament-delete': ({ actor, body }) =>
+      deletePvpTournament(deps, actor, body),
     'pvp/tournament-update': ({ actor, body }) =>
       updateDraftPvpTournament(deps, actor, body),
     'pvp/tournament-publish': ({ actor, body }) =>

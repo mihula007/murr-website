@@ -214,13 +214,58 @@ export async function getPvpTournament(
   actor: Actor,
   body: unknown,
 ) {
-  requireRole(actor, INTERNAL_ROLES)
+  const participant = requireRole(actor, INTERNAL_ROLES)
   const tournamentId = parseTournamentId(body)
   const tournament = await pvpRepository.findTournament(deps.db, tournamentId)
   if (!tournament) {
     throw new ApiError('not_found')
   }
-  return tournament
+  const [registration, startedMatch] = await Promise.all([
+    pvpRepository.hasRegistration(deps.db, tournamentId, participant.userId),
+    pvpRepository.hasStartedMatch(deps.db, tournamentId),
+  ])
+  return {
+    ...tournament,
+    current_user_registered: Boolean(registration),
+    current_user_can_cancel_registration:
+      Boolean(registration) &&
+      tournament.state === 'registration' &&
+      deps.now() < new Date(tournament.registration_closes_at),
+    has_started_match: Boolean(startedMatch),
+  }
+}
+
+export async function deletePvpTournament(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  const organizer = await requireOrganizer(deps, actor)
+  const tournamentId = parseTournamentId(body)
+  return withTransaction(deps.db, async (tx) => {
+    const tournament = await pvpRepository.lockTournament(tx, tournamentId)
+    if (!tournament) {
+      throw new ApiError('not_found')
+    }
+    if (await pvpRepository.hasStartedMatch(tx, tournamentId)) {
+      throw new ApiError('state_conflict')
+    }
+    await pvpRepository.writeAudit(tx, {
+      tournamentId,
+      actorId: organizer.userId,
+      action: 'deleted',
+      targetKind: 'tournament',
+      targetId: tournament.id,
+      details: {
+        title: tournament.title,
+        format: tournament.format,
+        state: tournament.state,
+      },
+    })
+    await pvpRepository.deleteTournament(tx, tournamentId)
+    await pvpRepository.syncDraftCron(tx)
+    return { deleted: true }
+  })
 }
 
 export async function createPvpTournament(

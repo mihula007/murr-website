@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(52);
+select plan(54);
 
 select has_table('app', 'pvp_tournaments', 'таблица турниров создана');
 select has_table('app', 'pvp_registrations', 'таблица регистраций создана');
@@ -163,6 +163,26 @@ select has_trigger('app', 'pvp_disputes', 'pvp_disputes_cap',
   'споры турнира ограничены 50 записями');
 select has_trigger('app', 'pvp_audit', 'pvp_audit_no_update',
   'историю Arena нельзя редактировать или удалять');
+select ok(
+  exists (
+    select 1 from information_schema.columns
+    where table_schema = 'app'
+      and table_name = 'pvp_audit'
+      and column_name = 'tournament_id'
+      and is_nullable = 'YES'
+  ),
+  'ссылка в журнале становится необязательной после удаления турнира'
+);
+select ok(
+  exists (
+    select 1 from pg_constraint
+    where conrelid = 'app.pvp_audit'::regclass
+      and conname = 'pvp_audit_tournament_id_fkey'
+      and contype = 'f'
+      and confdeltype = 'n'
+  ),
+  'удаление турнира отвязывает строки журнала вместо их удаления'
+);
 
 select ok(
   exists (

@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { createRoutes } from '../../supabase/functions/_shared/app.ts'
 import {
   cancelPvpRegistration,
   commitPvpBalance,
@@ -28,6 +29,7 @@ import {
   issuePvpReward,
   confirmPvpRewardReceived,
   getPvpHallOfFame,
+  getPvpTournament,
   getPvpPersonalHistory,
   getPvpPersonalMatches,
   getPvpJudgeMatches,
@@ -66,6 +68,7 @@ const db = testDb()
 const baseDeps = testDeps(db)
 let now = new Date('2027-01-01T10:00:00.000Z')
 const deps = { ...baseDeps, now: () => now }
+const routes = createRoutes(deps)
 
 beforeEach(async () => {
   now = new Date('2027-01-01T10:00:00.000Z')
@@ -79,6 +82,190 @@ const tournament = {
   startsAt: '2027-01-01T14:00:00.000Z',
   registrationClosesAt: '2027-01-01T13:00:00.000Z',
 }
+
+function callPvp(
+  operation: string,
+  actor: Awaited<ReturnType<typeof actorOf>>,
+  body: unknown,
+) {
+  const route = routes[operation]
+  expect(route, `${operation} is registered`).toBeTypeOf('function')
+  return route!({ actor, body, headers: new Headers() })
+}
+
+describe('Murr Arena tournament details and deletion', () => {
+  it('returns the current player registration and whether a match has started', async () => {
+    const organizerUser = await createProfiledUser(db, 'admin')
+    const participantUser = await createProfiledUser(db, 'member')
+    const organizer = await actorOf(db, organizerUser.id)
+    const participant = await actorOf(db, participantUser.id)
+    const created = await createPvpTournament(deps, organizer, tournament)
+    await publishPvpTournament(deps, organizer, { tournamentId: created.id })
+
+    const beforeRegistration = await getPvpTournament(deps, participant, {
+      tournamentId: created.id,
+    })
+    expect(beforeRegistration).toMatchObject({
+      current_user_registered: false,
+      current_user_can_cancel_registration: false,
+      has_started_match: false,
+    })
+
+    await registerPvpPlayer(deps, participant, {
+      tournamentId: created.id,
+      consent: true,
+    })
+    const afterRegistration = await getPvpTournament(deps, participant, {
+      tournamentId: created.id,
+    })
+    expect(afterRegistration).toMatchObject({
+      current_user_registered: true,
+      current_user_can_cancel_registration: true,
+      has_started_match: false,
+    })
+  })
+
+  it('deletes a pre-start tournament and its records while retaining the audit without sending notices', async () => {
+    const organizerUser = await createProfiledUser(db, 'admin')
+    const participantUser = await createProfiledUser(db, 'member')
+    const organizer = await actorOf(db, organizerUser.id)
+    const participant = await actorOf(db, participantUser.id)
+    const created = await createPvpTournament(deps, organizer, tournament)
+    await publishPvpTournament(deps, organizer, { tournamentId: created.id })
+    await registerPvpPlayer(deps, participant, {
+      tournamentId: created.id,
+      consent: true,
+    })
+    const team = await createPvpTeam(deps, participant, {
+      tournamentId: created.id,
+      name: 'Команда перед удалением',
+    })
+    const match = await db
+      .insertInto('app.pvp_matches')
+      .values({
+        tournament_id: created.id,
+        stage: 'group',
+        round_no: 1,
+        match_no: 1,
+        team_a_id: team.id,
+      })
+      .returning('id')
+      .executeTakeFirstOrThrow()
+    await db
+      .insertInto('app.pvp_match_lineups')
+      .values({
+        match_id: match.id,
+        team_id: team.id,
+        profile_id: participantUser.id,
+      })
+      .execute()
+    const notificationsBefore = await db
+      .selectFrom('app.user_notifications')
+      .select(({ fn }) => fn.countAll<number>().as('count'))
+      .executeTakeFirstOrThrow()
+
+    const result = await callPvp('pvp/tournament-delete', organizer, {
+      tournamentId: created.id,
+    })
+
+    expect(result).toEqual({ deleted: true })
+    expect(
+      await db
+        .selectFrom('app.pvp_tournaments')
+        .select('id')
+        .where('id', '=', created.id)
+        .execute(),
+    ).toHaveLength(0)
+    expect(
+      await db
+        .selectFrom('app.pvp_registrations')
+        .select('id')
+        .where('tournament_id', '=', created.id)
+        .execute(),
+    ).toHaveLength(0)
+    expect(
+      await db
+        .selectFrom('app.pvp_teams')
+        .select('id')
+        .where('tournament_id', '=', created.id)
+        .execute(),
+    ).toHaveLength(0)
+    expect(
+      await db
+        .selectFrom('app.pvp_matches')
+        .select('id')
+        .where('tournament_id', '=', created.id)
+        .execute(),
+    ).toHaveLength(0)
+    const auditRows = await db
+      .selectFrom('app.pvp_audit')
+      .select(['action', 'tournament_id', 'target_id'])
+      .where('target_id', '=', created.id)
+      .execute()
+    expect(auditRows).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          action: 'created',
+          tournament_id: null,
+          target_id: created.id,
+        }),
+        expect.objectContaining({
+          action: 'deleted',
+          tournament_id: null,
+          target_id: created.id,
+        }),
+      ]),
+    )
+    const notificationsAfter = await db
+      .selectFrom('app.user_notifications')
+      .select(({ fn }) => fn.countAll<number>().as('count'))
+      .executeTakeFirstOrThrow()
+    expect(notificationsAfter.count).toBe(notificationsBefore.count)
+  })
+
+  it('rejects deletion after a match started even when the tournament was later cancelled', async () => {
+    const organizerUser = await createProfiledUser(db, 'admin')
+    const organizer = await actorOf(db, organizerUser.id)
+    const created = await createPvpTournament(deps, organizer, tournament)
+    const startedAt = now.toISOString()
+    await db
+      .insertInto('app.pvp_matches')
+      .values({
+        tournament_id: created.id,
+        stage: 'group',
+        round_no: 1,
+        match_no: 1,
+        status: 'cancelled',
+        started_at: startedAt,
+      })
+      .execute()
+    await db
+      .updateTable('app.pvp_tournaments')
+      .set({ state: 'cancelled' })
+      .where('id', '=', created.id)
+      .execute()
+
+    await expect(
+      callPvp('pvp/tournament-delete', organizer, {
+        tournamentId: created.id,
+      }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+  })
+
+  it('rejects tournament deletion by a member without organizer permission', async () => {
+    const memberUser = await createProfiledUser(db, 'member')
+    const organizerUser = await createProfiledUser(db, 'admin')
+    const member = await actorOf(db, memberUser.id)
+    const organizer = await actorOf(db, organizerUser.id)
+    const created = await createPvpTournament(deps, organizer, tournament)
+
+    await expect(
+      callPvp('pvp/tournament-delete', member, {
+        tournamentId: created.id,
+      }),
+    ).rejects.toMatchObject({ code: 'forbidden' })
+  })
+})
 
 describe('Murr Arena tournament lifecycle', () => {
   it('allows an organizer to edit every draft field but not a published tournament', async () => {

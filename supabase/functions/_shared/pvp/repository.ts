@@ -128,6 +128,30 @@ export const pvpRepository = {
       .executeTakeFirst()
   },
 
+  hasStartedMatch(tx: Executor, tournamentId: string) {
+    return tx
+      .selectFrom('app.pvp_matches')
+      .select('id')
+      .where('tournament_id', '=', tournamentId)
+      .where('started_at', 'is not', null)
+      .executeTakeFirst()
+  },
+
+  async deleteTournament(tx: Executor, tournamentId: string) {
+    await tx
+      .deleteFrom('app.pvp_matches')
+      .where('tournament_id', '=', tournamentId)
+      .execute()
+    await tx
+      .deleteFrom('app.pvp_teams')
+      .where('tournament_id', '=', tournamentId)
+      .execute()
+    await tx
+      .deleteFrom('app.pvp_tournaments')
+      .where('id', '=', tournamentId)
+      .executeTakeFirst()
+  },
+
   listRegistrationStats(tx: Executor, tournamentId: string) {
     return tx
       .selectFrom('app.pvp_registrations as r')
@@ -1576,6 +1600,15 @@ export const pvpRepository = {
       .where('tournament_id', '=', tournamentId)
       .where('profile_id', '=', profileId)
       .forUpdate()
+      .executeTakeFirst()
+  },
+
+  hasRegistration(tx: Executor, tournamentId: string, profileId: string) {
+    return tx
+      .selectFrom('app.pvp_registrations')
+      .select('id')
+      .where('tournament_id', '=', tournamentId)
+      .where('profile_id', '=', profileId)
       .executeTakeFirst()
   },
 

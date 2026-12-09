@@ -1955,7 +1955,7 @@ export type Database = {
           id: number
           target_id: string | null
           target_kind: string
-          tournament_id: string
+          tournament_id: string | null
         }
         ComputedFields: never
         Insert: {
@@ -1966,7 +1966,7 @@ export type Database = {
           id?: never
           target_id?: string | null
           target_kind: string
-          tournament_id: string
+          tournament_id: string | null
         }
         Update: {
           action?: string
@@ -1976,7 +1976,7 @@ export type Database = {
           id?: never
           target_id?: string | null
           target_kind?: string
-          tournament_id?: string
+          tournament_id?: string | null
         }
         Relationships: [
           {
