@@ -58,7 +58,7 @@
 
 **Interfaces:**
 
-- Step 2 is titled «Участники и награды»; capacity remains above the three reward cards.
+- Step 2 is titled «Участники и награды»; capacity remains above the three reward cards. Numeric capacity fields hide browser spinner arrows; the adjacent plus/minus buttons change values.
 - Reward state defaults to enabled, `currency` for all three types, `team` distribution, and empty amounts/descriptions. Stored draft values hydrate the same fields.
 - Submit sends complete configured cards, `[]` when rewards are disabled, and rejects partial cards or an enabled plan with no complete card. Full amounts use the existing grouping and decimal formatting; the total remains compact.
 - The post-creation editor remains available, and new empty places there default to `currency`.
