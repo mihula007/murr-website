@@ -1179,12 +1179,55 @@ export function TournamentCreateForm({
               </dt>
               <dd className="m-0 text-right">{displayDate(values.startsAt)}</dd>
             </div>
-            <div className="flex items-start justify-between gap-3 py-2">
+            <div className="flex items-start justify-between gap-3 border-b border-border/60 py-2">
+              <dt className="flex items-center gap-2 text-muted-foreground">
+                <CalendarDays size={16} aria-hidden="true" />
+                Регистрация до
+              </dt>
+              <dd className="m-0 text-right">
+                {displayDate(values.registrationClosesAt)}
+              </dd>
+            </div>
+            <div className="flex items-start justify-between gap-3 border-b border-border/60 py-2">
               <dt className="flex items-center gap-2 text-muted-foreground">
                 <ClipboardList size={16} aria-hidden="true" />
                 Максимум команд
               </dt>
               <dd className="m-0 text-right">{values.teamLimit}</dd>
+            </div>
+            <div className="flex items-start justify-between gap-3 border-b border-border/60 py-2">
+              <dt className="flex items-center gap-2 text-muted-foreground">
+                <Users size={16} aria-hidden="true" />
+                Максимум участников
+              </dt>
+              <dd className="m-0 text-right">{values.participantLimit}</dd>
+            </div>
+            <div className="flex items-start justify-between gap-3 border-b border-border/60 py-2">
+              <dt className="flex items-center gap-2 text-muted-foreground">
+                <Users size={16} aria-hidden="true" />
+                Формирование
+              </dt>
+              <dd className="m-0 text-right">Рандом по MPI</dd>
+            </div>
+            <div className="flex items-start justify-between gap-3 border-b border-border/60 py-2">
+              <dt className="flex items-center gap-2 text-muted-foreground">
+                <Shield size={16} aria-hidden="true" />
+                Офицер
+              </dt>
+              <dd className="m-0 text-right">
+                {nickname ? `${nickname} (вы)` : 'Вы'}
+              </dd>
+            </div>
+            <div className="flex items-start justify-between gap-3 py-2">
+              <dt className="flex items-center gap-2 text-muted-foreground">
+                <Coins size={16} aria-hidden="true" />
+                Призовой фонд
+              </dt>
+              <dd className="m-0 text-right font-semibold">
+                {preserveExistingRewardPlan
+                  ? 'Без изменений'
+                  : `${formatFullMoney(rewardsEnabled ? rewardTotal : 0)} юаней`}
+              </dd>
             </div>
           </dl>
         </aside>
