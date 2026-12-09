@@ -223,6 +223,13 @@ test('AR: администратор вручную распределяет з�
     values ${db(players.map((player) => [tournamentId, player.id, player.nickname, 'mage', new Date().toISOString()]))}
   `,
   )
+  await sql(
+    (db) => db`
+      update app.pvp_tournaments
+      set registration_closes_at = now() - interval '1 minute'
+      where id = ${tournamentId}
+    `,
+  )
   await details.getByRole('button', { name: 'Закрыть регистрацию' }).click()
   await expect(page.getByText('Распределение игроков вручную')).toBeVisible()
 

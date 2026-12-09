@@ -110,6 +110,43 @@ beforeEach(() => {
 })
 
 describe('Murr Arena overview', () => {
+  it('waits for the responsible manager list before allowing the first step to advance', async () => {
+    let resolveManagers!: (value: {
+      items: Array<{
+        id: string
+        nickname: string
+        role: 'admin'
+      }>
+      currentProfileId: string
+    }) => void
+    api.mockImplementation((route) =>
+      route === 'pvp/eligible-organizers'
+        ? new Promise((resolve) => {
+            resolveManagers = resolve
+          })
+        : Promise.resolve({ items: [], nextCursor: null }),
+    )
+
+    renderArena('3x3', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: /создать турнир/i }),
+    )
+    const next = screen.getByRole('button', { name: 'Далее' })
+    expect(next).toBeDisabled()
+
+    resolveManagers({
+      items: [
+        {
+          id: '00000000-0000-4000-8000-000000000001',
+          nickname: 'Frost001',
+          role: 'admin',
+        },
+      ],
+      currentProfileId: '00000000-0000-4000-8000-000000000001',
+    })
+    await waitFor(() => expect(next).toBeEnabled())
+  })
+
   it.each([
     ['member', '3x3'],
     ['officer', '3x3'],

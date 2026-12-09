@@ -417,6 +417,14 @@ export function TournamentCreateForm({
   const next = () =>
     setStep((current) => Math.min(current + 1, steps.length - 1))
   const previous = () => setStep((current) => Math.max(current - 1, 0))
+  const canAdvanceFromBasics =
+    !responsibleManagers.isPending &&
+    !responsibleManagers.isError &&
+    Boolean(
+      responsibleManagers.data?.items.some(
+        (manager) => manager.id === values.responsibleProfileId,
+      ),
+    )
 
   return (
     <>
@@ -1227,6 +1235,7 @@ export function TournamentCreateForm({
               <Button
                 key="next-step"
                 type="button"
+                disabled={step === 0 && !canAdvanceFromBasics}
                 onClick={(event) => {
                   event.preventDefault()
                   if (
