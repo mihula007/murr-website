@@ -24,6 +24,7 @@ import {
 } from 'lucide-react'
 import { focusFirstInvalid } from '@/components/form/focus-first-invalid'
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog'
+import { useAccess } from '@/app/access'
 import { FormField, fieldError, fieldAria } from '@/components/form/form-field'
 import { Button } from '@/components/ui/button'
 import { Input, Textarea } from '@/components/ui/input'
@@ -120,6 +121,7 @@ export function TournamentCreateForm({
   tournament?: PvpTournament
 }) {
   const [serverError, setServerError] = useState<string | null>(null)
+  const { nickname } = useAccess()
   const [cancelOpen, setCancelOpen] = useState(false)
   const [step, setStep] = useState(0)
   const create = usePvpAction<Record<string, unknown>, { id: string }>(
@@ -330,6 +332,25 @@ export function TournamentCreateForm({
       notation: 'compact',
       maximumFractionDigits: 2,
     }).format(value)
+  const reviewRewards = rewardsEnabled
+    ? rewardCards.flatMap((card, index) => {
+        const quantity = Number(
+          card.quantity.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.'),
+        )
+        return quantity > 0 && Number.isFinite(quantity)
+          ? [{ ...card, place: index + 1, quantity }]
+          : []
+      })
+    : []
+  const reviewPrizeFund = reviewRewards.reduce(
+    (total, reward) =>
+      total + (reward.kind === 'currency' ? reward.quantity : 0),
+    0,
+  )
+  const preserveExistingRewardPlan =
+    isEditing && !rewardDirty && savedRewards === null
+  const formatFullMoney = (value: number) =>
+    new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(value)
   const next = () =>
     setStep((current) => Math.min(current + 1, steps.length - 1))
   const previous = () => setStep((current) => Math.max(current - 1, 0))
@@ -950,56 +971,89 @@ export function TournamentCreateForm({
               ) : null}
 
               {step === 2 ? (
-                <div className="grid gap-3">
+                <div className="grid gap-4">
                   <h4 className="m-0">
                     {isEditing
-                      ? 'Проверьте изменения перед сохранением'
-                      : 'Проверьте данные перед созданием'}
+                      ? 'Проверьте турнир перед сохранением'
+                      : 'Проверьте настройки турнира перед созданием'}
                   </h4>
+                  <p className="m-0 text-sm text-muted-foreground">
+                    Проверьте настройки турнира перед сохранением.
+                  </p>
                   <dl className="m-0 grid gap-2 sm:grid-cols-2">
-                    <div className="rounded-lg bg-secondary/60 p-3">
-                      <dt className="text-xs text-muted-foreground">Формат</dt>
-                      <dd className="m-0 font-semibold">{formatLabel}</dd>
-                    </div>
-                    <div className="rounded-lg bg-secondary/60 p-3">
-                      <dt className="text-xs text-muted-foreground">
-                        Место проведения
-                      </dt>
-                      <dd className="m-0 font-semibold">
-                        {values.location || 'Не указано'}
-                      </dd>
-                    </div>
-                    <div className="rounded-lg bg-secondary/60 p-3">
-                      <dt className="text-xs text-muted-foreground">
-                        Начало (МСК)
-                      </dt>
-                      <dd className="m-0 font-semibold">
-                        {displayDate(values.startsAt)}
-                      </dd>
-                    </div>
-                    <div className="rounded-lg bg-secondary/60 p-3">
-                      <dt className="text-xs text-muted-foreground">
-                        Регистрация до (МСК)
-                      </dt>
-                      <dd className="m-0 font-semibold">
-                        {displayDate(values.registrationClosesAt)}
-                      </dd>
-                    </div>
-                    <div className="rounded-lg bg-secondary/60 p-3">
-                      <dt className="text-xs text-muted-foreground">
-                        Максимум команд
-                      </dt>
-                      <dd className="m-0 font-semibold">{values.teamLimit}</dd>
-                    </div>
-                    <div className="rounded-lg bg-secondary/60 p-3">
-                      <dt className="text-xs text-muted-foreground">
-                        Максимум участников
-                      </dt>
-                      <dd className="m-0 font-semibold">
-                        {values.participantLimit}
-                      </dd>
-                    </div>
+                    {[
+                      ['Название', values.title || 'Не указано'],
+                      ['Формат', formatLabel],
+                      ['Описание', values.description.trim() || '—'],
+                      ['Место', values.location || 'Не указано'],
+                      ['Начало', displayDate(values.startsAt)],
+                      [
+                        'Регистрация до',
+                        displayDate(values.registrationClosesAt),
+                      ],
+                      ['Максимум команд', String(values.teamLimit)],
+                      ['Максимум участников', String(values.participantLimit)],
+                      ['Формирование команд', 'Рандом по MPI'],
+                      [
+                        'Ответственный офицер',
+                        nickname ? `${nickname} (вы)` : 'Вы',
+                      ],
+                    ].map(([label, value]) => (
+                      <div
+                        key={label}
+                        className="rounded-lg bg-secondary/60 p-3"
+                      >
+                        <dt className="text-xs text-muted-foreground">
+                          {label}
+                        </dt>
+                        <dd className="m-0 break-words font-semibold">
+                          {value}
+                        </dd>
+                      </div>
+                    ))}
                   </dl>
+                  <section
+                    className="grid gap-2"
+                    aria-label="План наград турнира"
+                  >
+                    <h5 className="m-0 text-base">План наград</h5>
+                    {!rewardsEnabled ? (
+                      <p className="m-0 text-sm text-muted-foreground">
+                        Награды не предусмотрены.
+                      </p>
+                    ) : preserveExistingRewardPlan ? (
+                      <p className="m-0 text-sm text-muted-foreground">
+                        План наград остаётся без изменений.
+                      </p>
+                    ) : reviewRewards.length ? (
+                      <ul className="m-0 grid list-none gap-1 p-0 text-sm">
+                        {reviewRewards.map((reward) => (
+                          <li key={reward.place}>
+                            {reward.place} место —{' '}
+                            {reward.kind === 'currency'
+                              ? `${formatCompactMoney(reward.quantity)} юаней`
+                              : `${formatFullMoney(reward.quantity)} ${reward.kind === 'item' ? 'предметов' : reward.kind === 'resource' ? 'ресурсов' : 'ед.'}`}
+                            {' · '}
+                            {reward.distribution === 'team'
+                              ? 'Команде'
+                              : 'Каждому игроку'}
+                            {reward.description.trim()
+                              ? ` · ${reward.description.trim()}`
+                              : ''}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="m-0 text-sm text-muted-foreground">
+                        План наград не заполнен.
+                      </p>
+                    )}
+                    <p className="m-0 border-t border-border/70 pt-2 text-sm font-semibold">
+                      {preserveExistingRewardPlan
+                        ? 'Денежный фонд не меняется'
+                        : `Денежный фонд: ${formatFullMoney(reviewPrizeFund)} юаней`}
+                    </p>
+                  </section>
                   <div className="rounded-lg border border-border/70 p-3 text-sm text-muted-foreground">
                     {isEditing
                       ? 'Изменения вступят в силу после сохранения черновика.'
