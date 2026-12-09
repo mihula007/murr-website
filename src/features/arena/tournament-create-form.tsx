@@ -79,7 +79,7 @@ export const arenaCreateFormSchema = z
       .refine((value) => Number.isFinite(new Date(value).getTime()))
       .refine(isFutureMoscowDateTime, 'must_be_future'),
     teamFormation: z.enum(['mpi', 'manual']),
-    responsibleProfileId: z.uuid(),
+    responsibleProfileId: z.union([z.uuid(), z.literal('')]),
   })
   .superRefine((value, context) => {
     if (new Date(value.registrationClosesAt) >= new Date(value.startsAt)) {
@@ -290,8 +290,10 @@ export function TournamentCreateForm({
         const [date, time] = dateTime.split('T')
         return moscowToUtc(date!, time!).toISOString()
       }
+      const { responsibleProfileId, ...tournamentValues } = value
       const requestValues = {
-        ...value,
+        ...tournamentValues,
+        ...(responsibleProfileId ? { responsibleProfileId } : {}),
         startsAt: mskToIso(value.startsAt),
         registrationClosesAt: mskToIso(value.registrationClosesAt),
         ...(!isEditing || rewardDirty
@@ -408,8 +410,7 @@ export function TournamentCreateForm({
   const responsibleManagerLabel =
     responsibleManagers.data?.items.find(
       (manager) => manager.id === values.responsibleProfileId,
-    )?.nickname ??
-    (isEditing ? 'Ответственный не найден' : 'Выберите ответственного')
+    )?.nickname ?? (isEditing ? 'Ответственный не найден' : 'Организатор (вы)')
   const teamFormationLabel =
     values.teamFormation === 'manual' ? 'Вручную офицером' : 'Система MPI'
   const formatFullMoney = (value: number) =>
@@ -417,15 +418,6 @@ export function TournamentCreateForm({
   const next = () =>
     setStep((current) => Math.min(current + 1, steps.length - 1))
   const previous = () => setStep((current) => Math.max(current - 1, 0))
-  const canAdvanceFromBasics =
-    !responsibleManagers.isPending &&
-    !responsibleManagers.isError &&
-    Boolean(
-      responsibleManagers.data?.items.some(
-        (manager) => manager.id === values.responsibleProfileId,
-      ),
-    )
-
   return (
     <>
       {dialog}
@@ -1235,7 +1227,6 @@ export function TournamentCreateForm({
               <Button
                 key="next-step"
                 type="button"
-                disabled={step === 0 && !canAdvanceFromBasics}
                 onClick={(event) => {
                   event.preventDefault()
                   if (

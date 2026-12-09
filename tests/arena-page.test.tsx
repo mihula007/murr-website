@@ -110,7 +110,7 @@ beforeEach(() => {
 })
 
 describe('Murr Arena overview', () => {
-  it('waits for the responsible manager list before allowing the first step to advance', async () => {
+  it('allows the first step to advance while the responsible manager list loads', async () => {
     let resolveManagers!: (value: {
       items: Array<{
         id: string
@@ -132,7 +132,7 @@ describe('Murr Arena overview', () => {
       await screen.findByRole('button', { name: /создать турнир/i }),
     )
     const next = screen.getByRole('button', { name: 'Далее' })
-    expect(next).toBeDisabled()
+    expect(next).toBeEnabled()
 
     resolveManagers({
       items: [
@@ -350,6 +350,43 @@ describe('Murr Arena overview', () => {
     expect(createCall?.[1]).not.toHaveProperty('requireCheckIn')
     expect(createCall?.[1]).not.toHaveProperty('checkInOpensAt')
     expect(createCall?.[1]).not.toHaveProperty('checkInClosesAt')
+  })
+
+  it('creates with the organizer as responsible when the manager list is unavailable', async () => {
+    api.mockImplementation(async (route) => {
+      if (route === 'pvp/eligible-organizers') {
+        return await new Promise(() => {})
+      }
+      return route === 'pvp/tournament-create'
+        ? { id: 'tournament-default-organizer' }
+        : { items: [], nextCursor: null }
+    })
+    renderArena('3x3', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: /создать турнир/i }),
+    )
+    fireEvent.change(screen.getByLabelText('Название турнира'), {
+      target: { value: 'Арена с ответственным по умолчанию' },
+    })
+    await fillCreateDates()
+    expect(screen.getByRole('button', { name: 'Далее' })).toBeEnabled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    fireEvent.click(screen.getByLabelText('С наградами'))
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Создать турнир' }))
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(
+        'pvp/tournament-create',
+        expect.objectContaining({
+          title: 'Арена с ответственным по умолчанию',
+        }),
+      ),
+    )
+    const createCall = api.mock.calls.find(
+      ([route]) => route === 'pvp/tournament-create',
+    )
+    expect(createCall?.[1]).not.toHaveProperty('responsibleProfileId')
   })
 
   it('returns to the first step to show required errors before creation', async () => {
