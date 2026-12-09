@@ -41,6 +41,10 @@ test('AR: администратор видит рабочие страницы 
     await expect(
       page.getByRole('heading', { name: `Murr Arena · ${label}` }),
     ).toBeVisible()
+    await expect(
+      page.getByRole('combobox', { name: 'Фильтр турниров' }),
+    ).toHaveCount(0)
+    await expect(page.getByText('Мои матчи')).toHaveCount(0)
   }
 
   await page.goto('./#/arena/hall')
@@ -99,10 +103,44 @@ test('AR: администратор создаёт турнир без обыч
   await page.getByRole('button', { name: 'Открыть регистрацию' }).click()
   await expect(page.getByText('Регистрация · формат 3×3')).toBeVisible()
 
+  await page
+    .getByLabel('Я согласен участвовать в турнире и соблюдать его правила.')
+    .check()
+  await page.getByRole('button', { name: 'Зарегистрироваться' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Вы зарегистрированы' }),
+  ).toBeDisabled()
+  await page.getByRole('button', { name: 'Отменить регистрацию' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Зарегистрироваться' }),
+  ).toBeVisible()
+
+  await page.getByLabel('Описание награды 1 место').fill('Награда для проверки')
+  await page.getByRole('button', { name: 'Сохранить план наград' }).click()
+  await page.getByRole('button', { name: 'Закрыть' }).click()
+  await page.getByRole('button', { name: 'Открыть турнир' }).click()
+  await expect(page.getByLabel('Описание награды 1 место')).toHaveValue(
+    'Награда для проверки',
+  )
+
   const ordinaryEvents = await sql(
     (db) => db<{ id: string }[]>`
       select id from app.events where title = ${title}
     `,
   )
   expect(ordinaryEvents).toHaveLength(0)
+
+  await page.getByRole('button', { name: 'Удалить турнир' }).click()
+  const confirmation = page.getByRole('alertdialog')
+  await expect(confirmation).toBeVisible()
+  await confirmation.getByRole('button', { name: 'Удалить турнир' }).click()
+  await expect(page.getByRole('heading', { name: title })).toHaveCount(0)
+  const deletionAudit = await sql(
+    (db) => db<{ id: number; tournament_id: string | null }[]>`
+      select id, tournament_id from app.pvp_audit
+      where action = 'deleted' and details->>'title' = ${title}
+    `,
+  )
+  expect(deletionAudit).toHaveLength(1)
+  expect(deletionAudit[0]?.tournament_id).toBeNull()
 })

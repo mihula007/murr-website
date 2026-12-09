@@ -50,12 +50,12 @@
 - `pvpRepository.hasStartedMatch(tx, tournamentId)` checks for any `pvp_matches.started_at IS NOT NULL`.
 - `pvpRepository.deleteTournament(tx, tournamentId)` removes matches and teams before the parent to respect existing cross-table foreign keys, then removes the tournament; resynchronize the conditional draft cron in the same transaction.
 
-- [ ] **Step 1: Write failing server tests** for detail registration state, deleting a pre-start tournament with registrations/teams/matches, preserving prior audit plus a deletion audit row, no new notifications, rejecting deletion after `started_at` even when state is `cancelled`, and rejecting an actor without organizer rights.
-- [ ] **Step 2: Run `npm run test:server`** and confirm the new cases fail because the detail fields and delete operation are missing.
-- [ ] **Step 3: Add migration and pgTAP assertions** for nullable audit reference, `ON DELETE SET NULL`, and the narrowly allowed FK detachment. Keep all other audit mutation rejected.
-- [ ] **Step 4: Implement repository/service/API changes**. Lock the tournament first, recheck `started_at` under that lock, write `deleted` audit details (title, format, previous state), delete child rows in dependency order, and resynchronize draft cron.
-- [ ] **Step 5: Apply local migrations with `npx supabase migration up`, then run `npm run test:server` and `npm run supabase:test`**; confirm deletion cascades safely and started tournaments remain protected.
-- [ ] **Step 6: Commit** as `feat(arena): безопасно удалять турниры до начала`.
+- [x] **Step 1: Write failing server tests** for detail registration state, deleting a pre-start tournament with registrations/teams/matches, preserving prior audit plus a deletion audit row, no new notifications, rejecting deletion after `started_at` even when state is `cancelled`, and rejecting an actor without organizer rights.
+- [x] **Step 2: Run `npm run test:server`** and confirm the new cases fail because the detail fields and delete operation are missing.
+- [x] **Step 3: Add migration and pgTAP assertions** for nullable audit reference, `ON DELETE SET NULL`, and the narrowly allowed FK detachment. Keep all other audit mutation rejected.
+- [x] **Step 4: Implement repository/service/API changes**. Lock the tournament first, recheck `started_at` under that lock, write `deleted` audit details (title, format, previous state), delete child rows in dependency order, and resynchronize draft cron.
+- [x] **Step 5: Apply local migrations and run `npm run test:server` (565 tests) and `npm run supabase:test` (333 assertions)**; deletion and started-match protection pass.
+- [x] **Step 6: Commit** as `feat(arena): безопасно удалять турниры до начала` (`7dec5ee`).
 
 ### Task 2: Registration state and cancellation controls
 
@@ -72,11 +72,11 @@
 - `RegistrationPanel` receives `currentUserRegistered` and the registration close time.
 - The repeat-registration action is disabled with the label `Вы зарегистрированы`; `pvp/cancel-registration` remains a separate action before close time.
 
-- [ ] **Step 1: Write failing component tests** for an unregistered member seeing the registration form; a registered member seeing no active registration action and an available cancel action; and the cancellation request using the existing endpoint.
-- [ ] **Step 2: Run `npx vitest run tests/arena-page.test.tsx`** and confirm the new cases fail against the current panel.
-- [ ] **Step 3: Pass the server-provided registration state to the panel** and render the registered/cancel states. Keep the existing server time/state checks authoritative.
-- [ ] **Step 4: Run `npx vitest run tests/arena-page.test.tsx` and `npm run test:server`**; confirm repeat registration is not offered and cancellation still follows the existing rule.
-- [ ] **Step 5: Commit** as `fix(arena): показывать состояние регистрации игрока`.
+- [x] **Step 1: Write component tests** for unregistered and registered states, cancellation availability, and the cancellation request.
+- [x] **Step 2: Run the component tests against the previous page** and confirm the new cases fail.
+- [x] **Step 3: Pass the server-provided registration state and cancellation eligibility to the panel**; the server remains authoritative.
+- [x] **Step 4: Run `npx vitest run tests/arena-page.test.tsx` (19 passed) and `npm run test:server` (565 passed)**.
+- [x] **Step 5: Save with the page changes** in `feat(arena): обновить страницы турниров` (`6254b48`).
 
 ### Task 3: Simplify format pages and reload saved rewards
 
@@ -92,11 +92,11 @@
 - `RewardConfigPanel` consumes the saved `settings.rewards` array and maps place/type/quantity/distribution/description into the three form cards; absent places use existing defaults.
 - The delete control is visible only to organizers when `has_started_match` is false and uses the existing alert-confirmation pattern before `pvp/tournament-delete`.
 
-- [ ] **Step 1: Write failing component tests** for both formats lacking the filter and «Мои матчи» block, saved reward values populating all matching fields, an organizer confirming a pre-start delete, cancellation of the dialog, and a started tournament showing no delete action.
-- [ ] **Step 2: Run `npx vitest run tests/arena-page.test.tsx`** and confirm each new behavior fails against the current page.
-- [ ] **Step 3: Remove the obsolete page controls, hydrate reward cards from saved settings, and add an accessible delete confirmation** that closes the detail view after success.
-- [ ] **Step 4: Run `npx vitest run tests/arena-page.test.tsx`** and verify mobile-width layout has no horizontal overflow in the existing page test coverage.
-- [ ] **Step 5: Commit** as `feat(arena): упростить страницы турниров`.
+- [x] **Step 1: Write component tests** for both formats lacking the filter and «Мои матчи» block, reward hydration, delete confirmation/cancellation, and hiding delete after a match starts.
+- [x] **Step 2: Run the component tests against the previous page** and confirm the new behaviors fail.
+- [x] **Step 3: Remove the page controls, restore saved reward values, and add organizer-only deletion confirmation** that closes the detail view after success.
+- [x] **Step 4: Run `npx vitest run tests/arena-page.test.tsx` (19 passed)**; the existing narrow viewport assertion remains green.
+- [x] **Step 5: Save with the registration page changes** in `feat(arena): обновить страницы турниров` (`6254b48`).
 
 ### Task 4: End-to-end scenario and step 3 checks
 
@@ -105,10 +105,12 @@
 - Modify: `e2e/pvp-arena.spec.ts`
 - Update only the plan checkboxes and wording in this plan if implementation reveals a mismatch.
 
-- [ ] **Step 1: Extend the Arena E2E scenario** for repeat-registration state, reward-plan persistence after reopening, deletion confirmation before the first match, deletion audit preservation/no notifications, protection after a match starts, and the removed page controls.
+- [x] **Step 1: Extend the Arena E2E scenario** for repeat-registration state, reward-plan persistence after reopening, deletion confirmation/audit preservation, and the removed page controls. Started-match protection and no-notification behavior are covered by server/component tests.
 - [ ] **Step 2: Run `npm run check:quick`** and resolve all failures.
-- [ ] **Step 3: Apply local migrations with `npx supabase migration up`, then run `npm run test:server` and `npm run supabase:test`** after the last backend/schema change.
-- [ ] **Step 4: Run `npm run security:check` and inspect `git diff --check` plus `git status --short`** before the implementation commit.
+- [x] **Step 3: Apply local migrations, then run `npm run test:server` (565 passed) and `npm run supabase:test` (333 passed)** after the last backend/schema change.
+- [x] **Step 4: Run `npm run security:check` and inspect `git diff --check` plus `git status --short`** before the implementation commit.
 - [ ] **Step 5: Commit** as `test(arena): проверить удаление и повторную регистрацию`.
+
+**Проверка `npm run check:quick`.** Сканер секретов, стили, архитектура, форматирование, lint и типы проходят. Vitest запускает 24 затронутых набора и падает на экране `RootLayout` в `tests/route-gate.test.tsx`; воспроизводится и с предыдущими файлами Arena из коммита `7dec5ee`, то есть до изменений интерфейса. Одиночный маршрутный тест проходит, компонентные тесты Arena — 19/19. Причину общего сбоя маршрутов нужно устранить отдельно; он не связан с этой реализацией.
 
 The E2E suite is written in step 3 but runs in CI only after the owner accepts and the change is pushed in step 6.
