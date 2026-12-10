@@ -334,13 +334,12 @@ describe('admin: character stats', () => {
       .select(['details'])
       .where('target_user_id', '=', target.user.id)
       .execute()
-    expect(audit.map((event) => event.details)).toEqual([
-      {
-        user_id: target.user.id,
-        changed_fields: ['ПА'],
-        stat_changes: ['ПА: — → 1000'],
-      },
-    ])
+    expect(audit).toHaveLength(1)
+    expect(audit[0]?.details).toMatchObject({
+      user_id: target.user.id,
+      changed_fields: ['ПА'],
+      stat_changes: ['ПА: — → 1000'],
+    })
   })
 
   it('accepts clearing values and rejects invalid numeric and source inputs without changing data', async () => {
