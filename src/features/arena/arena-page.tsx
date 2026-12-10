@@ -602,7 +602,7 @@ function TournamentEntriesList({
       showLoadMore={false}
       gridClassName="grid-cols-1"
       stickyHeader={
-        <div className="grid h-6 grid-cols-[14px_20px_minmax(36px,1fr)_repeat(5,minmax(25px,auto))_minmax(32px,auto)] items-center gap-0.5 px-2 text-[8px] font-medium leading-none text-muted-foreground sm:grid-cols-[18px_24px_minmax(60px,1fr)_repeat(5,minmax(34px,0.4fr))_minmax(46px,0.55fr)] sm:gap-1 sm:text-[10px]">
+        <div className="grid h-6 grid-cols-[14px_20px_minmax(0,1fr)_repeat(5,minmax(0,1fr))_32px] items-center gap-0.5 px-2 text-[8px] font-medium leading-none text-muted-foreground sm:grid-cols-[18px_24px_minmax(0,1fr)_repeat(5,minmax(0,0.4fr))_46px] sm:gap-1 sm:text-[10px]">
           <span className="text-right">№</span>
           <span aria-hidden="true" />
           <span>Игрок</span>
@@ -615,7 +615,7 @@ function TournamentEntriesList({
         </div>
       }
       renderItem={({ entry, number }) => (
-        <div className="grid h-9 grid-cols-[14px_20px_minmax(36px,1fr)_repeat(5,minmax(25px,auto))_minmax(32px,auto)] items-center gap-0.5 rounded-md bg-secondary/40 px-2 text-[9px] leading-none tabular-nums sm:grid-cols-[18px_24px_minmax(60px,1fr)_repeat(5,minmax(34px,0.4fr))_minmax(46px,0.55fr)] sm:gap-1 sm:text-xs">
+        <div className="grid h-9 grid-cols-[14px_20px_minmax(0,1fr)_repeat(5,minmax(0,1fr))_32px] items-center gap-0.5 overflow-hidden rounded-md bg-secondary/40 px-2 text-[9px] leading-none tabular-nums sm:grid-cols-[18px_24px_minmax(0,1fr)_repeat(5,minmax(0,0.4fr))_46px] sm:gap-1 sm:text-xs">
           <span className="text-right text-muted-foreground">{number}.</span>
           <ArenaClassIcon className={entry.character_class} compact />
           <span className="truncate font-medium">{entry.character_name}</span>

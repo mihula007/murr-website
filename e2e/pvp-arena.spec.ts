@@ -117,7 +117,10 @@ test('AR: заявки показывают характеристики и MPI 
   await page
     .getByRole('button', { name: new RegExp(`Открыть турнир: ${title}`) })
     .click()
-  await page.getByRole('button', { name: /Участники · 18/ }).click()
+  await page
+    .getByRole('button', { name: /Участники · 18/ })
+    .first()
+    .click()
 
   const overviewList = page
     .getByRole('region', {
