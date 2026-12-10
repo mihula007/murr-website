@@ -148,6 +148,28 @@ describe('Murr Arena tournament details and deletion', () => {
       mpi_formula_version: 'mpi-v2',
     })
     expect(frozen.items[0]?.mpi).toBeCloseTo(1000)
+    await db
+      .updateTable('app.pvp_registrations')
+      .set({
+        mpi_snapshot: {
+          formulaVersion: 'mpi-v1',
+          stats: { pa: 42, pz: 43, bu: 44, bd: 45, hp: 46 },
+          mpi: 321,
+        },
+      })
+      .where('tournament_id', '=', draft.id)
+      .where('profile_id', '=', playerUser.id)
+      .execute()
+    const historical = await listPvpTournamentEntries(deps, player, {
+      tournamentId: draft.id,
+      limit: 10,
+    })
+    expect(historical.items[0]).toMatchObject({
+      pa: 42,
+      pz: 43,
+      mpi: 321,
+      mpi_formula_version: 'mpi-v1',
+    })
   })
 
   it('returns the current player registration and whether a match has started', async () => {
