@@ -440,6 +440,9 @@ function PoolPanel({
   const canViewAll = hasOfficerPermission('events.view_full_roster')
   const tabs = closed ? STATUS_TABS : ANSWER_TABS
   const [tab, setTab] = useState(tabs[0]!.value)
+  const activeTab = tabs.some((item) => item.value === tab)
+    ? tab
+    : tabs[0]!.value
   const [statSort, setStatSort] = useState<{
     field: CharacterStatNumberField
     direction: 'asc' | 'desc'
@@ -450,7 +453,7 @@ function PoolPanel({
   })
   const poolQuery = useGroupPoolPages({
     eventId: board.event.id,
-    tab: tab as
+    tab: activeTab as
       'yes' | 'no' | 'maybe' | 'none' | 'visited' | 'missed' | 'unmarked',
     classIds,
     sortBy: statSort?.field ?? null,
@@ -468,7 +471,7 @@ function PoolPanel({
       : closed
         ? (poolQuery.data?.pages.flatMap((page) => page.items) ?? [])
         : board.event.participants.filter((person) => !assigned.has(person.id))
-  const current = tabs.find((item) => item.value === tab) ?? tabs[0]!
+  const current = tabs.find((item) => item.value === activeTab) ?? tabs[0]!
   const filtered = closed
     ? board.editable
       ? free
