@@ -50,7 +50,11 @@ import type { ProfileRow } from '../db/schema.ts'
 import { decodeCursor, splitPage } from '../http/cursor.ts'
 import { ApiError } from '../http/errors.ts'
 import { parseBody } from '../http/validation.ts'
-import { joinedOnAfterRoleChange, moscowDate } from '../membership.ts'
+import {
+  INTERNAL_ROLES,
+  joinedOnAfterRoleChange,
+  moscowDate,
+} from '../membership.ts'
 import { notify } from '../notifications/service.ts'
 import { dispatchPushQueueAfterCommit } from '../push/service.ts'
 import { accountRepository, type AccountKey } from './repository.ts'
@@ -332,12 +336,15 @@ async function saveCharacterStats(
         updated_at: deps.now().toISOString(),
       })
       await characterStatHistoryRepository.insertMany(tx, historyChanges)
-      const mpiBaselineInitialized =
-        await pvpRepository.initializeMpiClassBaseline(
-          tx,
-          target.class_id,
-          deps.now().toISOString(),
-        )
+      const mpiBaselineInitialized = INTERNAL_ROLES.includes(
+        target.access_role as (typeof INTERNAL_ROLES)[number],
+      )
+        ? await pvpRepository.initializeMpiClassBaseline(
+            tx,
+            target.class_id,
+            deps.now().toISOString(),
+          )
+        : false
       const user = await userRepository.findById(tx, command.userId)
       await writeAudit(tx, {
         category: 'profiles',

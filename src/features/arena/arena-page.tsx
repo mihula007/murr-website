@@ -595,7 +595,7 @@ function TournamentEntriesList({
       items={items}
       getKey={(item) => item.entry.id}
       label="Заявки участников турнира"
-      estimateSize={64}
+      estimateSize={96}
       viewportRows={15}
       paging={paging}
       showLoadMore={false}
@@ -613,13 +613,15 @@ function TournamentEntriesList({
             {stats.map(({ key, label }) => (
               <span key={key} className="min-w-0">
                 <span className="block text-muted-foreground">{label}</span>
-                <span>{entry[key] == null ? '—' : entry[key]}</span>
+                <span className="break-all">
+                  {entry[key] == null ? '—' : entry[key]}
+                </span>
               </span>
             ))}
           </div>
           <div className="text-right text-xs tabular-nums">
             <span className="mr-1 text-muted-foreground">MPI</span>
-            <strong>
+            <strong className="break-all">
               {entry.mpi == null
                 ? '—'
                 : new Intl.NumberFormat('ru-RU', {

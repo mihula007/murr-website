@@ -3644,6 +3644,22 @@ export function listPvpTournamentEntries(
       input.limit + 1,
     )
     const page = splitPage(rows, input.limit, (row) => [row.created_at, row.id])
+    const tournamentSnapshotRow = await pvpRepository.getTournamentMpiSnapshot(
+      deps.db,
+      input.tournamentId,
+    )
+    const tournamentSnapshot = tournamentSnapshotRow?.mpi_snapshot as Record<
+      string,
+      unknown
+    > | null
+    const tournamentIsFrozen =
+      tournamentSnapshot !== null &&
+      tournamentSnapshot !== undefined &&
+      Object.keys(tournamentSnapshot).length > 0
+    const frozenFormulaVersion =
+      typeof tournamentSnapshot?.formulaVersion === 'string'
+        ? tournamentSnapshot.formulaVersion
+        : 'mpi-v1'
     const config = await pvpRepository.getMpiFormulaConfig(deps.db)
     if (!config) {
       throw new ApiError('internal')
@@ -3659,21 +3675,33 @@ export function listPvpTournamentEntries(
           bd: row.bd,
           hp: row.hp,
         })
-        const frozen = row.mpi_snapshot
-        if (frozen && Object.keys(frozen).length > 0) {
-          const saved = frozen as Record<string, unknown>
-          const savedStats = normalizeMpiStats(
-            (saved.stats ?? stats) as MpiStats,
-          )
+        if (tournamentIsFrozen) {
+          const saved = row.mpi_snapshot as Record<string, unknown> | null
+          const savedStats = normalizeMpiStats((saved?.stats ?? {}) as MpiStats)
+          const frozenStats = {
+            pa: savedStats.pa ?? null,
+            pz: savedStats.pz ?? null,
+            bu: savedStats.bu ?? null,
+            hp: savedStats.hp ?? null,
+            bd: savedStats.bd ?? null,
+          }
           return {
             ...row,
-            ...savedStats,
-            stats: savedStats,
-            mpi: typeof saved.mpi === 'number' ? saved.mpi : null,
+            character_name:
+              typeof saved?.characterName === 'string'
+                ? saved.characterName
+                : row.registered_character_name,
+            character_class:
+              typeof saved?.characterClass === 'string'
+                ? saved.characterClass
+                : row.registered_character_class,
+            ...frozenStats,
+            stats: frozenStats,
+            mpi: typeof saved?.mpi === 'number' ? saved.mpi : null,
             mpi_formula_version:
-              typeof saved.formulaVersion === 'string'
+              typeof saved?.formulaVersion === 'string'
                 ? saved.formulaVersion
-                : 'mpi-v1',
+                : frozenFormulaVersion,
           }
         }
         const result = calculateMpi(

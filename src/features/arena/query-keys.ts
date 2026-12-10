@@ -3,6 +3,7 @@ export const arenaKeys = {
   tournaments: (format: '3x3' | '6x6', states: string[] = []) =>
     ['arena', 'tournaments', format, states] as const,
   tournament: (id: string) => ['arena', 'tournament', id] as const,
+  entriesAll: ['arena', 'entries'] as const,
   entries: (id: string) => ['arena', 'entries', id] as const,
   teams: (id: string) => ['arena', 'teams', id] as const,
   matches: (id: string) => ['arena', 'matches', id] as const,

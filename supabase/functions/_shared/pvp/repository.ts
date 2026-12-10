@@ -21,6 +21,13 @@ export const pvpRepository = {
       .where('formula_version', '=', 'mpi-v2')
       .executeTakeFirst()
   },
+  getTournamentMpiSnapshot(db: Executor, tournamentId: string) {
+    return db
+      .selectFrom('app.pvp_tournaments')
+      .select('mpi_snapshot')
+      .where('id', '=', tournamentId)
+      .executeTakeFirst()
+  },
   async initializeMpiClassBaseline(tx: Executor, classId: number, at: string) {
     const config = await tx
       .selectFrom('app.pvp_mpi_formula_configs')
@@ -236,11 +243,12 @@ export const pvpRepository = {
     return tx
       .selectFrom('app.pvp_registrations as r')
       .innerJoin('app.profiles as p', 'p.id', 'r.profile_id')
+      .innerJoin('app.character_classes as c', 'c.id', 'p.class_id')
       .select([
         'r.id as registration_id',
         'r.profile_id',
-        'r.character_name',
-        'r.character_class',
+        'p.game_nickname as character_name',
+        'c.name as character_class',
         'r.role_preference',
         'p.updated_at as profile_updated_at',
         'p.pa',
@@ -519,11 +527,14 @@ export const pvpRepository = {
     let query = db
       .selectFrom('app.pvp_registrations as r')
       .innerJoin('app.profiles as p', 'p.id', 'r.profile_id')
+      .innerJoin('app.character_classes as c', 'c.id', 'p.class_id')
       .select([
         'r.id',
         'r.profile_id',
-        'r.character_name',
-        'r.character_class',
+        'p.game_nickname as character_name',
+        'c.name as character_class',
+        'r.character_name as registered_character_name',
+        'r.character_class as registered_character_class',
         'r.role_preference',
         'r.mpi_snapshot',
         'r.created_at',

@@ -27,6 +27,7 @@ import type { AuditListResponse } from '@contracts/audit'
 import { meQueryKey } from '@/features/account/use-me'
 import { useSession } from '@/features/auth/session'
 import { eventKeys } from '@/features/events/query-keys'
+import { arenaKeys } from '@/features/arena/query-keys'
 import { notificationKeys } from '@/features/notifications/query-keys'
 import { rosterKeys } from '@/features/roster/query-keys'
 import { callApi } from '@/lib/supabase/api'
@@ -148,6 +149,7 @@ export function useSetAccountProfile() {
         }),
         queryClient.invalidateQueries({ queryKey: rosterKeys.all }),
         queryClient.invalidateQueries({ queryKey: eventKeys.all }),
+        queryClient.invalidateQueries({ queryKey: arenaKeys.entriesAll }),
         queryClient.invalidateQueries({ queryKey: auditKeys.all }),
         result.userId === currentUserId
           ? queryClient.invalidateQueries({
@@ -173,6 +175,7 @@ export function useSetCharacterStats() {
         }),
         queryClient.invalidateQueries({ queryKey: auditKeys.all }),
         queryClient.invalidateQueries({ queryKey: rosterKeys.all }),
+        queryClient.invalidateQueries({ queryKey: arenaKeys.entriesAll }),
       ])
     },
   })

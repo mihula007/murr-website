@@ -28,21 +28,23 @@ import {
 
 const db = testDb()
 const deps = testDeps(db)
+let classBaselinesBeforeTest: NonNullable<Json> | null = null
 
-beforeEach(() => resetAppData(db))
-afterEach(async () => {
-  vi.restoreAllMocks()
+beforeEach(async () => {
   const config = await db
     .selectFrom('app.pvp_mpi_formula_configs')
     .select('class_baselines')
     .where('formula_version', '=', 'mpi-v2')
     .executeTakeFirst()
-  if (config) {
-    const baselines = config.class_baselines as Record<string, unknown>
-    const { Странник: _wanderer, Паладин: _paladin, ...rest } = baselines
+  classBaselinesBeforeTest = config?.class_baselines ?? null
+  await resetAppData(db)
+})
+afterEach(async () => {
+  vi.restoreAllMocks()
+  if (classBaselinesBeforeTest !== null) {
     await db
       .updateTable('app.pvp_mpi_formula_configs')
-      .set({ class_baselines: rest as NonNullable<Json> })
+      .set({ class_baselines: classBaselinesBeforeTest })
       .where('formula_version', '=', 'mpi-v2')
       .execute()
   }
@@ -126,6 +128,7 @@ describe('admin: character stats', () => {
     })
 
     const applicant = await roleActor('applicant')
+    const internalDonor = await roleActor('member')
     const {
       Странник: _keep,
       Паладин: _clear,
@@ -139,7 +142,12 @@ describe('admin: character stats', () => {
     await db
       .updateTable('app.profiles')
       .set({ class_id: 6 })
-      .where('id', '=', applicant.user.id)
+      .where('id', 'in', [applicant.user.id, internalDonor.user.id])
+      .execute()
+    await db
+      .updateTable('app.profiles')
+      .set({ pa: 222, pz: 111 })
+      .where('id', '=', internalDonor.user.id)
       .execute()
     await setCharacterStats(deps, admin.actor, {
       userId: applicant.user.id,

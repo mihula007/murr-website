@@ -73,20 +73,59 @@ test('AR: заявки показывают характеристики и MPI 
   page,
 }) => {
   const admin = await createMember('admin')
+  const players = await Promise.all(
+    Array.from({ length: 18 }, () => createMember('member')),
+  )
   await skipSplash(page)
   await signInUi(page, admin.email)
   await expectSignedIn(page)
   await page.goto('./#/arena/3x3')
-  await page
-    .getByRole('button', { name: 'Открыть турнир: Открытый кубок Murr 3×3' })
-    .click()
-  await page.getByRole('button', { name: /Участники · 6/ }).click()
+  await page.getByRole('button', { name: /создать турнир/i }).click()
 
-  const list = page.getByRole('region', {
-    name: 'Прокручиваемый список: Заявки участников турнира',
-  })
-  await expect(list).toHaveAttribute('data-viewport-rows', '15')
-  const firstEntry = list.locator('ul > li').first()
+  const title = `MPI арена ${randomUUID().slice(0, 8)}`
+  await page.getByLabel('Название турнира').fill(title)
+  await chooseNextMonthDate(page, 'Начало (МСК)', 'Начало турнира', 15)
+  await chooseNextMonthDate(
+    page,
+    'Регистрация до (МСК)',
+    'Окончание регистрации',
+    14,
+  )
+  await page.getByRole('button', { name: 'Далее' }).click()
+  await page.getByLabel('С наградами').uncheck()
+  await page.getByRole('button', { name: 'Далее' }).click()
+  await page.locator('button[form="arena-tournament-form"]').click()
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  await page.getByRole('button', { name: `Открыть турнир: ${title}` }).click()
+  const details = page.getByLabel('Карточка турнира').last()
+  const tournament = await sql(
+    (db) =>
+      db<
+        { id: string }[]
+      >`select id from app.pvp_tournaments where title = ${title}`,
+  )
+  expect(tournament).toHaveLength(1)
+  const tournamentId = tournament[0]!.id
+  await details.getByRole('button', { name: 'Открыть регистрацию' }).click()
+  await sql(
+    (db) => db`
+      insert into app.pvp_registrations (tournament_id, profile_id, character_name, character_class, consented_at)
+      values ${db(players.map((player) => [tournamentId, player.id, player.nickname, 'mage', new Date().toISOString()]))}
+    `,
+  )
+  await page.reload()
+  await page
+    .getByRole('button', { name: new RegExp(`Открыть турнир: ${title}`) })
+    .click()
+  await page.getByRole('button', { name: /Участники · 18/ }).click()
+
+  const overviewList = page
+    .getByRole('region', {
+      name: 'Прокручиваемый список: Заявки участников турнира',
+    })
+    .first()
+  await expect(overviewList).toHaveAttribute('data-viewport-rows', '15')
+  const firstEntry = overviewList.locator('ul > li').first()
   await expect(firstEntry).toContainText('MPI')
   for (const stat of ['ПА', 'ПЗ', 'БУ', 'ХП', 'БД']) {
     await expect(firstEntry).toContainText(stat)
@@ -94,7 +133,13 @@ test('AR: заявки показывают характеристики и MPI 
 
   await page.setViewportSize({ width: 320, height: 800 })
   expect(await hasHorizontalScroll(page)).toBe(false)
-  await expect(list).toBeVisible()
+  await expect(overviewList).toBeVisible()
+  const detailList = page
+    .getByRole('region', {
+      name: 'Прокручиваемый список: Заявки участников турнира',
+    })
+    .last()
+  await expect(detailList).toBeVisible()
 })
 
 test('AR: офицер даже с pvp.manage видит заглушку до открытия раздела', async ({

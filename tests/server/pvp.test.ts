@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createRoutes } from '../../supabase/functions/_shared/app.ts'
 import {
   cancelPvpRegistration,
@@ -55,6 +55,7 @@ import {
   deliverPvpNotifications,
 } from '../../supabase/functions/_shared/pvp/notifications.ts'
 import { withTransaction } from '../../supabase/functions/_shared/db/client.ts'
+import type { Json } from '../../supabase/functions/_shared/db/database.types.ts'
 import { fakeMax, fakeTelegram, fakeVk } from './support.ts'
 import {
   actorOf,
@@ -69,10 +70,26 @@ const baseDeps = testDeps(db)
 let now = new Date('2027-01-01T10:00:00.000Z')
 const deps = { ...baseDeps, now: () => now }
 const routes = createRoutes(deps)
+let classBaselinesBeforeTest: NonNullable<Json> | null = null
 
 beforeEach(async () => {
+  const config = await db
+    .selectFrom('app.pvp_mpi_formula_configs')
+    .select('class_baselines')
+    .where('formula_version', '=', 'mpi-v2')
+    .executeTakeFirst()
+  classBaselinesBeforeTest = config?.class_baselines ?? null
   now = new Date('2027-01-01T10:00:00.000Z')
   await resetAppData(db)
+})
+afterEach(async () => {
+  if (classBaselinesBeforeTest !== null) {
+    await db
+      .updateTable('app.pvp_mpi_formula_configs')
+      .set({ class_baselines: classBaselinesBeforeTest })
+      .where('formula_version', '=', 'mpi-v2')
+      .execute()
+  }
 })
 afterAll(() => db.destroy())
 
@@ -111,6 +128,7 @@ describe('Murr Arena tournament details and deletion', () => {
         class_baselines: {
           ...(config.class_baselines as Record<string, unknown>),
           Оборотень: baseline,
+          Друид: baseline,
         },
       })
       .where('formula_version', '=', 'mpi-v2')
@@ -126,16 +144,26 @@ describe('Murr Arena tournament details and deletion', () => {
       tournamentId: draft.id,
       consent: true,
     })
+    await db
+      .updateTable('app.profiles')
+      .set({ game_nickname: 'Changed', class_id: 2 })
+      .where('id', '=', playerUser.id)
+      .execute()
     const live = await listPvpTournamentEntries(deps, player, {
       tournamentId: draft.id,
       limit: 10,
     })
-    expect(live.items[0]).toMatchObject({ pa: 100, pz: 200 })
+    expect(live.items[0]).toMatchObject({
+      character_name: 'Changed',
+      character_class: 'Друид',
+      pa: 100,
+      pz: 200,
+    })
     expect(live.items[0]?.mpi).toBeCloseTo(1000)
     await freezePvpMpiSnapshot(deps, organizer, { tournamentId: draft.id })
     await db
       .updateTable('app.profiles')
-      .set({ pa: 999 })
+      .set({ pa: 999, game_nickname: 'Updated', class_id: 1 })
       .where('id', '=', playerUser.id)
       .execute()
     const frozen = await listPvpTournamentEntries(deps, player, {
@@ -145,6 +173,8 @@ describe('Murr Arena tournament details and deletion', () => {
     expect(frozen.items[0]).toMatchObject({
       pa: 100,
       pz: 200,
+      character_name: 'Changed',
+      character_class: 'Друид',
       mpi_formula_version: 'mpi-v2',
     })
     expect(frozen.items[0]?.mpi).toBeCloseTo(1000)
@@ -153,6 +183,8 @@ describe('Murr Arena tournament details and deletion', () => {
       .set({
         mpi_snapshot: {
           formulaVersion: 'mpi-v1',
+          characterName: 'Historical',
+          characterClass: 'Жрец',
           stats: { pa: 42, pz: 43, bu: 44, bd: 45, hp: 46 },
           mpi: 321,
         },
@@ -167,9 +199,43 @@ describe('Murr Arena tournament details and deletion', () => {
     expect(historical.items[0]).toMatchObject({
       pa: 42,
       pz: 43,
+      character_name: 'Historical',
+      character_class: 'Жрец',
       mpi: 321,
       mpi_formula_version: 'mpi-v1',
     })
+
+    const lateUser = await createProfiledUser(db, 'member')
+    const lateActor = await actorOf(db, lateUser.id)
+    await db
+      .updateTable('app.profiles')
+      .set({ class_id: 1, pa: 100, pz: 200, bu: 300, bd: 400, hp: 500 })
+      .where('id', '=', lateUser.id)
+      .execute()
+    await registerPvpPlayer(deps, lateActor, {
+      tournamentId: draft.id,
+      consent: true,
+    })
+    await db
+      .updateTable('app.profiles')
+      .set({ pa: 999 })
+      .where('id', '=', lateUser.id)
+      .execute()
+    const lateEntry = await listPvpTournamentEntries(deps, lateActor, {
+      tournamentId: draft.id,
+      limit: 10,
+    })
+    expect(lateEntry.items[1]).toMatchObject({ pa: null, pz: null, mpi: null })
+    await freezePvpMpiSnapshot(deps, organizer, { tournamentId: draft.id })
+    const refrozen = await listPvpTournamentEntries(deps, lateActor, {
+      tournamentId: draft.id,
+      limit: 10,
+    })
+    expect(refrozen.items[1]).toMatchObject({
+      pa: 999,
+      mpi_formula_version: 'mpi-v2',
+    })
+    expect(refrozen.items[1]?.mpi).toBeGreaterThan(0)
   })
 
   it('returns the current player registration and whether a match has started', async () => {

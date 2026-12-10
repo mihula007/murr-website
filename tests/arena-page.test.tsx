@@ -133,21 +133,19 @@ describe('Murr Arena overview', () => {
       }
       if (route === 'pvp/tournament-entries') {
         return {
-          items: [
-            {
-              id: 'entry-1',
-              profile_id: 'profile-1',
-              character_name: 'Mihula',
-              character_class: 'Оборотень',
-              created_at: '2027-01-01T10:00:00.000Z',
-              pa: 101,
-              pz: 202,
-              bu: 303,
-              hp: 404,
-              bd: 505,
-              mpi: 1111,
-            },
-          ],
+          items: Array.from({ length: 18 }, (_, index) => ({
+            id: `entry-${index + 1}`,
+            profile_id: `profile-${index + 1}`,
+            character_name: index === 0 ? 'Mihula' : `Player-${index + 1}`,
+            character_class: 'Оборотень',
+            created_at: `2027-01-01T10:${String(index).padStart(2, '0')}:00.000Z`,
+            pa: 101234567890 + index,
+            pz: 202,
+            bu: 303,
+            hp: 404,
+            bd: 505,
+            mpi: 1111,
+          })),
           nextCursor: null,
         }
       }
@@ -166,6 +164,10 @@ describe('Murr Arena overview', () => {
       name: 'Прокручиваемый список: Заявки участников турнира',
     })
     expect(list).toHaveAttribute('data-viewport-rows', '15')
+    expect(list).toHaveStyle({
+      '--virtual-height': 'calc(15 * 96px + 14 * 8px)',
+    })
+    expect(list.querySelectorAll('ul > li')).toHaveLength(15)
     const nickname = await screen.findByText('Mihula')
     const row = nickname.closest('li')
     expect(row).not.toBeNull()
