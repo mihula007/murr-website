@@ -110,6 +110,77 @@ beforeEach(() => {
 })
 
 describe('Murr Arena overview', () => {
+  it('renders numbered entries with class, stats and MPI inside a 15-row scroll area', async () => {
+    api.mockImplementation(async (route) => {
+      if (route === 'pvp/tournaments') {
+        return {
+          items: [
+            {
+              id: 'mpi-list',
+              title: 'Кубок MPI',
+              format: '3x3',
+              state: 'registration',
+              starts_at: '2027-01-10T17:00:00.000Z',
+              registration_closes_at: '2027-01-09T17:00:00.000Z',
+              team_limit: 16,
+              participant_limit: 100,
+              registration_count: 1,
+              reserve_slots: 0,
+            },
+          ],
+          nextCursor: null,
+        }
+      }
+      if (route === 'pvp/tournament-entries') {
+        return {
+          items: [
+            {
+              id: 'entry-1',
+              profile_id: 'profile-1',
+              character_name: 'Mihula',
+              character_class: 'Оборотень',
+              created_at: '2027-01-01T10:00:00.000Z',
+              pa: 101,
+              pz: 202,
+              bu: 303,
+              hp: 404,
+              bd: 505,
+              mpi: 1111,
+            },
+          ],
+          nextCursor: null,
+        }
+      }
+      if (route === 'catalog/classes') {
+        return {
+          classes: [{ id: 1, slug: 'werewolf', name: 'Оборотень' }],
+        }
+      }
+      return { items: [], nextCursor: null }
+    })
+    renderArena('3x3')
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Участники · 1/ }),
+    )
+    const list = await screen.findByRole('region', {
+      name: 'Прокручиваемый список: Заявки участников турнира',
+    })
+    expect(list).toHaveAttribute('data-viewport-rows', '15')
+    const nickname = await screen.findByText('Mihula')
+    const row = nickname.closest('li')
+    expect(row).not.toBeNull()
+    const text = row?.textContent ?? ''
+    expect(text.indexOf('1.')).toBeLessThan(text.indexOf('Mihula'))
+    expect(text.indexOf('Mihula')).toBeLessThan(text.indexOf('101'))
+    expect(text.indexOf('505')).toBeLessThan(text.indexOf('MPI'))
+    expect(row?.querySelector('strong')?.textContent).toBe('1 111')
+    expect(text).toContain('ПА')
+    expect(text).toContain('ПЗ')
+    expect(text).toContain('БУ')
+    expect(text).toContain('ХП')
+    expect(text).toContain('БД')
+  })
+
   it('allows the first step to advance while the responsible manager list loads', async () => {
     let resolveManagers!: (value: {
       items: Array<{

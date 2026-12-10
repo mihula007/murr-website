@@ -9,6 +9,7 @@ import {
 } from 'vitest'
 import { GUEST } from '../../supabase/functions/_shared/auth/actor.ts'
 import type { AccessRole } from '../../supabase/functions/_shared/contracts/account.ts'
+import type { Json } from '../../supabase/functions/_shared/db/database.types.ts'
 import {
   getAccount,
   setCharacterStat,
@@ -29,7 +30,23 @@ const db = testDb()
 const deps = testDeps(db)
 
 beforeEach(() => resetAppData(db))
-afterEach(() => vi.restoreAllMocks())
+afterEach(async () => {
+  vi.restoreAllMocks()
+  const config = await db
+    .selectFrom('app.pvp_mpi_formula_configs')
+    .select('class_baselines')
+    .where('formula_version', '=', 'mpi-v2')
+    .executeTakeFirst()
+  if (config) {
+    const baselines = config.class_baselines as Record<string, unknown>
+    const { Странник: _wanderer, Паладин: _paladin, ...rest } = baselines
+    await db
+      .updateTable('app.pvp_mpi_formula_configs')
+      .set({ class_baselines: rest as NonNullable<Json> })
+      .where('formula_version', '=', 'mpi-v2')
+      .execute()
+  }
+})
 afterAll(() => db.destroy())
 
 const rejects = (promise: Promise<unknown>, code: string) =>
@@ -41,6 +58,101 @@ async function roleActor(role: AccessRole) {
 }
 
 describe('admin: character stats', () => {
+  it('creates a missing class MPI baseline once from saved member stats', async () => {
+    const admin = await roleActor('admin')
+    const first = await roleActor('member')
+    const second = await roleActor('member')
+    const configBefore = await db
+      .selectFrom('app.pvp_mpi_formula_configs')
+      .select('class_baselines')
+      .where('formula_version', '=', 'mpi-v2')
+      .executeTakeFirstOrThrow()
+    const baselinesBefore = configBefore.class_baselines as Record<
+      string,
+      unknown
+    >
+    const { Странник: _, ...otherBaselines } = baselinesBefore
+    await db
+      .updateTable('app.pvp_mpi_formula_configs')
+      .set({ class_baselines: otherBaselines as NonNullable<Json> })
+      .where('formula_version', '=', 'mpi-v2')
+      .execute()
+    await db
+      .updateTable('app.profiles')
+      .set({ class_id: 3 })
+      .where('id', 'in', [first.user.id, second.user.id])
+      .execute()
+
+    await setCharacterStats(deps, admin.actor, {
+      userId: first.user.id,
+      pa: '100',
+      pz: '200',
+      bu: '300',
+      bd: '400',
+      hp: '500',
+    })
+    const created = await db
+      .selectFrom('app.pvp_mpi_formula_configs')
+      .select('class_baselines')
+      .where('formula_version', '=', 'mpi-v2')
+      .executeTakeFirstOrThrow()
+    expect(created.class_baselines).toMatchObject({
+      Странник: { pa: 100, pz: 200, bu: 300, bd: 400, hp: 500 },
+    })
+    const baselineAudit = await db
+      .selectFrom('app.audit_log')
+      .select('details')
+      .where('target_user_id', '=', first.user.id)
+      .executeTakeFirstOrThrow()
+    expect(baselineAudit.details).toMatchObject({
+      mpi_baseline_initialized: true,
+    })
+
+    await setCharacterStats(deps, admin.actor, {
+      userId: second.user.id,
+      pa: '900',
+      pz: '900',
+      bu: '900',
+      bd: '900',
+      hp: '900',
+    })
+    const unchanged = await db
+      .selectFrom('app.pvp_mpi_formula_configs')
+      .select('class_baselines')
+      .where('formula_version', '=', 'mpi-v2')
+      .executeTakeFirstOrThrow()
+    expect(unchanged.class_baselines).toMatchObject({
+      Странник: { pa: 100, pz: 200, bu: 300, bd: 400, hp: 500 },
+    })
+
+    const applicant = await roleActor('applicant')
+    const {
+      Странник: _keep,
+      Паладин: _clear,
+      ...withoutPaladin
+    } = unchanged.class_baselines as Record<string, unknown>
+    await db
+      .updateTable('app.pvp_mpi_formula_configs')
+      .set({ class_baselines: withoutPaladin as NonNullable<Json> })
+      .where('formula_version', '=', 'mpi-v2')
+      .execute()
+    await db
+      .updateTable('app.profiles')
+      .set({ class_id: 6 })
+      .where('id', '=', applicant.user.id)
+      .execute()
+    await setCharacterStats(deps, admin.actor, {
+      userId: applicant.user.id,
+      pa: '700',
+    })
+    const afterApplicant = await db
+      .selectFrom('app.pvp_mpi_formula_configs')
+      .select('class_baselines')
+      .where('formula_version', '=', 'mpi-v2')
+      .executeTakeFirstOrThrow()
+    expect(afterApplicant.class_baselines).not.toHaveProperty('Паладин')
+  })
+
   it('records only actual numeric changes for both write operations', async () => {
     const admin = await roleActor('admin')
     const target = await roleActor('member')

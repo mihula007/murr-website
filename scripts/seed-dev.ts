@@ -331,9 +331,10 @@ type User = {
   primary: boolean
 }
 
-const classes = (
-  await sql`select id from app.character_classes where is_active order by id`
-).map((row) => row.id as number)
+const classRows = await sql<{ id: number; name: string }[]>`
+  select id, name from app.character_classes where is_active order by id
+`
+const classes = classRows.map((row) => row.id)
 const specs: Omit<User, 'id'>[] = []
 for (const [role, count] of PLAN) {
   for (let i = 1; i <= count; i += 1) {
@@ -450,6 +451,33 @@ await insert(
     return profile
   }),
 )
+await sql`
+  with stat_values as (
+    select c.name as character_class, s.stat_key, s.stat_value
+    from app.profiles p
+    join app.character_classes c on c.id = p.class_id
+    cross join lateral (values
+      ('pa', p.pa::numeric), ('pz', p.pz::numeric), ('bu', p.bu::numeric),
+      ('bd', p.bd::numeric), ('hp', p.hp::numeric)
+    ) as s(stat_key, stat_value)
+    where p.access_role in ('member', 'officer', 'admin', 'master')
+      and s.stat_value is not null
+  ), medians as (
+    select character_class, stat_key,
+      percentile_cont(0.5) within group (order by stat_value) as baseline
+    from stat_values group by character_class, stat_key
+  ), class_json as (
+    select character_class, jsonb_object_agg(stat_key, baseline) as baseline
+    from medians group by character_class
+  )
+  update app.pvp_mpi_formula_configs
+  set class_baselines = coalesce(
+        (select jsonb_object_agg(character_class, baseline) from class_json),
+        '{}'::jsonb
+      ),
+      updated_at = now()
+  where formula_version = 'mpi-v2'
+`
 const demoMember = byRole('member')[0]
 const demoOfficer = byRole('officer')[0]
 const demoAdmin = byRole('admin')[0]
@@ -1448,7 +1476,9 @@ if (arenaOfficer && arenaAdmin && arenaMembers.length >= 12) {
       tournament_id: openTournament!.id,
       profile_id: member.id,
       character_name: member.nickname,
-      character_class: String(member.classId),
+      character_class:
+        classRows.find((characterClass) => characterClass.id === member.classId)
+          ?.name ?? 'Неизвестный класс',
       role_preference: null,
       consented_at: iso(NOW - HOUR),
     })),

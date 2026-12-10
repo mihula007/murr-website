@@ -21,6 +21,8 @@ const DETAIL_KEYS = new Set([
   'changed_fields',
   // Прежнее и новое значение характеристик персонажа (ADM-15).
   'stat_changes',
+  // Инициализация базовых характеристик класса для MPI.
+  'mpi_baseline_initialized',
   'role',
   'previous_role',
   'decision',

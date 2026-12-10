@@ -94,6 +94,62 @@ function callPvp(
 }
 
 describe('Murr Arena tournament details and deletion', () => {
+  it('returns live v2 stats then preserves frozen stats and MPI', async () => {
+    const organizerUser = await createProfiledUser(db, 'admin')
+    const playerUser = await createProfiledUser(db, 'member')
+    const organizer = await actorOf(db, organizerUser.id)
+    const player = await actorOf(db, playerUser.id)
+    const baseline = { pa: 100, pz: 200, bu: 300, bd: 400, hp: 500 }
+    const config = await db
+      .selectFrom('app.pvp_mpi_formula_configs')
+      .select('class_baselines')
+      .where('formula_version', '=', 'mpi-v2')
+      .executeTakeFirstOrThrow()
+    await db
+      .updateTable('app.pvp_mpi_formula_configs')
+      .set({
+        class_baselines: {
+          ...(config.class_baselines as Record<string, unknown>),
+          Оборотень: baseline,
+        },
+      })
+      .where('formula_version', '=', 'mpi-v2')
+      .execute()
+    await db
+      .updateTable('app.profiles')
+      .set(baseline)
+      .where('id', '=', playerUser.id)
+      .execute()
+    const draft = await createPvpTournament(deps, organizer, tournament)
+    await publishPvpTournament(deps, organizer, { tournamentId: draft.id })
+    await registerPvpPlayer(deps, player, {
+      tournamentId: draft.id,
+      consent: true,
+    })
+    const live = await listPvpTournamentEntries(deps, player, {
+      tournamentId: draft.id,
+      limit: 10,
+    })
+    expect(live.items[0]).toMatchObject({ pa: 100, pz: 200 })
+    expect(live.items[0]?.mpi).toBeCloseTo(1000)
+    await freezePvpMpiSnapshot(deps, organizer, { tournamentId: draft.id })
+    await db
+      .updateTable('app.profiles')
+      .set({ pa: 999 })
+      .where('id', '=', playerUser.id)
+      .execute()
+    const frozen = await listPvpTournamentEntries(deps, player, {
+      tournamentId: draft.id,
+      limit: 10,
+    })
+    expect(frozen.items[0]).toMatchObject({
+      pa: 100,
+      pz: 200,
+      mpi_formula_version: 'mpi-v2',
+    })
+    expect(frozen.items[0]?.mpi).toBeCloseTo(1000)
+  })
+
   it('returns the current player registration and whether a match has started', async () => {
     const organizerUser = await createProfiledUser(db, 'admin')
     const participantUser = await createProfiledUser(db, 'member')
@@ -1424,6 +1480,7 @@ describe('Murr Arena tournament lifecycle', () => {
       tournamentId: draft.id,
     })
     expect(snapshot.participantCount).toBe(7)
+    expect(snapshot.formulaVersion).toBe('mpi-v2')
     const storedBefore = await db
       .selectFrom('app.pvp_registrations')
       .select('mpi_snapshot')

@@ -69,6 +69,34 @@ test('AR: администратор видит рабочие страницы 
   await expect(formatFilter).toContainText('6×6')
 })
 
+test('AR: заявки показывают характеристики и MPI во внутреннем списке', async ({
+  page,
+}) => {
+  const admin = await createMember('admin')
+  await skipSplash(page)
+  await signInUi(page, admin.email)
+  await expectSignedIn(page)
+  await page.goto('./#/arena/3x3')
+  await page
+    .getByRole('button', { name: 'Открыть турнир: Открытый кубок Murr 3×3' })
+    .click()
+  await page.getByRole('button', { name: /Участники · 6/ }).click()
+
+  const list = page.getByRole('region', {
+    name: 'Прокручиваемый список: Заявки участников турнира',
+  })
+  await expect(list).toHaveAttribute('data-viewport-rows', '15')
+  const firstEntry = list.locator('ul > li').first()
+  await expect(firstEntry).toContainText('MPI')
+  for (const stat of ['ПА', 'ПЗ', 'БУ', 'ХП', 'БД']) {
+    await expect(firstEntry).toContainText(stat)
+  }
+
+  await page.setViewportSize({ width: 320, height: 800 })
+  expect(await hasHorizontalScroll(page)).toBe(false)
+  await expect(list).toBeVisible()
+})
+
 test('AR: офицер даже с pvp.manage видит заглушку до открытия раздела', async ({
   page,
 }) => {

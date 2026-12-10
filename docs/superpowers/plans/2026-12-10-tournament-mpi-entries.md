@@ -33,6 +33,7 @@
 ### Task 1: MPI v2 formula and configuration
 
 **Files:**
+
 - Modify: `supabase/functions/_shared/pvp/algorithms/mpi.ts`
 - Modify: `tests/pvp/mpi.test.ts`
 - Create/modify: migration under `supabase/migrations/` for the versioned MPI config
@@ -41,10 +42,11 @@
 - Test: `tests/server/pvp.test.ts`
 
 **Interfaces:**
+
 - Produces `MPI_FORMULA_VERSION = 'mpi-v2'`, fixed weights `{pa:.25,pz:.25,bu:.10,bd:.30,hp:.10}`, stored versioned class baselines, and deterministic calculation where omitted components contribute zero without redistributing weights.
 - Preserves the historical `mpi-v1` snapshot representation and leaves saved rows untouched.
 
-- [ ] Write unit tests for baseline score 1000, missing PZ score 750, absent baseline returning null/zero contribution per agreed semantics, and medians.
+- [ ] Write unit tests for baseline score 1000, missing PZ score 750, no usable baseline returning null, and medians.
 - [ ] Run `npx vitest run tests/pvp/mpi.test.ts`; expected: failures expose current weight redistribution/version behavior.
 - [ ] Implement v2 config persistence with seeded existing-class median baselines, add database types and local seed reset, and preserve v1 reading.
 - [ ] Add server coverage that new tournament freezes use global v2 config (organizer-supplied weights are not accepted) and old snapshots remain as stored.
@@ -55,11 +57,13 @@
 ### Task 2: Initialize a missing class baseline on admin stats save
 
 **Files:**
+
 - Modify: `supabase/functions/_shared/accounts/service.ts`
 - Modify: `supabase/functions/_shared/pvp/repository.ts` or a focused MPI configuration repository module
 - Modify: `tests/server/character-stats.test.ts`
 
 **Interfaces:**
+
 - Consumes the versioned MPI configuration from Task 1.
 - Produces a same-transaction initialization operation: when an admin saves stats for an internal member whose class lacks a baseline, compute per-stat medians from available internal member stats of that class and persist only if still absent. Subsequent stats saves do not replace it.
 
@@ -72,12 +76,14 @@
 ### Task 3: Live and frozen participant data in entries API
 
 **Files:**
+
 - Modify: `supabase/functions/_shared/pvp/repository.ts`
 - Modify: `supabase/functions/_shared/pvp/service.ts`
 - Modify: `tests/server/pvp.test.ts`
 - Modify: `src/features/arena/api.ts`
 
 **Interfaces:**
+
 - Produces typed cursor-page items with stable registration order, participant profile stats/class, and MPI result.
 - Before freeze, return current profile stats and v2 MPI; after freeze, return saved per-registration snapshot stats and MPI. Existing `mpi-v1` freezes continue using saved data.
 
@@ -90,12 +96,14 @@
 ### Task 4: Numbered, responsive application lists
 
 **Files:**
+
 - Modify: `src/features/arena/arena-page.tsx`
 - Modify: `src/features/arena/api.ts`
 - Modify: `tests/arena-page.test.tsx`
 - Modify: `e2e/pvp-arena.spec.ts`
 
 **Interfaces:**
+
 - Consumes typed entry pages from Task 3.
 - Both the expanded tournament-card participants area and tournament-details Applications area render the same entry-list component, ordered as number, class icon, nickname, PA, PZ, BU, HP, BD, MPI.
 
@@ -109,6 +117,7 @@
 ### Task 5: Integration verification and review preparation
 
 **Files:**
+
 - Verify all files above; update plan checkboxes and SDD ledger.
 
 - [ ] Run `npm run check:quick` and `npm run test:server` and `npm run supabase:test`; expected: all pass.

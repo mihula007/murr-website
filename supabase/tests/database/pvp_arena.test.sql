@@ -1,9 +1,10 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(55);
+select plan(56);
 
 select has_table('app', 'pvp_tournaments', 'таблица турниров создана');
+select has_table('app', 'pvp_mpi_formula_configs', 'конфигурация MPI хранится отдельно');
 select has_table('app', 'pvp_registrations', 'таблица регистраций создана');
 select has_table('app', 'pvp_teams', 'таблица команд турниров создана');
 select has_table('app', 'pvp_team_members', 'таблица состава команд создана');

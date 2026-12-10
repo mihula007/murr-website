@@ -506,8 +506,21 @@ export function ScrollableVirtualList<T>({
     },
   })
   const virtualItems = virtualizer.getVirtualItems()
-  const first = virtualItems[0]
-  const last = virtualItems.at(-1)
+  // Keep the first viewport populated before a browser reports scroll geometry
+  // (and in test/SSR environments where ResizeObserver is unavailable).
+  const renderRows =
+    virtualItems.length > 0
+      ? virtualItems
+      : Array.from(
+          { length: Math.min(rowCount, viewportRows) },
+          (_, index) => ({
+            index,
+            start: index * (estimateSize + GAP[gap]),
+            end: index * (estimateSize + GAP[gap]) + estimateSize,
+          }),
+        )
+  const first = renderRows[0]
+  const last = renderRows.at(-1)
   const before = first?.start ?? 0
   const after = last ? Math.max(0, virtualizer.getTotalSize() - last.end) : 0
   const reachedEnd = last !== undefined && last.index >= rowCount - 1
@@ -556,7 +569,7 @@ export function ScrollableVirtualList<T>({
             gridClassName,
           )}
         >
-          {virtualItems.flatMap((row) =>
+          {renderRows.flatMap((row) =>
             itemsInVirtualRow(items, row.index, columns).map(
               (item, position) => (
                 <li

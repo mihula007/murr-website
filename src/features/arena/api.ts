@@ -29,6 +29,23 @@ export type PvpTournamentList = {
   nextCursor: string | null
 }
 
+export type PvpTournamentEntry = {
+  id: string
+  profile_id: string
+  character_name: string
+  nickname?: string
+  character_class: string
+  role_preference: string | null
+  created_at: string
+  pa: number | null
+  pz: number | null
+  bu: number | null
+  hp: number | null
+  bd: number | null
+  mpi: number | null
+  mpi_formula_version: string
+}
+
 export type PvpResponsibleManager = {
   id: string
   nickname: string
@@ -78,7 +95,7 @@ export function useArenaEntries(id: string, enabled = true) {
     queryKey: arenaKeys.entries(id),
     queryFn: ({ pageParam }) =>
       callApi<{
-        items: Array<Record<string, unknown>>
+        items: PvpTournamentEntry[]
         nextCursor: string | null
       }>('pvp/tournament-entries', {
         tournamentId: id,

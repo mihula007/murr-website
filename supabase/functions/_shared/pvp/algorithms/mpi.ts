@@ -1,8 +1,9 @@
-export const MPI_FORMULA_VERSION = 'mpi-v1' as const
+export const MPI_FORMULA_VERSION = 'mpi-v2' as const
 
 export const MPI_STAT_KEYS = ['pa', 'pz', 'bu', 'bd', 'hp'] as const
 export type MpiStatKey = (typeof MPI_STAT_KEYS)[number]
 export type MpiStats = Partial<Record<MpiStatKey, number | null>>
+type MpiStatsInput = Partial<Record<MpiStatKey, number | string | null>>
 export type MpiWeights = Record<MpiStatKey, number>
 export type ClassBaselines = Record<string, Partial<Record<MpiStatKey, number>>>
 
@@ -12,6 +13,12 @@ export const DEFAULT_MPI_WEIGHTS: MpiWeights = {
   bu: 0.1,
   bd: 0.3,
   hp: 0.1,
+}
+
+export type MpiFormulaConfig = {
+  formulaVersion: typeof MPI_FORMULA_VERSION
+  weights: MpiWeights
+  classBaselines: ClassBaselines
 }
 
 type BaselineInput = Partial<Record<MpiStatKey, number>> | ClassBaselines
@@ -24,6 +31,33 @@ function median(values: number[]) {
     : (sorted[center] ?? 0)
 }
 
+function numericValue(value: unknown): number | undefined {
+  if (typeof value !== 'number' && typeof value !== 'string') {
+    return undefined
+  }
+  if (value === '') {
+    return undefined
+  }
+  const parsed = Number(value)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : undefined
+}
+
+export function normalizeMpiStats(stats: MpiStatsInput): MpiStats {
+  const result: MpiStats = {}
+  for (const key of MPI_STAT_KEYS) {
+    const value = stats[key]
+    if (value === null) {
+      result[key] = null
+      continue
+    }
+    const parsed = numericValue(value)
+    if (parsed !== undefined) {
+      result[key] = parsed
+    }
+  }
+  return result
+}
+
 export function computeClassBaselines(
   roster: ReadonlyArray<{ characterClass: string; stats: MpiStats }>,
 ): ClassBaselines {
@@ -31,8 +65,8 @@ export function computeClassBaselines(
   for (const entry of roster) {
     const byKey = valuesByClass.get(entry.characterClass) ?? new Map()
     for (const key of MPI_STAT_KEYS) {
-      const value = entry.stats[key]
-      if (typeof value === 'number' && Number.isFinite(value) && value >= 0) {
+      const value = numericValue(entry.stats[key])
+      if (value !== undefined) {
         const values = byKey.get(key) ?? []
         values.push(value)
         byKey.set(key, values)
@@ -52,20 +86,6 @@ export function computeClassBaselines(
   return result
 }
 
-function normalizeWeights(weights: MpiWeights): MpiWeights {
-  const valid = MPI_STAT_KEYS.map((key) => {
-    const value = weights[key]
-    return Number.isFinite(value) && value > 0 ? value : 0
-  })
-  const total = valid.reduce((sum, value) => sum + value, 0)
-  if (total <= 0) {
-    throw new Error('Веса MPI должны иметь положительную сумму')
-  }
-  return Object.fromEntries(
-    MPI_STAT_KEYS.map((key, index) => [key, (valid[index] ?? 0) / total]),
-  ) as MpiWeights
-}
-
 function getBaseline(
   baselines: BaselineInput,
   characterClass: string | undefined,
@@ -83,16 +103,16 @@ export function calculateMpi(
   weights: MpiWeights = DEFAULT_MPI_WEIGHTS,
   characterClass?: string,
 ) {
-  const normalizedWeights = normalizeWeights(weights)
+  const normalizedWeights = weights
   const missingFields: MpiStatKey[] = []
   const invalidBaselines: MpiStatKey[] = []
   let total = 0
-  let usedWeight = 0
+  let hasUsableComponent = false
 
   for (const key of MPI_STAT_KEYS) {
-    const value = stats[key]
+    const value = numericValue((stats as MpiStatsInput)[key])
     const baseline = getBaseline(baselines, characterClass, key)
-    if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    if (value === undefined) {
       missingFields.push(key)
       continue
     }
@@ -105,12 +125,12 @@ export function calculateMpi(
       continue
     }
     const weight = normalizedWeights[key]
+    hasUsableComponent = true
     total += (value / baseline) * weight
-    usedWeight += weight
   }
 
   return {
-    score: usedWeight > 0 ? (total / usedWeight) * 1000 : null,
+    score: hasUsableComponent ? total * 1000 : null,
     formulaVersion: MPI_FORMULA_VERSION,
     normalizedWeights,
     missingFields,

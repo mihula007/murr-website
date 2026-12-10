@@ -1966,7 +1966,7 @@ export type Database = {
           id?: never
           target_id?: string | null
           target_kind: string
-          tournament_id: string | null
+          tournament_id?: string | null
         }
         Update: {
           action?: string
@@ -2273,6 +2273,31 @@ export type Database = {
             referencedColumns: ['tournament_id', 'id']
           },
         ]
+      }
+      pvp_mpi_formula_configs: {
+        Row: {
+          class_baselines: NonNullable<Json>
+          created_at: string
+          formula_version: string
+          updated_at: string
+          weights: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          class_baselines?: NonNullable<Json>
+          created_at?: string
+          formula_version: string
+          updated_at?: string
+          weights: NonNullable<Json>
+        }
+        Update: {
+          class_baselines?: NonNullable<Json>
+          created_at?: string
+          formula_version?: string
+          updated_at?: string
+          weights?: NonNullable<Json>
+        }
+        Relationships: []
       }
       pvp_player_results: {
         Row: {

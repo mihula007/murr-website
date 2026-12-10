@@ -27,8 +27,8 @@ describe('Murr Player Index', () => {
       { pa: 200, pz: 100, bu: 100, bd: 300, hp: 100 },
       DEFAULT_MPI_WEIGHTS,
     )
-    expect(result.score).toBe(1000)
-    expect(result.formulaVersion).toBe('mpi-v1')
+    expect(result.score).toBeCloseTo(1000)
+    expect(result.formulaVersion).toBe('mpi-v2')
 
     const incomplete = calculateMpi(
       { pa: 200, pz: null, bu: 100, bd: 300, hp: 100 },
@@ -36,7 +36,7 @@ describe('Murr Player Index', () => {
       DEFAULT_MPI_WEIGHTS,
     )
     expect(incomplete.missingFields).toContain('pz')
-    expect(incomplete.score).toBeCloseTo(1000)
+    expect(incomplete.score).toBeCloseTo(750)
   })
 
   it('excludes a component when its baseline is zero without dividing by zero', () => {
@@ -45,20 +45,13 @@ describe('Murr Player Index', () => {
       { pa: 0, pz: 100, bu: 100, bd: 300, hp: 100 },
       DEFAULT_MPI_WEIGHTS,
     )
-    expect(result.score).toBe(1000)
+    expect(result.score).toBeCloseTo(750)
     expect(result.invalidBaselines).toContain('pa')
   })
 
-  it('normalizes valid custom weights to a total of one', () => {
-    const result = calculateMpi(
-      { pa: 1, pz: 1, bu: 1, bd: 1, hp: 1 },
-      { pa: 1, pz: 1, bu: 1, bd: 1, hp: 1 },
-      { pa: 2, pz: 2, bu: 1, bd: 3, hp: 1 },
-    )
-    expect(
-      Object.values(result.normalizedWeights).reduce((a, b) => a + b, 0),
-    ).toBeCloseTo(1)
-    expect(result.normalizedWeights.bd).toBeCloseTo(3 / 9)
-    expect(result.score).toBe(1000)
+  it('does not award MPI when no stat has a usable baseline', () => {
+    const result = calculateMpi({ pa: 20 }, {})
+    expect(result.score).toBeNull()
+    expect(result.invalidBaselines).toContain('pa')
   })
 })

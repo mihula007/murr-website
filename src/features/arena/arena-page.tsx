@@ -33,11 +33,16 @@ import {
   useArenaTournament,
   useArenaTournaments,
   usePvpAction,
+  type PvpTournamentEntry,
   type PvpTournamentListItem,
 } from './api'
 import { TournamentCreateForm } from './tournament-create-form'
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog'
-import { VirtualList, pagingOf } from '@/components/virtual-list'
+import {
+  ScrollableVirtualList,
+  VirtualList,
+  pagingOf,
+} from '@/components/virtual-list'
 
 const stateLabels: Record<string, string> = {
   draft: 'Черновик',
@@ -228,10 +233,6 @@ function TournamentCard({
               {tournament.registration_count} / {tournament.participant_limit}
             </strong>
           </div>
-          <p className="m-0 text-sm text-muted-foreground">
-            Игроки попадают в этот список сразу после регистрации. MPI и
-            персонажи — демонстрационные данные.
-          </p>
           {entries.isPending ? (
             <LoadingState label="Загружаем заявки…" />
           ) : null}
@@ -245,39 +246,10 @@ function TournamentCard({
             <p className="m-0 text-sm">Заявок пока нет.</p>
           ) : null}
           {entriesRows.length > 0 ? (
-            <ul className="m-0 grid list-none gap-2 p-0 sm:grid-cols-2">
-              {entriesRows.map((entry, index) => {
-                const characterClass =
-                  typeof entry.character_class === 'string'
-                    ? entry.character_class
-                    : ''
-                return (
-                  <li
-                    key={`${String(entry.id ?? index)}`}
-                    className="flex items-center gap-2 rounded-md bg-secondary/40 p-2 text-sm"
-                  >
-                    {characterClass ? (
-                      <ArenaClassIcon className={characterClass} />
-                    ) : null}
-                    <span>
-                      {typeof entry.character_name === 'string'
-                        ? entry.character_name
-                        : 'Участник'}
-                    </span>
-                  </li>
-                )
-              })}
-            </ul>
-          ) : null}
-          {entries.hasNextPage ? (
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={entries.isFetchingNextPage}
-              onClick={() => void entries.fetchNextPage()}
-            >
-              {entries.isFetchingNextPage ? 'Загружаем…' : 'Показать ещё'}
-            </Button>
+            <TournamentEntriesList
+              rows={entriesRows}
+              paging={pagingOf(entries)}
+            />
           ) : null}
           <p className="m-0 text-xs text-muted-foreground">
             Формирование доступно после закрытия регистрации.
@@ -298,6 +270,7 @@ function TournamentDetails({
   const query = useArenaTournament(id)
   const [editing, setEditing] = useState(false)
   const entries = useArenaEntries(id)
+  const entriesRows = entries.data?.pages.flatMap((page) => page.items) ?? []
   const teams = useArenaTeams(id)
   const matches = useArenaMatches(id)
   const { role, hasOfficerPermission } = useAccess()
@@ -487,15 +460,27 @@ function TournamentDetails({
         }}
       />
       <div className="grid gap-3 lg:grid-cols-3">
-        <Collection
-          title="Заявки"
-          loading={entries.isPending}
-          error={entries.isError}
-          rows={entries.data?.pages.flatMap((page) => page.items) ?? []}
-          keys={['character_name', 'character_class', 'role_preference']}
-          hasNextPage={entries.hasNextPage}
-          onMore={() => void entries.fetchNextPage()}
-        />
+        <section
+          className="grid content-start gap-2 rounded-xl border border-border p-3"
+          aria-label="Заявки"
+        >
+          <h3 className="m-0 text-base">Заявки</h3>
+          {entries.isPending ? <span>Загрузка…</span> : null}
+          {entries.isError ? (
+            <span role="alert" className="text-sm text-destructive">
+              Не удалось загрузить. Обновите карточку турнира.
+            </span>
+          ) : null}
+          {entries.isSuccess && entriesRows.length === 0 ? (
+            <span className="text-sm text-muted-foreground">Пока пусто</span>
+          ) : null}
+          {entriesRows.length > 0 ? (
+            <TournamentEntriesList
+              rows={entriesRows}
+              paging={pagingOf(entries)}
+            />
+          ) : null}
+        </section>
         <Collection
           title="Команды"
           loading={teams.isPending}
@@ -586,6 +571,65 @@ function Collection({
         </Button>
       ) : null}
     </section>
+  )
+}
+
+function TournamentEntriesList({
+  rows,
+  paging,
+}: {
+  rows: PvpTournamentEntry[]
+  paging: ReturnType<typeof pagingOf>
+}) {
+  const items = rows.map((entry, index) => ({ entry, number: index + 1 }))
+  const stats: Array<{ key: 'pa' | 'pz' | 'bu' | 'hp' | 'bd'; label: string }> =
+    [
+      { key: 'pa', label: 'ПА' },
+      { key: 'pz', label: 'ПЗ' },
+      { key: 'bu', label: 'БУ' },
+      { key: 'hp', label: 'ХП' },
+      { key: 'bd', label: 'БД' },
+    ]
+  return (
+    <ScrollableVirtualList
+      items={items}
+      getKey={(item) => item.entry.id}
+      label="Заявки участников турнира"
+      estimateSize={64}
+      viewportRows={15}
+      paging={paging}
+      showLoadMore={false}
+      gridClassName="grid-cols-1"
+      renderItem={({ entry, number }) => (
+        <div className="grid gap-1 rounded-md bg-secondary/40 px-2 py-1.5 text-sm">
+          <div className="grid min-w-0 grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-2">
+            <span className="w-7 text-right text-xs tabular-nums text-muted-foreground">
+              {number}.
+            </span>
+            <ArenaClassIcon className={entry.character_class} />
+            <span className="truncate font-medium">{entry.character_name}</span>
+          </div>
+          <div className="grid grid-cols-5 gap-1 text-center text-xs tabular-nums">
+            {stats.map(({ key, label }) => (
+              <span key={key} className="min-w-0">
+                <span className="block text-muted-foreground">{label}</span>
+                <span>{entry[key] == null ? '—' : entry[key]}</span>
+              </span>
+            ))}
+          </div>
+          <div className="text-right text-xs tabular-nums">
+            <span className="mr-1 text-muted-foreground">MPI</span>
+            <strong>
+              {entry.mpi == null
+                ? '—'
+                : new Intl.NumberFormat('ru-RU', {
+                    maximumFractionDigits: 0,
+                  }).format(entry.mpi)}
+            </strong>
+          </div>
+        </div>
+      )}
+    />
   )
 }
 

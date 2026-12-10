@@ -27,8 +27,10 @@ import { pvpRepository } from './repository.ts'
 import { balanceEntries, type BalanceEntry } from './algorithms/balance.ts'
 import {
   calculateMpi,
-  DEFAULT_MPI_WEIGHTS,
-  computeClassBaselines,
+  MPI_FORMULA_VERSION,
+  normalizeMpiStats,
+  type ClassBaselines,
+  type MpiWeights,
   type MpiStats,
 } from './algorithms/mpi.ts'
 import type { Json } from '../db/database.types.ts'
@@ -52,13 +54,6 @@ const teamMemberRequestSchema = z.object({
   position: z.enum(['player']).default('player'),
 })
 const pvpTeamPositionSchema = z.enum(['captain', 'player'])
-const mpiWeightsSchema = z.object({
-  pa: z.number().min(0).max(1),
-  pz: z.number().min(0).max(1),
-  bu: z.number().min(0).max(1),
-  bd: z.number().min(0).max(1),
-  hp: z.number().min(0).max(1),
-})
 const mpiSnapshotParticipantSchema = z.object({
   profileId: z.uuid(),
   characterName: z.string(),
@@ -1281,10 +1276,7 @@ export async function freezePvpMpiSnapshot(
   body: unknown,
 ) {
   const organizer = await requireOrganizer(deps, actor)
-  const input = parseBody(
-    pvpTournamentIdSchema.extend({ weights: mpiWeightsSchema.optional() }),
-    body,
-  )
+  const input = parseBody(pvpTournamentIdSchema, body)
   return withTransaction(deps.db, async (tx) => {
     const tournament = await pvpRepository.lockTournament(
       tx,
@@ -1300,6 +1292,10 @@ export async function freezePvpMpiSnapshot(
       throw new ApiError('state_conflict')
     }
     const source = await pvpRepository.listRegistrationStats(tx, tournament.id)
+    const config = await pvpRepository.getMpiFormulaConfig(tx)
+    if (!config) {
+      throw new ApiError('internal')
+    }
     if (source.length === 0) {
       throw new ApiError('state_conflict')
     }
@@ -1310,21 +1306,16 @@ export async function freezePvpMpiSnapshot(
       bd: row.bd,
       hp: row.hp,
     })
-    const baselines = computeClassBaselines(
-      source.map((row) => ({
-        characterClass: row.character_class,
-        stats: statsOf(row),
-      })),
-    )
-    const rawWeights = input.weights ?? DEFAULT_MPI_WEIGHTS
+    const baselines = config.class_baselines as ClassBaselines
+    const rawWeights = config.weights as MpiWeights
     const first = source[0]!
     const normalizedWeights = calculateMpi(
-      statsOf(first),
+      normalizeMpiStats(statsOf(first)),
       baselines[first.character_class] ?? {},
       rawWeights,
     ).normalizedWeights
     const participants = source.map((row) => {
-      const stats = statsOf(row)
+      const stats = normalizeMpiStats(statsOf(row))
       const result = calculateMpi(
         stats,
         baselines[row.character_class] ?? {},
@@ -1344,7 +1335,7 @@ export async function freezePvpMpiSnapshot(
       }
     })
     const snapshot = {
-      formulaVersion: 'mpi-v1',
+      formulaVersion: MPI_FORMULA_VERSION,
       frozenAt: deps.now().toISOString(),
       weights: normalizedWeights,
       classBaselines: baselines,
@@ -1372,7 +1363,7 @@ export async function freezePvpMpiSnapshot(
       targetKind: 'tournament',
       targetId: tournament.id,
       details: {
-        formulaVersion: 'mpi-v1',
+        formulaVersion: MPI_FORMULA_VERSION,
         participantCount: participants.length,
       },
     })
@@ -1383,7 +1374,7 @@ export async function freezePvpMpiSnapshot(
           participant.missingFields.length > 0 ||
           participant.invalidBaselines.length > 0,
       ).length,
-      formulaVersion: 'mpi-v1',
+      formulaVersion: MPI_FORMULA_VERSION,
     }
   })
 }
@@ -3640,9 +3631,68 @@ export function listPvpTournamentEntries(
   actor: Actor,
   body: unknown,
 ) {
-  return getTournamentPage(actor, body, (tournamentId, after, limit) =>
-    pvpRepository.listTournamentEntries(deps.db, tournamentId, after, limit),
-  )
+  return (async () => {
+    requireRole(actor, INTERNAL_ROLES)
+    const input = parseBody(tournamentCursorPageSchema, body)
+    const after = input.cursor
+      ? decodeCursor(standardHistoryCursorSchema, input.cursor)
+      : null
+    const rows = await pvpRepository.listTournamentEntries(
+      deps.db,
+      input.tournamentId,
+      after ? { createdAt: after[0], id: after[1] } : null,
+      input.limit + 1,
+    )
+    const page = splitPage(rows, input.limit, (row) => [row.created_at, row.id])
+    const config = await pvpRepository.getMpiFormulaConfig(deps.db)
+    if (!config) {
+      throw new ApiError('internal')
+    }
+    const weights = config.weights as MpiWeights
+    const classBaselines = config.class_baselines as ClassBaselines
+    return {
+      items: page.rows.map((row) => {
+        const stats = normalizeMpiStats({
+          pa: row.pa,
+          pz: row.pz,
+          bu: row.bu,
+          bd: row.bd,
+          hp: row.hp,
+        })
+        const frozen = row.mpi_snapshot
+        if (frozen && Object.keys(frozen).length > 0) {
+          const saved = frozen as Record<string, unknown>
+          const savedStats = normalizeMpiStats(
+            (saved.stats ?? stats) as MpiStats,
+          )
+          return {
+            ...row,
+            ...savedStats,
+            stats: savedStats,
+            mpi: typeof saved.mpi === 'number' ? saved.mpi : null,
+            mpi_formula_version:
+              typeof saved.formulaVersion === 'string'
+                ? saved.formulaVersion
+                : 'mpi-v1',
+          }
+        }
+        const result = calculateMpi(
+          stats,
+          classBaselines,
+          weights,
+          row.character_class,
+        )
+        return {
+          ...row,
+          ...stats,
+          stats,
+          mpi: result.score,
+          mpi_formula_version: result.formulaVersion,
+        }
+      }),
+      nextCursor: page.nextCursor,
+    }
+  })()
 }
 
 export function listPvpTournamentTeams(

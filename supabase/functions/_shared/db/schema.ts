@@ -66,6 +66,9 @@ export type DB = {
   'app.discussion_reads': KyselyTable<Generated['discussion_reads']>
   'app.section_views': KyselyTable<Generated['section_views']>
   'app.pvp_tournaments': KyselyTable<Generated['pvp_tournaments']>
+  'app.pvp_mpi_formula_configs': KyselyTable<
+    Generated['pvp_mpi_formula_configs']
+  >
   'app.pvp_registrations': KyselyTable<Generated['pvp_registrations']>
   'app.pvp_teams': KyselyTable<Generated['pvp_teams']>
   'app.pvp_team_members': KyselyTable<Generated['pvp_team_members']>

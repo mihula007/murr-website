@@ -55,6 +55,7 @@ import { notify } from '../notifications/service.ts'
 import { dispatchPushQueueAfterCommit } from '../push/service.ts'
 import { accountRepository, type AccountKey } from './repository.ts'
 import { characterStatHistoryRepository } from '../character-stats/repository.ts'
+import { pvpRepository } from '../pvp/repository.ts'
 
 /** Восстанавливают чтеца офицер и администратор (ACL-06, ADM-09). */
 const READER_KEEPERS = ['officer', 'master', 'admin'] as const
@@ -331,6 +332,12 @@ async function saveCharacterStats(
         updated_at: deps.now().toISOString(),
       })
       await characterStatHistoryRepository.insertMany(tx, historyChanges)
+      const mpiBaselineInitialized =
+        await pvpRepository.initializeMpiClassBaseline(
+          tx,
+          target.class_id,
+          deps.now().toISOString(),
+        )
       const user = await userRepository.findById(tx, command.userId)
       await writeAudit(tx, {
         category: 'profiles',
@@ -351,6 +358,7 @@ async function saveCharacterStats(
           user_id: command.userId,
           changed_fields: changedFields,
           stat_changes: statChanges,
+          ...(mpiBaselineInitialized ? { mpi_baseline_initialized: true } : {}),
         },
       })
     }

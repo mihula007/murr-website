@@ -6,8 +6,72 @@ import type {
   PvpHallFormat,
   PvpTournamentState,
 } from '../contracts/pvp.ts'
+import {
+  computeClassBaselines,
+  normalizeMpiStats,
+  type ClassBaselines,
+  type MpiStats,
+} from './algorithms/mpi.ts'
 
 export const pvpRepository = {
+  async getMpiFormulaConfig(db: Executor) {
+    return db
+      .selectFrom('app.pvp_mpi_formula_configs')
+      .select(['formula_version', 'weights', 'class_baselines'])
+      .where('formula_version', '=', 'mpi-v2')
+      .executeTakeFirst()
+  },
+  async initializeMpiClassBaseline(tx: Executor, classId: number, at: string) {
+    const config = await tx
+      .selectFrom('app.pvp_mpi_formula_configs')
+      .select(['class_baselines'])
+      .where('formula_version', '=', 'mpi-v2')
+      .forUpdate()
+      .executeTakeFirst()
+    if (!config) {
+      return false
+    }
+    const current = config.class_baselines as ClassBaselines
+    const classInfo = await tx
+      .selectFrom('app.character_classes')
+      .select('name')
+      .where('id', '=', classId)
+      .executeTakeFirst()
+    if (!classInfo || Object.hasOwn(current, classInfo.name)) {
+      return false
+    }
+    const profiles = await tx
+      .selectFrom('app.profiles')
+      .select(['pa', 'pz', 'bu', 'bd', 'hp'])
+      .where('class_id', '=', classId)
+      .where('access_role', 'in', ['member', 'officer', 'admin', 'master'])
+      .execute()
+    const statsOf = (row: (typeof profiles)[number]): MpiStats => ({
+      pa: row.pa,
+      pz: row.pz,
+      bu: row.bu,
+      bd: row.bd,
+      hp: row.hp,
+    })
+    const baseline = computeClassBaselines(
+      profiles.map((profile) => ({
+        characterClass: classInfo.name,
+        stats: normalizeMpiStats(statsOf(profile)),
+      })),
+    )[classInfo.name]
+    if (!baseline || Object.keys(baseline).length === 0) {
+      return false
+    }
+    await tx
+      .updateTable('app.pvp_mpi_formula_configs')
+      .set({
+        class_baselines: { ...current, [classInfo.name]: baseline },
+        updated_at: at,
+      })
+      .where('formula_version', '=', 'mpi-v2')
+      .executeTakeFirst()
+    return true
+  },
   listInternalUserIds(tx: Executor) {
     return tx
       .selectFrom('app.profiles')
@@ -453,29 +517,36 @@ export const pvpRepository = {
     limit: number,
   ) {
     let query = db
-      .selectFrom('app.pvp_registrations')
+      .selectFrom('app.pvp_registrations as r')
+      .innerJoin('app.profiles as p', 'p.id', 'r.profile_id')
       .select([
-        'id',
-        'profile_id',
-        'character_name',
-        'character_class',
-        'role_preference',
-        'mpi_snapshot',
-        'created_at',
+        'r.id',
+        'r.profile_id',
+        'r.character_name',
+        'r.character_class',
+        'r.role_preference',
+        'r.mpi_snapshot',
+        'r.created_at',
+        'p.pa',
+        'p.pz',
+        'p.bu',
+        'p.hp',
+        'p.bd',
+        'p.updated_at as profile_updated_at',
       ])
-      .where('tournament_id', '=', tournamentId)
+      .where('r.tournament_id', '=', tournamentId)
     if (after) {
       query = query.where((eb) =>
         eb(
-          eb.refTuple('created_at', 'id'),
+          eb.refTuple('r.created_at', 'r.id'),
           '>',
           eb.tuple(after.createdAt, after.id),
         ),
       )
     }
     return query
-      .orderBy('created_at', 'asc')
-      .orderBy('id', 'asc')
+      .orderBy('r.created_at', 'asc')
+      .orderBy('r.id', 'asc')
       .limit(limit)
       .execute()
   },
