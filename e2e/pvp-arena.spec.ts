@@ -125,11 +125,14 @@ test('AR: заявки показывают характеристики и MPI 
     })
     .first()
   await expect(overviewList).toHaveAttribute('data-viewport-rows', '15')
+  const columnHeader = overviewList.locator('[data-sticky-list-header]')
+  await expect(columnHeader).toContainText('ПА')
+  await expect(columnHeader).toContainText('MPI')
   const firstEntry = overviewList.locator('ul > li').first()
-  await expect(firstEntry).toContainText('MPI')
   for (const stat of ['ПА', 'ПЗ', 'БУ', 'ХП', 'БД']) {
-    await expect(firstEntry).toContainText(stat)
+    await expect(columnHeader).toContainText(stat)
   }
+  await expect(firstEntry.locator('strong')).toBeVisible()
 
   await page.setViewportSize({ width: 320, height: 800 })
   expect(await hasHorizontalScroll(page)).toBe(false)

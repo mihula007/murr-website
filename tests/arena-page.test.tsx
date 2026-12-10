@@ -165,8 +165,11 @@ describe('Murr Arena overview', () => {
     })
     expect(list).toHaveAttribute('data-viewport-rows', '15')
     expect(list).toHaveStyle({
-      '--virtual-height': 'calc(15 * 96px + 14 * 8px)',
+      '--virtual-height': 'calc(15 * 36px + 14 * 8px + 24px)',
     })
+    expect(list.querySelector('[data-sticky-list-header]')).toHaveClass(
+      'sticky',
+    )
     expect(list.querySelectorAll('ul > li')).toHaveLength(15)
     const nickname = await screen.findByText('Mihula')
     const row = nickname.closest('li')
@@ -174,13 +177,16 @@ describe('Murr Arena overview', () => {
     const text = row?.textContent ?? ''
     expect(text.indexOf('1.')).toBeLessThan(text.indexOf('Mihula'))
     expect(text.indexOf('Mihula')).toBeLessThan(text.indexOf('101'))
-    expect(text.indexOf('505')).toBeLessThan(text.indexOf('MPI'))
     expect(row?.querySelector('strong')?.textContent).toBe('1 111')
-    expect(text).toContain('ПА')
-    expect(text).toContain('ПЗ')
-    expect(text).toContain('БУ')
-    expect(text).toContain('ХП')
-    expect(text).toContain('БД')
+    const header = list.querySelector('[data-sticky-list-header]')
+    expect(header?.textContent).toContain('ПА')
+    expect(header?.textContent).toContain('ПЗ')
+    expect(header?.textContent).toContain('БУ')
+    expect(header?.textContent).toContain('ХП')
+    expect(header?.textContent).toContain('БД')
+    expect(header?.textContent?.indexOf('БД')).toBeLessThan(
+      header?.textContent?.indexOf('MPI') ?? -1,
+    )
   })
 
   it('allows the first step to advance while the responsible manager list loads', async () => {

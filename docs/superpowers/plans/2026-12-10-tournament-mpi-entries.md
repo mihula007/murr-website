@@ -104,7 +104,7 @@
 **Interfaces:**
 
 - Consumes typed entry pages from Task 3.
-- Both the expanded tournament-card participants area and tournament-details Applications area render the same entry-list component, ordered as number, class icon, nickname, PA, PZ, BU, HP, BD, MPI.
+- Both the expanded tournament-card participants area and tournament-details Applications area render the same entry-list component, ordered as number, class icon, nickname, PA, PZ, BU, HP, BD, MPI. Column headings remain sticky while the internal list scrolls; each participant fits on one compact line.
 
 - [x] Add component tests for column order, numbering, missing values, and MPI last.
 - [x] Run focused arena component tests; expected: pass.

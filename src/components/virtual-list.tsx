@@ -438,6 +438,7 @@ type ScrollableVirtualListProps<T> = {
   items: readonly T[]
   getKey: (item: T) => string
   renderItem: (item: T) => ReactNode
+  stickyHeader?: ReactNode
   label: string
   estimateSize: number
   paging: Paging
@@ -468,6 +469,7 @@ export function ScrollableVirtualList<T>({
   items,
   getKey,
   renderItem,
+  stickyHeader,
   label,
   estimateSize,
   paging,
@@ -555,6 +557,14 @@ export function ScrollableVirtualList<T>({
           stableScrollbarGutter && '[scrollbar-gutter:stable]',
         )}
       >
+        {stickyHeader ? (
+          <div
+            data-sticky-list-header
+            className="sticky top-0 z-10 border-b border-border bg-background"
+          >
+            {stickyHeader}
+          </div>
+        ) : null}
         <ul
           aria-label={label}
           style={

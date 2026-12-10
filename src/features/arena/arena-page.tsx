@@ -595,47 +595,56 @@ function TournamentEntriesList({
       items={items}
       getKey={(item) => item.entry.id}
       label="Заявки участников турнира"
-      estimateSize={96}
+      estimateSize={36}
       viewportRows={15}
+      viewportHeight="calc(15 * 36px + 14 * 8px + 24px)"
       paging={paging}
       showLoadMore={false}
       gridClassName="grid-cols-1"
-      renderItem={({ entry, number }) => (
-        <div className="grid gap-1 rounded-md bg-secondary/40 px-2 py-1.5 text-sm">
-          <div className="grid min-w-0 grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-2">
-            <span className="w-7 text-right text-xs tabular-nums text-muted-foreground">
-              {number}.
+      stickyHeader={
+        <div className="grid h-6 grid-cols-[14px_20px_minmax(36px,1fr)_repeat(5,minmax(25px,auto))_minmax(32px,auto)] items-center gap-0.5 px-2 text-[8px] font-medium leading-none text-muted-foreground sm:grid-cols-[18px_24px_minmax(60px,1fr)_repeat(5,minmax(34px,0.4fr))_minmax(46px,0.55fr)] sm:gap-1 sm:text-[10px]">
+          <span className="text-right">№</span>
+          <span aria-hidden="true" />
+          <span>Игрок</span>
+          {stats.map(({ key, label }) => (
+            <span key={key} className="text-center">
+              {label}
             </span>
-            <ArenaClassIcon className={entry.character_class} />
-            <span className="truncate font-medium">{entry.character_name}</span>
-          </div>
-          <div className="grid grid-cols-5 gap-1 text-center text-xs tabular-nums">
-            {stats.map(({ key, label }) => (
-              <span key={key} className="min-w-0">
-                <span className="block text-muted-foreground">{label}</span>
-                <span className="break-all">
-                  {entry[key] == null ? '—' : entry[key]}
-                </span>
-              </span>
-            ))}
-          </div>
-          <div className="text-right text-xs tabular-nums">
-            <span className="mr-1 text-muted-foreground">MPI</span>
-            <strong className="break-all">
-              {entry.mpi == null
-                ? '—'
-                : new Intl.NumberFormat('ru-RU', {
-                    maximumFractionDigits: 0,
-                  }).format(entry.mpi)}
-            </strong>
-          </div>
+          ))}
+          <span className="text-right">MPI</span>
+        </div>
+      }
+      renderItem={({ entry, number }) => (
+        <div className="grid h-9 grid-cols-[14px_20px_minmax(36px,1fr)_repeat(5,minmax(25px,auto))_minmax(32px,auto)] items-center gap-0.5 rounded-md bg-secondary/40 px-2 text-[9px] leading-none tabular-nums sm:grid-cols-[18px_24px_minmax(60px,1fr)_repeat(5,minmax(34px,0.4fr))_minmax(46px,0.55fr)] sm:gap-1 sm:text-xs">
+          <span className="text-right text-muted-foreground">{number}.</span>
+          <ArenaClassIcon className={entry.character_class} compact />
+          <span className="truncate font-medium">{entry.character_name}</span>
+          {stats.map(({ key, label }) => (
+            <span key={key} className="min-w-0 truncate text-center">
+              <span className="sr-only">{label}: </span>
+              {entry[key] == null ? '—' : entry[key]}
+            </span>
+          ))}
+          <strong className="truncate text-right">
+            {entry.mpi == null
+              ? '—'
+              : new Intl.NumberFormat('ru-RU', {
+                  maximumFractionDigits: 0,
+                }).format(entry.mpi)}
+          </strong>
         </div>
       )}
     />
   )
 }
 
-function ArenaClassIcon({ className }: { className: string }) {
+function ArenaClassIcon({
+  className,
+  compact = false,
+}: {
+  className: string
+  compact?: boolean
+}) {
   const classes = useClasses()
   const matched = classes.data?.find(
     (item) =>
@@ -648,7 +657,7 @@ function ArenaClassIcon({ className }: { className: string }) {
       <ClassIcon
         classId={matched.id}
         className={className}
-        wrapperClassName="size-7"
+        wrapperClassName={compact ? 'size-5 sm:size-6' : 'size-7'}
       />
     </span>
   ) : null
