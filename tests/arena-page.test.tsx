@@ -722,22 +722,18 @@ describe('Murr Arena overview', () => {
     await waitFor(() =>
       expect(
         screen.getAllByRole('heading', { name: 'Кубок клана' }),
-      ).toHaveLength(2),
+      ).toHaveLength(1),
     )
+    expect(
+      screen.queryByRole('button', { name: /^Открыть турнир:/ }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Мест участников')).not.toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Заявки' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'Команды' })).toBeVisible()
+    expect(screen.getByRole('tab', { name: 'Матчи' })).toBeVisible()
     expect(
       screen.getByText(/обычное событие клана для турнира не создаётся/i),
     ).toBeVisible()
-    expect(
-      screen.getByRole('button', { name: 'Отменить регистрацию' }),
-    ).toBeVisible()
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Отменить регистрацию' }),
-    )
-    await waitFor(() =>
-      expect(api).toHaveBeenCalledWith('pvp/cancel-registration', {
-        tournamentId: 't-1',
-      }),
-    )
     expect(
       screen.queryByText(/запасн|подтверждение участия/i),
     ).not.toBeInTheDocument()
@@ -752,6 +748,18 @@ describe('Murr Arena overview', () => {
     expect(api).toHaveBeenCalledWith(
       'pvp/tournament-matches',
       expect.objectContaining({ tournamentId: 't-1' }),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }))
+    expect(
+      await screen.findByRole('button', { name: /^Открыть турнир:/ }),
+    ).toBeVisible()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Отменить регистрацию' }),
+    )
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith('pvp/cancel-registration', {
+        tournamentId: 't-1',
+      }),
     )
   })
 
@@ -1134,6 +1142,137 @@ describe('Murr Arena overview', () => {
           state: 'team_formation',
         }),
       ),
+    )
+  })
+
+  it('requires 12 applications before forming 6x6 MPI teams', async () => {
+    api.mockImplementation(async (route) => {
+      if (route === 'pvp/tournaments') {
+        return {
+          items: [
+            {
+              id: 't-minimum',
+              title: 'Кубок 6×6',
+              format: '6x6',
+              state: 'team_formation',
+              starts_at: '2027-01-10T17:00:00.000Z',
+              registration_closes_at: '2027-01-09T17:00:00.000Z',
+              team_limit: 4,
+              participant_limit: 24,
+              reserve_slots: 0,
+            },
+          ],
+          nextCursor: null,
+        }
+      }
+      if (route === 'pvp/tournament') {
+        return {
+          id: 't-minimum',
+          title: 'Кубок 6×6',
+          format: '6x6',
+          state: 'team_formation',
+          starts_at: '2027-01-10T17:00:00.000Z',
+          registration_closes_at: '2027-01-09T17:00:00.000Z',
+          team_limit: 4,
+          participant_limit: 24,
+          registration_count: 11,
+          has_started_match: false,
+          settings: {},
+        }
+      }
+      return { items: [], nextCursor: null }
+    })
+    renderArena('6x6', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Открыть турнир:/ }),
+    )
+    const formButton = await screen.findByRole('button', {
+      name: 'Сформировать команды',
+    })
+    expect(formButton).toBeDisabled()
+    expect(screen.getByText('Нужно минимум 12 заявок для 6×6.')).toBeVisible()
+    expect(api).not.toHaveBeenCalledWith(
+      'pvp/balance-commit',
+      expect.anything(),
+    )
+  })
+
+  it('forms MPI teams with one request and no preview assignments', async () => {
+    let formed = false
+    api.mockImplementation(async (route) => {
+      if (route === 'pvp/tournaments') {
+        return {
+          items: [
+            {
+              id: 't-auto',
+              title: 'Кубок 6×6',
+              format: '6x6',
+              state: 'team_formation',
+              starts_at: '2027-01-10T17:00:00.000Z',
+              registration_closes_at: '2027-01-09T17:00:00.000Z',
+              team_limit: 4,
+              participant_limit: 24,
+              reserve_slots: 0,
+            },
+          ],
+          nextCursor: null,
+        }
+      }
+      if (route === 'pvp/tournament') {
+        return {
+          id: 't-auto',
+          title: 'Кубок 6×6',
+          format: '6x6',
+          state: 'team_formation',
+          starts_at: '2027-01-10T17:00:00.000Z',
+          registration_closes_at: '2027-01-09T17:00:00.000Z',
+          team_limit: 4,
+          participant_limit: 24,
+          registration_count: 12,
+          has_started_match: false,
+          settings: {},
+        }
+      }
+      if (route === 'pvp/balance-commit') {
+        formed = true
+        return {
+          teamsCreated: 2,
+          freePlayerCount: 0,
+          incompleteMpiCount: 0,
+        }
+      }
+      if (route === 'pvp/tournament-teams') {
+        return {
+          items: formed
+            ? [
+                { id: 'team-1', name: 'Команда 1', status: 'open' },
+                { id: 'team-2', name: 'Команда 2', status: 'open' },
+              ]
+            : [],
+          nextCursor: null,
+        }
+      }
+      return { items: [], nextCursor: null }
+    })
+    renderArena('6x6', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Открыть турнир:/ }),
+    )
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Сформировать команды' }),
+    )
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith('pvp/balance-commit', {
+        tournamentId: 't-auto',
+      }),
+    )
+    expect(await screen.findByText('Команда 1', { exact: true })).toBeVisible()
+    expect(
+      screen.getByText('Сформировано команд: 2. Свободных заявок: 0.'),
+    ).toBeVisible()
+    expect(api).not.toHaveBeenCalledWith(
+      'pvp/balance-preview',
+      expect.anything(),
     )
   })
 
