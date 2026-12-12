@@ -253,6 +253,7 @@ describe('Murr Arena tournament details and deletion', () => {
       current_user_registered: false,
       current_user_can_cancel_registration: false,
       has_started_match: false,
+      registration_count: 0,
     })
 
     await registerPvpPlayer(deps, participant, {
@@ -266,6 +267,7 @@ describe('Murr Arena tournament details and deletion', () => {
       current_user_registered: true,
       current_user_can_cancel_registration: true,
       has_started_match: false,
+      registration_count: 1,
     })
   })
 
@@ -1640,6 +1642,246 @@ describe('Murr Arena tournament lifecycle', () => {
         .where('profile_id', '=', freePlayer.id)
         .execute(),
     ).toHaveLength(0)
+  })
+
+  it('forms the maximum number of full balanced teams and leaves the remainder free', async () => {
+    const organizerUser = await createProfiledUser(db, 'master')
+    const organizer = await actorOf(db, organizerUser.id)
+    const players = await Promise.all(
+      Array.from({ length: 13 }, () => createProfiledUser(db, 'member')),
+    )
+    const draft = await createPvpTournament(deps, organizer, {
+      ...tournament,
+      format: '6x6',
+      teamLimit: 2,
+      participantLimit: 13,
+    })
+    await publishPvpTournament(deps, organizer, { tournamentId: draft.id })
+    for (const [index, player] of players.entries()) {
+      await db
+        .updateTable('app.profiles')
+        .set({
+          pa: 100 + index * 10,
+          pz: 200 + index * 10,
+          bu: 300 + index * 10,
+          bd: 400 + index * 10,
+          hp: 500 + index * 10,
+        })
+        .where('id', '=', player.id)
+        .execute()
+      await registerPvpPlayer(deps, await actorOf(db, player.id), {
+        tournamentId: draft.id,
+        consent: true,
+      })
+    }
+    await db
+      .updateTable('app.profiles')
+      .set({ pa: null })
+      .where('id', '=', players[0]!.id)
+      .execute()
+    now = new Date('2027-01-01T13:00:00.000Z')
+    await transitionPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+      state: 'team_formation',
+    })
+
+    await expect(
+      commitPvpBalance(deps, organizer, { tournamentId: draft.id }),
+    ).resolves.toMatchObject({
+      teamsCreated: 2,
+      freePlayerCount: 1,
+      incompleteMpiCount: 1,
+    })
+    const teams = await db
+      .selectFrom('app.pvp_teams')
+      .select('id')
+      .where('tournament_id', '=', draft.id)
+      .execute()
+    expect(teams).toHaveLength(2)
+    const members = await db
+      .selectFrom('app.pvp_team_members')
+      .select(['team_id', 'profile_id', 'position'])
+      .where('tournament_id', '=', draft.id)
+      .execute()
+    expect(members).toHaveLength(12)
+    expect(new Set(members.map((member) => member.team_id)).size).toBe(2)
+    expect(
+      members.filter((member) => member.position === 'captain'),
+    ).toHaveLength(2)
+    const registrations = await db
+      .selectFrom('app.pvp_registrations')
+      .select('mpi_snapshot')
+      .where('tournament_id', '=', draft.id)
+      .execute()
+    expect(registrations.every((entry) => entry.mpi_snapshot !== null)).toBe(
+      true,
+    )
+    const incomplete = registrations.find(
+      (entry) =>
+        (entry.mpi_snapshot as { missingFields?: string[] }).missingFields
+          ?.length,
+    )
+    expect(incomplete).toBeDefined()
+    expect(
+      (incomplete!.mpi_snapshot as { missingFields: string[] }).missingFields,
+    ).toContain('pa')
+    expect(
+      await db
+        .selectFrom('app.pvp_audit')
+        .select('action')
+        .where('tournament_id', '=', draft.id)
+        .where('action', 'in', [
+          'mpi_snapshot_frozen',
+          'balanced_teams_committed',
+        ])
+        .execute(),
+    ).toHaveLength(2)
+    await expect(
+      commitPvpBalance(deps, organizer, { tournamentId: draft.id }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+  })
+
+  it('rejects automatic formation below two full teams without writing snapshots', async () => {
+    const organizerUser = await createProfiledUser(db, 'master')
+    const organizer = await actorOf(db, organizerUser.id)
+    const players = await Promise.all(
+      Array.from({ length: 11 }, () => createProfiledUser(db, 'member')),
+    )
+    const draft = await createPvpTournament(deps, organizer, {
+      ...tournament,
+      format: '6x6',
+      teamLimit: 2,
+      participantLimit: 11,
+    })
+    await publishPvpTournament(deps, organizer, { tournamentId: draft.id })
+    for (const player of players) {
+      await registerPvpPlayer(deps, await actorOf(db, player.id), {
+        tournamentId: draft.id,
+        consent: true,
+      })
+    }
+    now = new Date('2027-01-01T13:00:00.000Z')
+    await transitionPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+      state: 'team_formation',
+    })
+    await expect(
+      commitPvpBalance(deps, organizer, { tournamentId: draft.id }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+    expect(
+      await db
+        .selectFrom('app.pvp_teams')
+        .select('id')
+        .where('tournament_id', '=', draft.id)
+        .execute(),
+    ).toHaveLength(0)
+    expect(
+      await db
+        .selectFrom('app.pvp_registrations')
+        .select('mpi_snapshot')
+        .where('tournament_id', '=', draft.id)
+        .where('mpi_snapshot', 'is not', null)
+        .execute(),
+    ).toHaveLength(0)
+    expect(
+      await db
+        .selectFrom('app.pvp_audit')
+        .select('id')
+        .where('tournament_id', '=', draft.id)
+        .where('action', '=', 'balanced_teams_committed')
+        .execute(),
+    ).toHaveLength(0)
+  })
+
+  it('preserves an existing MPI snapshot during automatic formation', async () => {
+    const organizerUser = await createProfiledUser(db, 'master')
+    const organizer = await actorOf(db, organizerUser.id)
+    const players = await Promise.all(
+      Array.from({ length: 6 }, () => createProfiledUser(db, 'member')),
+    )
+    const draft = await createPvpTournament(deps, organizer, {
+      ...tournament,
+      teamLimit: 2,
+      participantLimit: 6,
+    })
+    await publishPvpTournament(deps, organizer, { tournamentId: draft.id })
+    for (const player of players) {
+      await registerPvpPlayer(deps, await actorOf(db, player.id), {
+        tournamentId: draft.id,
+        consent: true,
+      })
+    }
+    await freezePvpMpiSnapshot(deps, organizer, { tournamentId: draft.id })
+    const frozenTournament = await db
+      .selectFrom('app.pvp_tournaments')
+      .select('mpi_snapshot')
+      .where('id', '=', draft.id)
+      .executeTakeFirstOrThrow()
+    const oldTournamentSnapshot = {
+      ...(frozenTournament.mpi_snapshot as Record<string, unknown>),
+      formulaVersion: 'mpi-v1',
+    } as NonNullable<Json>
+    await db
+      .updateTable('app.pvp_tournaments')
+      .set({ mpi_snapshot: oldTournamentSnapshot })
+      .where('id', '=', draft.id)
+      .execute()
+    const frozenRows = await db
+      .selectFrom('app.pvp_registrations')
+      .select(['id', 'mpi_snapshot'])
+      .where('tournament_id', '=', draft.id)
+      .execute()
+    for (const row of frozenRows) {
+      const oldEntrySnapshot = {
+        ...(row.mpi_snapshot as Record<string, unknown>),
+        formulaVersion: 'mpi-v1',
+      } as NonNullable<Json>
+      await db
+        .updateTable('app.pvp_registrations')
+        .set({ mpi_snapshot: oldEntrySnapshot })
+        .where('id', '=', row.id)
+        .execute()
+    }
+    const before = await db
+      .selectFrom('app.pvp_registrations')
+      .select(['id', 'mpi_snapshot'])
+      .where('tournament_id', '=', draft.id)
+      .orderBy('created_at')
+      .execute()
+    const tournamentSnapshotBefore = await db
+      .selectFrom('app.pvp_tournaments')
+      .select('mpi_snapshot')
+      .where('id', '=', draft.id)
+      .executeTakeFirstOrThrow()
+    await db
+      .updateTable('app.profiles')
+      .set({ pa: 9999 })
+      .where('id', '=', players[0]!.id)
+      .execute()
+    now = new Date('2027-01-01T13:00:00.000Z')
+    await transitionPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+      state: 'team_formation',
+    })
+
+    await expect(
+      commitPvpBalance(deps, organizer, { tournamentId: draft.id }),
+    ).resolves.toMatchObject({ teamsCreated: 2 })
+    const after = await db
+      .selectFrom('app.pvp_registrations')
+      .select(['id', 'mpi_snapshot'])
+      .where('tournament_id', '=', draft.id)
+      .orderBy('created_at')
+      .execute()
+    const tournamentSnapshotAfter = await db
+      .selectFrom('app.pvp_tournaments')
+      .select('mpi_snapshot')
+      .where('id', '=', draft.id)
+      .executeTakeFirstOrThrow()
+    expect(after).toEqual(before)
+    expect(tournamentSnapshotAfter.mpi_snapshot).toEqual(
+      tournamentSnapshotBefore.mpi_snapshot,
+    )
   })
 
   it('lets managers manually assign full teams without MPI and records the change without notices', async () => {

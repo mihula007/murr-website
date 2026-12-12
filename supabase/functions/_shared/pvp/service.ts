@@ -257,12 +257,14 @@ export async function getPvpTournament(
   if (!tournament) {
     throw new ApiError('not_found')
   }
-  const [registration, startedMatch] = await Promise.all([
+  const [registration, startedMatch, registrationCount] = await Promise.all([
     pvpRepository.hasRegistration(deps.db, tournamentId, participant.userId),
     pvpRepository.hasStartedMatch(deps.db, tournamentId),
+    pvpRepository.countRegistrations(deps.db, tournamentId),
   ])
   return {
     ...tournament,
+    registration_count: Number(registrationCount.count),
     current_user_registered: Boolean(registration),
     current_user_can_cancel_registration:
       Boolean(registration) &&
@@ -1452,23 +1454,25 @@ export async function commitPvpBalance(
 ) {
   const organizer = await requireOrganizer(deps, actor)
   const input = parseBody(
-    pvpTournamentIdSchema.extend({
-      seed: z.number().int().optional(),
-      requiredRoles: z
-        .array(z.string().trim().min(1).max(80))
-        .max(10)
-        .default([]),
-      assignments: z
-        .array(
-          z.object({
-            profileId: z.uuid(),
-            teamNo: z.number().int().min(1).max(100),
-            position: pvpTeamPositionSchema,
-          }),
-        )
-        .min(1)
-        .max(1000),
-    }),
+    pvpTournamentIdSchema
+      .extend({
+        seed: z.number().int().optional(),
+        requiredRoles: z
+          .array(z.string().trim().min(1).max(80))
+          .max(10)
+          .default([]),
+        assignments: z
+          .array(
+            z.object({
+              profileId: z.uuid(),
+              teamNo: z.number().int().min(1).max(100),
+              position: pvpTeamPositionSchema,
+            }),
+          )
+          .min(1)
+          .max(1000),
+      })
+      .partial({ assignments: true }),
     body,
   )
   return withTransaction(deps.db, async (tx) => {
@@ -1486,9 +1490,11 @@ export async function commitPvpBalance(
         ? (tournament.settings as Record<string, unknown>)
         : {}
     const manual = tournamentSettings.teamFormation === 'manual'
+    const automatic = !manual && input.assignments === undefined
     if (
       tournament.state !== 'team_formation' ||
-      (!manual && !tournament.mpi_snapshot)
+      (!manual && !automatic && !tournament.mpi_snapshot) ||
+      (automatic && new Date(tournament.starts_at) <= deps.now())
     ) {
       throw new ApiError('state_conflict')
     }
@@ -1503,6 +1509,186 @@ export async function commitPvpBalance(
       tx,
       tournament.id,
     )
+    if (automatic) {
+      const teamSize = tournament.format === '3x3' ? 3 : 6
+      const teamCount = Math.min(
+        tournament.team_limit,
+        Math.floor(registrations.length / teamSize),
+      )
+      if (teamCount < 2) {
+        throw new ApiError('state_conflict', {
+          minimumRegistrations: String(teamSize * 2),
+        })
+      }
+
+      let frozenEntries = registrations
+      const hasTournamentSnapshot =
+        typeof tournament.mpi_snapshot === 'object' &&
+        tournament.mpi_snapshot !== null &&
+        !Array.isArray(tournament.mpi_snapshot) &&
+        Object.keys(tournament.mpi_snapshot).length > 0
+      let snapshotCreated = false
+      if (!hasTournamentSnapshot) {
+        if (registrations.some((registration) => registration.mpi_snapshot)) {
+          throw new ApiError('state_conflict')
+        }
+        const source = await pvpRepository.listRegistrationStats(
+          tx,
+          tournament.id,
+        )
+        const config = await pvpRepository.getMpiFormulaConfig(tx)
+        if (
+          !config ||
+          source.length !== registrations.length ||
+          source.length === 0
+        ) {
+          throw new ApiError('state_conflict')
+        }
+        const baselines = config.class_baselines as ClassBaselines
+        const rawWeights = config.weights as MpiWeights
+        const first = source[0]!
+        const normalizedWeights = calculateMpi(
+          normalizeMpiStats({
+            pa: first.pa,
+            pz: first.pz,
+            bu: first.bu,
+            bd: first.bd,
+            hp: first.hp,
+          }),
+          baselines[first.character_class] ?? {},
+          rawWeights,
+        ).normalizedWeights
+        const participants = source.map((row) => {
+          const stats = normalizeMpiStats({
+            pa: row.pa,
+            pz: row.pz,
+            bu: row.bu,
+            bd: row.bd,
+            hp: row.hp,
+          })
+          const result = calculateMpi(
+            stats,
+            baselines[row.character_class] ?? {},
+            normalizedWeights,
+          )
+          return {
+            profileId: row.profile_id,
+            characterName: row.character_name,
+            characterClass: row.character_class,
+            roles: row.role_preference ? [row.role_preference] : [],
+            stats,
+            mpi: result.score,
+            formulaVersion: result.formulaVersion,
+            missingFields: result.missingFields,
+            invalidBaselines: result.invalidBaselines,
+            profileUpdatedAt: row.profile_updated_at,
+          }
+        })
+        const toJson = (value: unknown) =>
+          JSON.parse(JSON.stringify(value)) as NonNullable<Json>
+        const snapshot = {
+          formulaVersion: MPI_FORMULA_VERSION,
+          frozenAt: deps.now().toISOString(),
+          weights: normalizedWeights,
+          classBaselines: baselines,
+          participants,
+        }
+        await pvpRepository.saveTournamentMpiSnapshot(
+          tx,
+          tournament.id,
+          toJson(snapshot),
+          deps.now().toISOString(),
+        )
+        await pvpRepository.saveRegistrationMpiSnapshots(
+          tx,
+          participants.map((participant, index) => ({
+            registrationId: source[index]!.registration_id,
+            snapshot: toJson(participant),
+          })),
+        )
+        await pvpRepository.writeAudit(tx, {
+          tournamentId: tournament.id,
+          actorId: organizer.userId,
+          action: 'mpi_snapshot_frozen',
+          targetKind: 'tournament',
+          targetId: tournament.id,
+          details: {
+            formulaVersion: MPI_FORMULA_VERSION,
+            participantCount: participants.length,
+          },
+        })
+        frozenEntries = await pvpRepository.listRegistrationSnapshots(
+          tx,
+          tournament.id,
+        )
+        snapshotCreated = true
+      }
+
+      const participants: BalanceEntry[] = frozenEntries.map((registration) => {
+        const parsed = mpiSnapshotParticipantSchema.safeParse(
+          registration.mpi_snapshot,
+        )
+        if (!parsed.success) throw new ApiError('state_conflict')
+        return {
+          id: registration.profile_id,
+          mpi: parsed.data.mpi,
+          characterClass: parsed.data.characterClass,
+          roles: parsed.data.roles,
+        }
+      })
+      const incompleteMpiCount = frozenEntries.filter((registration) => {
+        const parsed = mpiSnapshotParticipantSchema.safeParse(
+          registration.mpi_snapshot,
+        )
+        if (!parsed.success || parsed.data.mpi === null) return true
+        const snapshot = registration.mpi_snapshot as Record<string, unknown>
+        return (
+          (Array.isArray(snapshot.missingFields) &&
+            snapshot.missingFields.length > 0) ||
+          (Array.isArray(snapshot.invalidBaselines) &&
+            snapshot.invalidBaselines.length > 0)
+        )
+      }).length
+      const balanced = balanceEntries(participants, { teamCount, teamSize }, 1)
+      for (let index = 1; index <= teamCount; index += 1) {
+        const profileIds = balanced.teams[`team-${index}`] ?? []
+        if (profileIds.length !== teamSize) throw new ApiError('state_conflict')
+        const team = await pvpRepository.createTeam(tx, {
+          tournamentId: tournament.id,
+          name: `Команда ${index}`,
+          createdBy: organizer.userId,
+        })
+        for (const [memberIndex, profileId] of profileIds.entries()) {
+          await pvpRepository.addTeamMember(tx, {
+            tournamentId: tournament.id,
+            teamId: team.id,
+            profileId,
+            position: memberIndex === 0 ? 'captain' : 'player',
+          })
+        }
+      }
+      await pvpRepository.setGenerationSeed(tx, tournament.id, 1)
+      await pvpRepository.writeAudit(tx, {
+        tournamentId: tournament.id,
+        actorId: organizer.userId,
+        action: 'balanced_teams_committed',
+        targetKind: 'tournament',
+        targetId: tournament.id,
+        details: {
+          teamsCreated: teamCount,
+          freePlayerCount: registrations.length - teamCount * teamSize,
+          seed: 1,
+          snapshotCreated,
+          incompleteMpiCount,
+        },
+      })
+      return {
+        teamsCreated: teamCount,
+        freePlayerCount: registrations.length - teamCount * teamSize,
+        incompleteMpiCount,
+      }
+    }
+    if (!input.assignments) throw new ApiError('validation_failed')
     const participantSnapshots = new Map(
       registrations.map((registration) => {
         if (manual) {
