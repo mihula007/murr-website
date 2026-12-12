@@ -117,21 +117,17 @@ test('AR: заявки показывают характеристики и MPI 
   await page
     .getByRole('button', { name: new RegExp(`Открыть турнир: ${title}`) })
     .click()
-  await page
-    .getByRole('button', { name: /Участники · 18/ })
-    .first()
-    .click()
-
-  const overviewList = page
-    .getByRole('region', {
-      name: 'Прокручиваемый список: Заявки участников турнира',
-    })
-    .first()
-  await expect(overviewList).toHaveAttribute('data-viewport-rows', '15')
-  const columnHeader = overviewList.locator('[data-sticky-list-header]')
+  const detailList = page.getByRole('region', {
+    name: 'Прокручиваемый список: Заявки участников турнира',
+  })
+  await expect(detailList).toHaveAttribute('data-viewport-rows', '15')
+  await expect(
+    page.getByRole('button', { name: /^Открыть турнир:/ }),
+  ).toHaveCount(0)
+  const columnHeader = detailList.locator('[data-sticky-list-header]')
   await expect(columnHeader).toContainText('ПА')
   await expect(columnHeader).toContainText('MPI')
-  const firstEntry = overviewList.locator('ul > li').first()
+  const firstEntry = detailList.locator('ul > li').first()
   for (const stat of ['ПА', 'ПЗ', 'БУ', 'ХП', 'БД']) {
     await expect(columnHeader).toContainText(stat)
   }
@@ -139,12 +135,6 @@ test('AR: заявки показывают характеристики и MPI 
 
   await page.setViewportSize({ width: 320, height: 800 })
   expect(await hasHorizontalScroll(page)).toBe(false)
-  await expect(overviewList).toBeVisible()
-  const detailList = page
-    .getByRole('region', {
-      name: 'Прокручиваемый список: Заявки участников турнира',
-    })
-    .last()
   await expect(detailList).toBeVisible()
 })
 
@@ -340,4 +330,89 @@ test('AR: администратор вручную распределяет з�
       >`select count(*)::int as count from app.pvp_team_members where tournament_id = ${tournamentId}`,
   )
   expect(members[0]?.count).toBe(6)
+})
+
+test('AR: MPI-турнир закрывает регистрацию и формирует команды одним действием', async ({
+  page,
+}) => {
+  const admin = await createMember('admin')
+  const players = await Promise.all(
+    Array.from({ length: 7 }, () => createMember('member')),
+  )
+  await skipSplash(page)
+  await signInUi(page, admin.email)
+  await expectSignedIn(page)
+  await page.goto('./#/arena/3x3')
+  await page.getByRole('button', { name: /создать турнир/i }).click()
+
+  const title = `MPI сборка ${randomUUID().slice(0, 8)}`
+  await page.getByLabel('Название турнира').fill(title)
+  await chooseNextMonthDate(page, 'Начало (МСК)', 'Начало турнира', 15)
+  await chooseNextMonthDate(
+    page,
+    'Регистрация до (МСК)',
+    'Окончание регистрации',
+    14,
+  )
+  await page.getByRole('button', { name: 'Далее' }).click()
+  await page.getByLabel('С наградами').uncheck()
+  await page.getByRole('button', { name: 'Далее' }).click()
+  await page.locator('button[form="arena-tournament-form"]').click()
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  const tournament = await sql(
+    (db) =>
+      db<
+        { id: string }[]
+      >`select id from app.pvp_tournaments where title = ${title}`,
+  )
+  expect(tournament).toHaveLength(1)
+  const tournamentId = tournament[0]!.id
+  await sql(
+    (db) => db`
+      insert into app.pvp_registrations (tournament_id, profile_id, character_name, character_class, consented_at)
+      values ${db(players.map((player) => [tournamentId, player.id, player.nickname, 'mage', new Date().toISOString()]))}
+    `,
+  )
+  await sql(
+    (db) => db`
+      update app.pvp_tournaments
+      set registration_closes_at = now() - interval '1 minute'
+      where id = ${tournamentId}
+    `,
+  )
+  await page.reload()
+  await page
+    .getByRole('button', { name: new RegExp(`Открыть турнир: ${title}`) })
+    .click()
+  const details = page.getByLabel('Карточка турнира').last()
+  await details.getByRole('button', { name: 'Закрыть регистрацию' }).click()
+  await expect(
+    details.getByRole('button', { name: 'Сформировать команды' }),
+  ).toBeEnabled()
+  await details.getByRole('button', { name: 'Сформировать команды' }).click()
+
+  await expect
+    .poll(async () => {
+      const teams = await sql(
+        (db) =>
+          db<
+            { count: number }[]
+          >`select count(*)::int as count from app.pvp_teams where tournament_id = ${tournamentId}`,
+      )
+      return teams[0]?.count ?? 0
+    })
+    .toBe(2)
+  const counts = await sql(
+    (db) => db<{ members: number; snapshots: number }[]>`
+      select
+        (select count(*)::int from app.pvp_team_members where tournament_id = ${tournamentId}) as members,
+        (select count(*)::int from app.pvp_registrations where tournament_id = ${tournamentId} and mpi_snapshot is not null) as snapshots
+    `,
+  )
+  expect(counts[0]).toEqual({ members: 6, snapshots: 7 })
+  await expect(
+    details.getByText('Свободных заявок: 1.', { exact: false }),
+  ).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 800 })
+  expect(await hasHorizontalScroll(page)).toBe(false)
 })

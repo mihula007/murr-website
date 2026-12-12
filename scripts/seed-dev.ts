@@ -1460,6 +1460,16 @@ if (arenaOfficer && arenaAdmin && arenaMembers.length >= 12) {
       ${sql.json({ description: 'Пробный турнир для ручной проверки регистрации.', location: 'Зал Arena' })}
     ) returning id
   `
+  const [openSixTournament] = await sql<{ id: string }[]>`
+    insert into app.pvp_tournaments (
+      format, title, state, team_limit, participant_limit, reserve_slots,
+      starts_at, registration_closes_at, created_by, settings
+    ) values (
+      '6x6', 'Открытый кубок Murr 6×6', 'registration', 8, 24, 0,
+      ${iso(NOW + 8 * DAY)}, ${iso(NOW + 7 * DAY)}, ${arenaOfficer.id},
+      ${sql.json({ description: 'Пробный турнир с заявками для проверки сборки команд.', location: 'Зал Arena' })}
+    ) returning id
+  `
   const [completedTournament] = await sql<{ id: string }[]>`
     insert into app.pvp_tournaments (
       format, title, state, team_limit, participant_limit, reserve_slots,
@@ -1474,6 +1484,19 @@ if (arenaOfficer && arenaAdmin && arenaMembers.length >= 12) {
     'pvp_registrations',
     arenaMembers.slice(0, 6).map((member) => ({
       tournament_id: openTournament!.id,
+      profile_id: member.id,
+      character_name: member.nickname,
+      character_class:
+        classRows.find((characterClass) => characterClass.id === member.classId)
+          ?.name ?? 'Неизвестный класс',
+      role_preference: null,
+      consented_at: iso(NOW - HOUR),
+    })),
+  )
+  await insert(
+    'pvp_registrations',
+    arenaMembers.map((member) => ({
+      tournament_id: openSixTournament!.id,
       profile_id: member.id,
       character_name: member.nickname,
       character_class:
