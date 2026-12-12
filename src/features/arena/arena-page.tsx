@@ -758,18 +758,18 @@ function TeamPanel({
         </>
       ) : null}
       {formation === 'mpi' && typeof form.data?.teamsCreated === 'number' ? (
-        <p role="status" className="m-0 text-sm text-muted-foreground">
+        <output className="m-0 text-sm text-muted-foreground">
           Сформировано команд: {form.data.teamsCreated}. Свободных заявок:{' '}
           {form.data.freePlayerCount}.
-        </p>
+        </output>
       ) : null}
       {formation === 'mpi' &&
       typeof form.data?.incompleteMpiCount === 'number' &&
       form.data.incompleteMpiCount > 0 ? (
-        <p role="status" className="m-0 text-sm text-muted-foreground">
+        <output className="m-0 text-sm text-muted-foreground">
           У {form.data.incompleteMpiCount} участников неполные данные MPI.
           Команды сформированы с учётом только известных значений.
-        </p>
+        </output>
       ) : null}
       <ul className="m-0 grid gap-2 p-0 list-none sm:grid-cols-2">
         {rows.map((row) => (

@@ -1628,7 +1628,9 @@ export async function commitPvpBalance(
         const parsed = mpiSnapshotParticipantSchema.safeParse(
           registration.mpi_snapshot,
         )
-        if (!parsed.success) throw new ApiError('state_conflict')
+        if (!parsed.success) {
+          throw new ApiError('state_conflict')
+        }
         return {
           id: registration.profile_id,
           mpi: parsed.data.mpi,
@@ -1640,7 +1642,9 @@ export async function commitPvpBalance(
         const parsed = mpiSnapshotParticipantSchema.safeParse(
           registration.mpi_snapshot,
         )
-        if (!parsed.success || parsed.data.mpi === null) return true
+        if (!parsed.success || parsed.data.mpi === null) {
+          return true
+        }
         const snapshot = registration.mpi_snapshot as Record<string, unknown>
         return (
           (Array.isArray(snapshot.missingFields) &&
@@ -1652,7 +1656,9 @@ export async function commitPvpBalance(
       const balanced = balanceEntries(participants, { teamCount, teamSize }, 1)
       for (let index = 1; index <= teamCount; index += 1) {
         const profileIds = balanced.teams[`team-${index}`] ?? []
-        if (profileIds.length !== teamSize) throw new ApiError('state_conflict')
+        if (profileIds.length !== teamSize) {
+          throw new ApiError('state_conflict')
+        }
         const team = await pvpRepository.createTeam(tx, {
           tournamentId: tournament.id,
           name: `Команда ${index}`,
@@ -1688,7 +1694,9 @@ export async function commitPvpBalance(
         incompleteMpiCount,
       }
     }
-    if (!input.assignments) throw new ApiError('validation_failed')
+    if (!input.assignments) {
+      throw new ApiError('validation_failed')
+    }
     const participantSnapshots = new Map(
       registrations.map((registration) => {
         if (manual) {
