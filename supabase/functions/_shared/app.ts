@@ -259,6 +259,7 @@ import {
   setPvpMatchReady,
   startPvpMatch,
   recordPvpRound,
+  undoPvpMatchWin,
   approvePvpMatch,
   openPvpDispute,
   resolvePvpDispute,
@@ -510,6 +511,8 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
     'pvp/match-ready': ({ actor, body }) => setPvpMatchReady(deps, actor, body),
     'pvp/match-start': ({ actor, body }) => startPvpMatch(deps, actor, body),
     'pvp/match-round': ({ actor, body }) => recordPvpRound(deps, actor, body),
+    'pvp/match-round-undo': ({ actor, body }) =>
+      undoPvpMatchWin(deps, actor, body),
     'pvp/match-approve': ({ actor, body }) =>
       approvePvpMatch(deps, actor, body),
     'pvp/match-dispute-open': ({ actor, body }) =>

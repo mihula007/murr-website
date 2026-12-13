@@ -728,9 +728,8 @@ describe('Murr Arena overview', () => {
       screen.queryByRole('button', { name: /^Открыть турнир:/ }),
     ).not.toBeInTheDocument()
     expect(screen.queryByText('Мест участников')).not.toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Заявки' })).toBeVisible()
-    expect(screen.getByRole('tab', { name: 'Команды' })).toBeVisible()
-    expect(screen.getByRole('tab', { name: 'Матчи' })).toBeVisible()
+    expect(screen.getAllByRole('tab')).toHaveLength(3)
+    expect(screen.getByRole('region', { name: 'Заявки' })).toBeVisible()
     expect(
       screen.getByText(/обычное событие клана для турнира не создаётся/i),
     ).toBeVisible()
@@ -759,6 +758,193 @@ describe('Murr Arena overview', () => {
     await waitFor(() =>
       expect(api).toHaveBeenCalledWith('pvp/cancel-registration', {
         tournamentId: 't-1',
+      }),
+    )
+  })
+
+  it('shows restored tournament tabs and the live bracket for organizers', async () => {
+    let matchStatus = 'running'
+    let teamAWins = 1
+    let roundCount = 1
+    api.mockImplementation(async (route) => {
+      if (route === 'pvp/match-round') {
+        matchStatus = 'approved'
+        teamAWins = 2
+        roundCount = 2
+        return { matchComplete: true, winnerTeamId: 'team-a' }
+      }
+      if (route === 'pvp/tournament-complete') {
+        return { completed: true }
+      }
+      if (route === 'pvp/tournaments') {
+        return {
+          items: [
+            {
+              id: 't-score',
+              title: 'Кубок счёта',
+              format: '3x3',
+              state: 'running',
+              starts_at: '2027-01-10T17:00:00.000Z',
+              registration_closes_at: '2027-01-09T17:00:00.000Z',
+              team_limit: 4,
+              participant_limit: 12,
+              reserve_slots: 0,
+            },
+          ],
+          nextCursor: null,
+        }
+      }
+      if (route === 'pvp/tournament') {
+        return {
+          id: 't-score',
+          title: 'Кубок счёта',
+          format: '3x3',
+          state: 'running',
+          starts_at: '2027-01-10T17:00:00.000Z',
+          registration_closes_at: '2027-01-09T17:00:00.000Z',
+          team_limit: 4,
+          participant_limit: 12,
+          reserve_slots: 0,
+          settings: {},
+          has_started_match: true,
+        }
+      }
+      if (route === 'pvp/tournament-teams') {
+        return {
+          items: [
+            {
+              id: 'team-a',
+              name: 'Команда A',
+              status: 'locked',
+              main_member_count: 3,
+              mpi_total: 4000,
+              members: [
+                {
+                  profile_id: 'p-a1',
+                  character_name: 'Raven',
+                  character_class: 'Оборотень',
+                  mpi: 1650,
+                },
+                {
+                  profile_id: 'p-a2',
+                  character_name: 'Storm',
+                  character_class: 'Шаман',
+                  mpi: 1100,
+                },
+                {
+                  profile_id: 'p-a3',
+                  character_name: 'Moon',
+                  character_class: 'Лучник',
+                  mpi: 1250,
+                },
+              ],
+            },
+            {
+              id: 'team-b',
+              name: 'Команда B',
+              status: 'locked',
+              main_member_count: 3,
+              mpi_total: 3920,
+              members: [
+                {
+                  profile_id: 'p-b1',
+                  character_name: 'Astra',
+                  character_class: 'Маг',
+                  mpi: 1520,
+                },
+                {
+                  profile_id: 'p-b2',
+                  character_name: 'Ice',
+                  character_class: 'Маг',
+                  mpi: 950,
+                },
+                {
+                  profile_id: 'p-b3',
+                  character_name: 'Frost',
+                  character_class: 'Друид',
+                  mpi: 1450,
+                },
+              ],
+            },
+          ],
+          nextCursor: null,
+        }
+      }
+      if (route === 'catalog/classes') {
+        return {
+          classes: [
+            { id: 1, slug: 'werewolf', name: 'Оборотень' },
+            { id: 2, slug: 'shaman', name: 'Шаман' },
+            { id: 3, slug: 'archer', name: 'Лучник' },
+          ],
+        }
+      }
+      if (route === 'pvp/tournament-matches') {
+        return {
+          items: [
+            {
+              id: 'match-1',
+              stage: 'elimination',
+              round_no: 1,
+              match_no: 1,
+              team_a_id: 'team-a',
+              team_b_id: 'team-b',
+              winner_team_id: matchStatus === 'approved' ? 'team-a' : null,
+              status: matchStatus,
+              best_of: 3,
+              team_a_wins: teamAWins,
+              team_b_wins: 0,
+              round_count: roundCount,
+              started_at: '2027-01-10T17:00:00.000Z',
+            },
+          ],
+          nextCursor: null,
+        }
+      }
+      return { items: [], nextCursor: null }
+    })
+    renderArena('3x3')
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Открыть турнир:/ }),
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Турнирная сетка' }),
+    ).toBeVisible()
+    expect(screen.getAllByText('Команда A').length).toBeGreaterThan(0)
+    expect(
+      screen.getByRole('button', { name: 'Добавить победу: Команда A' }),
+    ).toBeEnabled()
+    expect(
+      screen.getByRole('button', { name: 'Уменьшить счёт: Команда A' }),
+    ).toBeEnabled()
+    expect(screen.getAllByRole('tab')).toHaveLength(3)
+    expect(screen.getByRole('tab', { name: /Матчи/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.getByText('Raven')).toBeVisible()
+    expect(screen.queryByText('Raven · Оборотень')).not.toBeInTheDocument()
+    expect(screen.getByText(/Разница MPI:/)).toBeVisible()
+    expect(screen.queryByText(/судья/i)).not.toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Добавить победу: Команда A' }),
+    )
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith('pvp/match-round', {
+        matchId: 'match-1',
+        roundNo: 2,
+        result: 'win',
+        winnerTeamId: 'team-a',
+        comment: null,
+      }),
+    )
+    expect(
+      await screen.findByText('Победитель турнира — Команда A'),
+    ).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Завершить турнир' }))
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith('pvp/tournament-complete', {
+        tournamentId: 't-score',
       }),
     )
   })
@@ -1258,9 +1444,20 @@ describe('Murr Arena overview', () => {
     fireEvent.click(
       await screen.findByRole('button', { name: /^Открыть турнир:/ }),
     )
-    fireEvent.click(
-      await screen.findByRole('button', { name: 'Сформировать команды' }),
-    )
+    const formTeams = await screen.findByRole('button', {
+      name: 'Сформировать команды',
+    })
+    expect(formTeams).toHaveClass('w-fit')
+    expect(
+      screen.queryByRole('button', { name: 'Предпросмотр расписания' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('combobox', { name: 'Система турнира' }),
+    ).toHaveClass('w-fit')
+    expect(
+      screen.getByRole('button', { name: 'Опубликовать расписание' }),
+    ).toHaveClass('w-fit')
+    fireEvent.click(formTeams)
     await waitFor(() =>
       expect(api).toHaveBeenCalledWith('pvp/balance-commit', {
         tournamentId: 't-auto',

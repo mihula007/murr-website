@@ -16,14 +16,8 @@ import {
   previewPvpSchedule,
   generatePvpSchedule,
   selectPvpQualifiers,
-  assignPvpJudge,
-  setPvpMatchReady,
-  startPvpMatch,
   recordPvpRound,
-  approvePvpMatch,
-  openPvpDispute,
-  resolvePvpDispute,
-  correctPvpResult,
+  undoPvpMatchWin,
   completePvpTournament,
   configurePvpRewards,
   issuePvpReward,
@@ -738,12 +732,12 @@ describe('Murr Arena tournament lifecycle', () => {
     ).not.toBeNull()
   })
 
-  it('closes registration straight into team formation and rejects a check-in stage', async () => {
+  it('lets an organizer close registration early into team formation', async () => {
     const organizerUser = await createProfiledUser(db, 'master')
     const organizer = await actorOf(db, organizerUser.id)
     const draft = await createPvpTournament(deps, organizer, tournament)
     await publishPvpTournament(deps, organizer, { tournamentId: draft.id })
-    now = new Date('2027-01-01T13:00:00.000Z')
+    now = new Date('2027-01-01T12:59:00.000Z')
 
     await expect(
       transitionPvpTournament(deps, organizer, {
@@ -914,6 +908,15 @@ describe('Murr Arena tournament lifecycle', () => {
       })
       .returning('id')
       .executeTakeFirstOrThrow()
+    await db
+      .insertInto('app.pvp_team_members')
+      .values({
+        tournament_id: created.id,
+        team_id: teamOne.id,
+        profile_id: playerOne.id,
+        position: 'captain',
+      })
+      .execute()
     const match = await db
       .insertInto('app.pvp_matches')
       .values({
@@ -948,14 +951,21 @@ describe('Murr Arena tournament lifecycle', () => {
     })
     expect(second.items).toHaveLength(1)
     expect(second.items[0]?.id).not.toBe(first.items[0]?.id)
+    const teamPage = await listPvpTournamentTeams(deps, organizer, {
+      tournamentId: created.id,
+      limit: 1,
+    })
+    expect(teamPage.nextCursor).toBeTruthy()
     expect(
-      (
-        await listPvpTournamentTeams(deps, organizer, {
-          tournamentId: created.id,
-          limit: 1,
-        })
-      ).nextCursor,
-    ).toBeTruthy()
+      teamPage.items.find((item) => item.id === teamOne.id)?.members,
+    ).toEqual([
+      expect.objectContaining({
+        profile_id: playerOne.id,
+        character_name: 'Игрок1',
+        character_class: 'Воин',
+        mpi: null,
+      }),
+    ])
     expect(
       (
         await listPvpTournamentMatches(deps, organizer, {
@@ -1736,6 +1746,29 @@ describe('Murr Arena tournament lifecycle', () => {
         ])
         .execute(),
     ).toHaveLength(2)
+    const frozenSnapshots = registrations.map((entry) => entry.mpi_snapshot)
+    await expect(
+      commitPvpBalance(deps, organizer, {
+        tournamentId: draft.id,
+        reform: true,
+      }),
+    ).resolves.toMatchObject({ teamsCreated: 2, freePlayerCount: 1 })
+    const reformedRegistrations = await db
+      .selectFrom('app.pvp_registrations')
+      .select('mpi_snapshot')
+      .where('tournament_id', '=', draft.id)
+      .execute()
+    expect(reformedRegistrations.map((entry) => entry.mpi_snapshot)).toEqual(
+      frozenSnapshots,
+    )
+    expect(
+      await db
+        .selectFrom('app.pvp_audit')
+        .select('action')
+        .where('tournament_id', '=', draft.id)
+        .where('action', '=', 'teams_reformed')
+        .execute(),
+    ).toHaveLength(1)
     await expect(
       commitPvpBalance(deps, organizer, { tournamentId: draft.id }),
     ).rejects.toMatchObject({ code: 'state_conflict' })
@@ -2211,9 +2244,6 @@ describe('Murr Arena tournament lifecycle', () => {
       tournamentId: draft.id,
       state: 'team_formation',
     })
-    for (const team of teams) {
-      await lockPvpTeamRoster(deps, organizer, { teamId: team.id })
-    }
     const scheduleInput = {
       tournamentId: draft.id,
       system: 'round_robin' as const,
@@ -2233,6 +2263,15 @@ describe('Murr Arena tournament lifecycle', () => {
       scheduleGenerated: true,
       matchCount: 1,
     })
+    expect(
+      await db
+        .selectFrom('app.pvp_teams')
+        .select(['id', 'status'])
+        .where('tournament_id', '=', draft.id)
+        .execute(),
+    ).toEqual(
+      expect.arrayContaining(teams.map(({ id }) => ({ id, status: 'locked' }))),
+    )
     await expect(
       generatePvpSchedule(deps, organizer, scheduleInput),
     ).rejects.toMatchObject({
@@ -2243,11 +2282,10 @@ describe('Murr Arena tournament lifecycle', () => {
     ).toHaveLength(1)
   })
 
-  it('requires both captains ready and judge approval, permits only pre-approval disputes', async () => {
+  it('lets organizers score BO3 matches, advances winners, and safely undo wins', async () => {
     const organizerUser = await createProfiledUser(db, 'master')
     const captainOne = await createProfiledUser(db, 'member')
     const captainTwo = await createProfiledUser(db, 'member')
-    const judge = await createProfiledUser(db, 'member')
     const players = await Promise.all(
       Array.from({ length: 4 }, () => createProfiledUser(db, 'member')),
     )
@@ -2305,77 +2343,6 @@ describe('Murr Arena tournament lifecycle', () => {
       .select('id')
       .where('tournament_id', '=', draft.id)
       .executeTakeFirstOrThrow()
-    await expect(
-      assignPvpJudge(deps, organizer, {
-        matchId: match.id,
-        judgeId: captainOne.id,
-        bestOf: 3,
-      }),
-    ).rejects.toMatchObject({ code: 'validation_failed' })
-    await assignPvpJudge(deps, organizer, {
-      matchId: match.id,
-      judgeId: judge.id,
-      bestOf: 3,
-    })
-    const judgeActor = await actorOf(db, judge.id)
-    await expect(
-      startPvpMatch(deps, judgeActor, { matchId: match.id }),
-    ).rejects.toMatchObject({
-      code: 'state_conflict',
-    })
-    await setPvpMatchReady(deps, await actorOf(db, captainOne.id), {
-      matchId: match.id,
-    })
-    await setPvpMatchReady(deps, await actorOf(db, captainTwo.id), {
-      matchId: match.id,
-    })
-    await startPvpMatch(deps, judgeActor, { matchId: match.id })
-    const round = {
-      matchId: match.id,
-      roundNo: 1,
-      result: 'win' as const,
-      winnerTeamId: teams[0]!.id,
-      comment: null,
-    }
-    const score = await recordPvpRound(deps, judgeActor, round)
-    await expect(
-      recordPvpRound(deps, judgeActor, round),
-    ).resolves.toMatchObject({
-      id: score.id,
-      idempotent: true,
-    })
-    await expect(
-      recordPvpRound(deps, judgeActor, {
-        ...round,
-        winnerTeamId: teams[1]!.id,
-      }),
-    ).rejects.toMatchObject({ code: 'state_conflict' })
-    await recordPvpRound(deps, judgeActor, { ...round, roundNo: 2 })
-    const dispute = await openPvpDispute(
-      deps,
-      await actorOf(db, captainTwo.id),
-      {
-        matchId: match.id,
-        reason: 'Оспариваем запись результата',
-      },
-    )
-    await expect(
-      approvePvpMatch(deps, judgeActor, { matchId: match.id }),
-    ).rejects.toMatchObject({
-      code: 'state_conflict',
-    })
-    await resolvePvpDispute(deps, organizer, {
-      disputeId: dispute.id,
-      decision: 'reject',
-      resolution: 'Оснований менять результат нет',
-    })
-    await approvePvpMatch(deps, judgeActor, { matchId: match.id })
-    await expect(
-      openPvpDispute(deps, await actorOf(db, captainTwo.id), {
-        matchId: match.id,
-        reason: 'Запоздалый спор',
-      }),
-    ).rejects.toMatchObject({ code: 'state_conflict' })
     const dependent = await db
       .insertInto('app.pvp_matches')
       .values({
@@ -2383,14 +2350,36 @@ describe('Murr Arena tournament lifecycle', () => {
         stage: 'elimination',
         round_no: 2,
         match_no: 1,
-        team_a_id: teams[0]!.id,
       })
       .returning('id')
       .executeTakeFirstOrThrow()
-    await correctPvpResult(deps, organizer, {
+    const round = {
       matchId: match.id,
-      winnerTeamId: teams[1]!.id,
-      reason: 'Исправлено по записи судьи',
+      roundNo: 1,
+      result: 'win' as const,
+      winnerTeamId: teams[0]!.id,
+      comment: null,
+    }
+    const score = await recordPvpRound(deps, organizer, round)
+    await expect(recordPvpRound(deps, organizer, round)).resolves.toMatchObject(
+      {
+        id: score.id,
+        idempotent: true,
+      },
+    )
+    await expect(
+      recordPvpRound(deps, organizer, {
+        ...round,
+        winnerTeamId: teams[1]!.id,
+      }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+    const finished = await recordPvpRound(deps, organizer, {
+      ...round,
+      roundNo: 2,
+    })
+    expect(finished).toMatchObject({
+      matchComplete: true,
+      winnerTeamId: teams[0]!.id,
     })
     expect(
       await db
@@ -2398,25 +2387,43 @@ describe('Murr Arena tournament lifecycle', () => {
         .select('team_a_id')
         .where('id', '=', dependent.id)
         .executeTakeFirstOrThrow(),
-    ).toMatchObject({ team_a_id: teams[1]!.id })
+    ).toMatchObject({ team_a_id: teams[0]!.id })
+    await undoPvpMatchWin(deps, organizer, {
+      matchId: match.id,
+      teamId: teams[0]!.id,
+    })
+    expect(
+      await db
+        .selectFrom('app.pvp_matches')
+        .select(['status', 'winner_team_id'])
+        .where('id', '=', match.id)
+        .executeTakeFirstOrThrow(),
+    ).toMatchObject({ status: 'running', winner_team_id: null })
+    expect(
+      await db
+        .selectFrom('app.pvp_matches')
+        .select('team_a_id')
+        .where('id', '=', dependent.id)
+        .executeTakeFirstOrThrow(),
+    ).toMatchObject({ team_a_id: null })
+    await recordPvpRound(deps, organizer, { ...round, roundNo: 2 })
     await db
       .updateTable('app.pvp_matches')
       .set({ status: 'running' })
       .where('id', '=', dependent.id)
       .execute()
     await expect(
-      correctPvpResult(deps, organizer, {
+      undoPvpMatchWin(deps, organizer, {
         matchId: match.id,
-        winnerTeamId: teams[0]!.id,
-        reason: 'Нельзя менять уже начавшуюся следующую игру',
+        teamId: teams[0]!.id,
       }),
     ).rejects.toMatchObject({ code: 'state_conflict' })
     const audit = await db
       .selectFrom('app.pvp_audit')
       .select('action')
       .where('tournament_id', '=', draft.id)
-      .where('action', '=', 'match_result_corrected')
+      .where('action', '=', 'match_win_undone')
       .executeTakeFirst()
-    expect(audit?.action).toBe('match_result_corrected')
+    expect(audit?.action).toBe('match_win_undone')
   })
 })

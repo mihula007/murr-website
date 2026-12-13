@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { useForm, useStore } from '@tanstack/react-form'
 import { z } from 'zod'
 import { ChevronDown, ChevronUp, FilePenLine, Users } from 'lucide-react'
 import { hasRole, MANAGER_ROLES, useAccess } from '@/app/access'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Select } from '@/components/ui/select'
-import { Input } from '@/components/ui/input'
 import { focusFirstInvalid } from '@/components/form/focus-first-invalid'
 import { EmptyState } from '@/components/states/empty-state'
 import { ErrorState } from '@/components/states/error-state'
@@ -26,9 +26,7 @@ import {
   useArenaEntries,
   useArenaMatches,
   useArenaResponsibleManagers,
-  useArenaMatch,
   useArenaRewards,
-  useArenaRoster,
   useArenaTeams,
   useArenaTournament,
   useArenaTournaments,
@@ -38,7 +36,6 @@ import {
 } from './api'
 import { TournamentCreateForm } from './tournament-create-form'
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   ScrollableVirtualList,
   VirtualList,
@@ -53,6 +50,16 @@ const stateLabels: Record<string, string> = {
   scheduled: 'Расписание готово',
   running: 'Идёт турнир',
   completed: 'Завершён',
+  cancelled: 'Отменён',
+}
+
+const matchStatusLabels: Record<string, string> = {
+  scheduled: 'Ожидание',
+  ready: 'Готов к началу',
+  running: 'Идёт матч',
+  pending_approval: 'Ожидает подтверждения',
+  disputed: 'Открыт спор',
+  approved: 'Завершён',
   cancelled: 'Отменён',
 }
 
@@ -270,6 +277,10 @@ function TournamentDetails({
 }) {
   const query = useArenaTournament(id)
   const [editing, setEditing] = useState(false)
+  const [activeTab, setActiveTab] = useState<{
+    state: string
+    tab: string
+  } | null>(null)
   const entries = useArenaEntries(id)
   const entriesRows = entries.data?.pages.flatMap((page) => page.items) ?? []
   const teams = useArenaTeams(id)
@@ -306,6 +317,14 @@ function TournamentDetails({
     )
   }
   const tournament = query.data
+  const defaultTab =
+    tournament.state === 'team_formation' || tournament.state === 'drafting'
+      ? 'teams'
+      : ['scheduled', 'running', 'completed'].includes(tournament.state)
+        ? 'matches'
+        : 'entries'
+  const selectedTab =
+    activeTab?.state === tournament.state ? activeTab.tab : defaultTab
   const registrationCount = Number.isFinite(tournament.registration_count)
     ? tournament.registration_count
     : 0
@@ -402,32 +421,124 @@ function TournamentDetails({
           <p className="m-0 whitespace-pre-wrap">{settings.description}</p>
         </section>
       ) : null}
-      {tournament.state === 'team_formation' ? (
-        <TeamPanel
-          tournamentId={id}
-          format={tournament.format as '3x3' | '6x6'}
-          teamLimit={tournament.team_limit}
-          registrationCount={registrationCount}
-          formation={settings.teamFormation === 'manual' ? 'manual' : 'mpi'}
-        />
-      ) : null}
-      {tournament.state === 'team_formation' ||
-      (tournament.state === 'drafting' &&
-        tournament.draft_status === 'completed') ? (
-        <SchedulePanel tournamentId={id} />
-      ) : null}
-      {tournament.state === 'drafting' ? (
-        <DraftPanel
-          tournamentId={id}
-          teams={teams.data?.pages.flatMap((page) => page.items) ?? []}
-          draftStatus={tournament.draft_status}
-          currentTurn={tournament.draft_turn_no}
-          turnEndsAt={tournament.draft_turn_ends_at}
-        />
-      ) : null}
-      {tournament.state === 'completed' ? (
-        <RewardPanel tournamentId={id} />
-      ) : null}
+      <Tabs
+        value={selectedTab}
+        onValueChange={(tab) => setActiveTab({ state: tournament.state, tab })}
+      >
+        <TabsList aria-label="Раздел турнира" className="mb-1">
+          <TabsTrigger
+            value="entries"
+            className="inline-flex items-center gap-2"
+          >
+            Заявки{' '}
+            <span className="rounded bg-secondary px-1.5 text-xs">
+              {registrationCount}
+            </span>
+          </TabsTrigger>
+          <TabsTrigger value="teams" className="inline-flex items-center gap-2">
+            Команды{' '}
+            <span className="rounded bg-secondary px-1.5 text-xs">
+              {teams.data?.pages.flatMap((page) => page.items).length ?? 0}
+            </span>
+          </TabsTrigger>
+          <TabsTrigger
+            value="matches"
+            className="inline-flex items-center gap-2"
+          >
+            Матчи{' '}
+            <span className="rounded bg-secondary px-1.5 text-xs">
+              {matches.data?.pages.flatMap((page) => page.items).length ?? 0}
+            </span>
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="entries">
+          <section
+            className="grid content-start gap-2 rounded-xl border border-border p-3"
+            aria-label="Заявки"
+          >
+            {entries.isPending ? <span>Загрузка…</span> : null}
+            {entries.isError ? (
+              <span role="alert" className="text-sm text-destructive">
+                Не удалось загрузить. Обновите карточку турнира.
+              </span>
+            ) : null}
+            {entries.isSuccess && entriesRows.length === 0 ? (
+              <span className="text-sm text-muted-foreground">Пока пусто</span>
+            ) : null}
+            {entriesRows.length > 0 ? (
+              <TournamentEntriesList
+                rows={entriesRows}
+                paging={pagingOf(entries)}
+              />
+            ) : null}
+          </section>
+        </TabsContent>
+        <TabsContent value="teams">
+          {['team_formation', 'scheduled', 'running', 'completed'].includes(
+            tournament.state,
+          ) ? (
+            <TeamPanel
+              tournamentId={id}
+              format={tournament.format as '3x3' | '6x6'}
+              teamLimit={tournament.team_limit}
+              registrationCount={registrationCount}
+              formation={settings.teamFormation === 'manual' ? 'manual' : 'mpi'}
+              hasStartedMatch={tournament.has_started_match}
+            />
+          ) : (
+            <p className="m-0 rounded-xl border border-border p-4 text-sm text-muted-foreground">
+              Формирование команд станет доступно после закрытия регистрации.
+            </p>
+          )}
+          {tournament.state === 'team_formation' ||
+          (tournament.state === 'drafting' &&
+            tournament.draft_status === 'completed') ? (
+            <SchedulePanel
+              tournamentId={id}
+              teamCount={
+                teams.data?.pages.flatMap((page) => page.items).length ?? 0
+              }
+            />
+          ) : null}
+          {tournament.state === 'drafting' ? (
+            <DraftPanel
+              tournamentId={id}
+              teams={teams.data?.pages.flatMap((page) => page.items) ?? []}
+              draftStatus={tournament.draft_status}
+              currentTurn={tournament.draft_turn_no}
+              turnEndsAt={tournament.draft_turn_ends_at}
+            />
+          ) : null}
+          {tournament.state === 'completed' ? (
+            <RewardPanel tournamentId={id} />
+          ) : null}
+        </TabsContent>
+        <TabsContent value="matches">
+          {['scheduled', 'running', 'completed'].includes(tournament.state) ? (
+            <MatchPanel
+              tournamentId={id}
+              rows={matches.data?.pages.flatMap((page) => page.items) ?? []}
+              teams={teams.data?.pages.flatMap((page) => page.items) ?? []}
+              state={tournament.state}
+              canManage={canManage && tournament.state !== 'completed'}
+              scheduleSystem={
+                settings.schedule && typeof settings.schedule === 'object'
+                  ? String(
+                      (settings.schedule as Record<string, unknown>).system ??
+                        '',
+                    )
+                  : ''
+              }
+              hasNextPage={matches.hasNextPage ?? false}
+              onMore={() => void matches.fetchNextPage()}
+            />
+          ) : (
+            <p className="m-0 rounded-xl border border-border p-4 text-sm text-muted-foreground">
+              Матчи появятся после выбора системы турнира и создания сетки.
+            </p>
+          )}
+        </TabsContent>
+      </Tabs>
       {canManage ? (
         <div className="flex flex-wrap gap-2">
           {tournament.state === 'draft' ? (
@@ -478,131 +589,34 @@ function TournamentDetails({
           onClose()
         }}
       />
-      <Tabs defaultValue="entries" className="min-w-0">
-        <TabsList aria-label="Разделы турнира">
-          <TabsTrigger value="entries">Заявки</TabsTrigger>
-          <TabsTrigger value="teams">Команды</TabsTrigger>
-          <TabsTrigger value="matches">Матчи</TabsTrigger>
-        </TabsList>
-        <TabsContent value="entries">
-          <section
-            className="grid content-start gap-2 rounded-xl border border-border p-3"
-            aria-label="Заявки"
-          >
-            {entries.isPending ? <span>Загрузка…</span> : null}
-            {entries.isError ? (
-              <span role="alert" className="text-sm text-destructive">
-                Не удалось загрузить. Обновите карточку турнира.
-              </span>
-            ) : null}
-            {entries.isSuccess && entriesRows.length === 0 ? (
-              <span className="text-sm text-muted-foreground">Пока пусто</span>
-            ) : null}
-            {entriesRows.length > 0 ? (
-              <TournamentEntriesList
-                rows={entriesRows}
-                paging={pagingOf(entries)}
-              />
-            ) : null}
-          </section>
-        </TabsContent>
-        <TabsContent value="teams">
-          <Collection
-            title="Команды"
-            loading={teams.isPending}
-            error={teams.isError}
-            rows={teams.data?.pages.flatMap((page) => page.items) ?? []}
-            keys={['name', 'status']}
-            hasNextPage={teams.hasNextPage}
-            onMore={() => void teams.fetchNextPage()}
-          />
-        </TabsContent>
-        <TabsContent value="matches">
-          <Collection
-            title="Матчи"
-            loading={matches.isPending}
-            error={matches.isError}
-            rows={matches.data?.pages.flatMap((page) => page.items) ?? []}
-            keys={['stage', 'round_no', 'match_no', 'status']}
-            hasNextPage={matches.hasNextPage}
-            onMore={() => void matches.fetchNextPage()}
-          />
-        </TabsContent>
-      </Tabs>
-      {['scheduled', 'running', 'completed'].includes(tournament.state) ? (
-        <MatchPanel
-          tournamentId={id}
-          rows={matches.data?.pages.flatMap((page) => page.items) ?? []}
-          teams={teams.data?.pages.flatMap((page) => page.items) ?? []}
-        />
-      ) : null}
     </Panel>
   )
 }
 
-function Collection({
-  title,
-  loading,
-  error,
-  rows,
-  keys,
-  hasNextPage,
-  onMore,
+function ArenaClassIcon({
+  className,
+  compact = false,
 }: {
-  title: string
-  loading: boolean
-  error: boolean
-  rows: Array<Record<string, unknown>>
-  keys: string[]
-  hasNextPage: boolean
-  onMore: () => void
+  className: string
+  compact?: boolean
 }) {
-  return (
-    <section
-      className="grid content-start gap-2 rounded-xl border border-border p-3"
-      aria-label={title}
-    >
-      <h3 className="m-0 text-base">{title}</h3>
-      {loading ? (
-        <span className="text-sm text-muted-foreground">Загрузка…</span>
-      ) : null}
-      {error ? (
-        <span role="alert" className="text-sm text-destructive">
-          Не удалось загрузить. Обновите карточку турнира.
-        </span>
-      ) : null}
-      {!loading && !error && rows.length === 0 ? (
-        <span className="text-sm text-muted-foreground">Пока пусто</span>
-      ) : null}
-      <ul className="m-0 grid list-none gap-2 p-0">
-        {rows.map((row) => (
-          <li
-            key={String(row.id)}
-            className="rounded-lg bg-secondary/60 p-2 text-sm"
-          >
-            {keys.map((key) =>
-              row[key] == null || row[key] === '' ? null : (
-                <span key={key} className="mr-2">
-                  {key === 'character_class' ? (
-                    <ArenaClassIcon className={String(row[key])} />
-                  ) : (
-                    String(row[key])
-                  )}
-                </span>
-              ),
-            )}
-          </li>
-        ))}
-      </ul>
-      {hasNextPage ? (
-        <Button type="button" variant="ghost" onClick={onMore}>
-          Показать ещё
-        </Button>
-      ) : null}
-    </section>
+  const classes = useClasses()
+  const matched = classes.data?.find(
+    (item) =>
+      item.name.toLocaleLowerCase('ru-RU') ===
+      className.trim().toLocaleLowerCase('ru-RU'),
   )
+  return matched ? (
+    <span>
+      <span className="sr-only">Класс персонажа: {className}</span>
+      <ClassIcon
+        classId={matched.id}
+        className={className}
+        wrapperClassName={compact ? 'size-5 sm:size-6' : 'size-7'}
+      />
+    </span>
+  ) : null
 }
-
 function TournamentEntriesList({
   rows,
   paging,
@@ -667,42 +681,20 @@ function TournamentEntriesList({
   )
 }
 
-function ArenaClassIcon({
-  className,
-  compact = false,
-}: {
-  className: string
-  compact?: boolean
-}) {
-  const classes = useClasses()
-  const matched = classes.data?.find(
-    (item) =>
-      item.name.toLocaleLowerCase('ru-RU') ===
-      className.trim().toLocaleLowerCase('ru-RU'),
-  )
-  return matched ? (
-    <span>
-      <span className="sr-only">Класс персонажа: {className}</span>
-      <ClassIcon
-        classId={matched.id}
-        className={className}
-        wrapperClassName={compact ? 'size-5 sm:size-6' : 'size-7'}
-      />
-    </span>
-  ) : null
-}
 function TeamPanel({
   tournamentId,
   format,
   teamLimit,
   registrationCount,
   formation,
+  hasStartedMatch,
 }: {
   tournamentId: string
   format: '3x3' | '6x6'
   teamLimit: number
   registrationCount: number
   formation: 'mpi' | 'manual'
+  hasStartedMatch: boolean
 }) {
   const teams = useArenaTeams(tournamentId)
   const { role, hasOfficerPermission } = useAccess()
@@ -711,7 +703,7 @@ function TeamPanel({
     role === 'master' ||
     (role === 'officer' && hasOfficerPermission('pvp.manage'))
   const form = usePvpAction<
-    { tournamentId: string },
+    { tournamentId: string; reform?: boolean },
     {
       teamsCreated: number
       freePlayerCount: number
@@ -720,6 +712,7 @@ function TeamPanel({
   >('pvp/balance-commit', tournamentId)
   const rows = teams.data?.pages.flatMap((page) => page.items) ?? []
   const minimum = (format === '3x3' ? 3 : 6) * 2
+  const [reformOpen, setReformOpen] = useState(false)
   return (
     <section className="grid gap-3 rounded-xl border border-border p-3">
       <h3 className="m-0 text-base">Команды</h3>
@@ -744,6 +737,7 @@ function TeamPanel({
           {canOrganize ? (
             <Button
               type="button"
+              className="w-fit"
               disabled={registrationCount < minimum || form.isPending}
               onClick={() => void form.mutateAsync({ tournamentId })}
             >
@@ -763,6 +757,35 @@ function TeamPanel({
           {form.data.freePlayerCount}.
         </output>
       ) : null}
+      {formation === 'mpi' && rows.length > 0 && canOrganize ? (
+        <>
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-fit"
+            disabled={hasStartedMatch || form.isPending}
+            onClick={() => setReformOpen(true)}
+          >
+            Переформировать команды
+          </Button>
+          {hasStartedMatch ? (
+            <p className="m-0 text-sm text-muted-foreground">
+              Переформирование доступно до начала первого матча.
+            </p>
+          ) : null}
+          <ConfirmActionDialog
+            open={reformOpen}
+            onOpenChange={setReformOpen}
+            title="Переформировать команды?"
+            description="Текущие составы и расписание будут удалены и собраны заново по сохранённым MPI. Это действие доступно только до начала первого матча."
+            confirmLabel="Переформировать"
+            pendingLabel="Переформируем…"
+            onConfirm={async () => {
+              await form.mutateAsync({ tournamentId, reform: true })
+            }}
+          />
+        </>
+      ) : null}
       {formation === 'mpi' &&
       typeof form.data?.incompleteMpiCount === 'number' &&
       form.data.incompleteMpiCount > 0 ? (
@@ -771,19 +794,7 @@ function TeamPanel({
           Команды сформированы с учётом только известных значений.
         </output>
       ) : null}
-      <ul className="m-0 grid gap-2 p-0 list-none sm:grid-cols-2">
-        {rows.map((row) => (
-          <li
-            key={String(row.id)}
-            className="grid gap-2 rounded-lg bg-secondary/60 p-3"
-          >
-            <strong>{String(row.name ?? 'Команда')}</strong>
-            <span className="text-xs text-muted-foreground">
-              {String(row.status)}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {rows.length > 0 ? <TeamRosterCards teams={rows} /> : null}
       {rows.length === 0 && !teams.isPending ? (
         <p className="m-0 text-sm text-muted-foreground">Команд пока нет.</p>
       ) : null}
@@ -791,6 +802,7 @@ function TeamPanel({
         <Button
           type="button"
           variant="ghost"
+          className="w-fit"
           onClick={() => void teams.fetchNextPage()}
         >
           Ещё команды
@@ -1001,6 +1013,7 @@ function ManualTeamAssignmentPanel({
         ) : null}
         <Button
           type="submit"
+          className="w-fit"
           disabled={
             !canOrganize ||
             !complete ||
@@ -1016,26 +1029,26 @@ function ManualTeamAssignmentPanel({
   )
 }
 
-function SchedulePanel({ tournamentId }: { tournamentId: string }) {
+function SchedulePanel({
+  tournamentId,
+  teamCount,
+}: {
+  tournamentId: string
+  teamCount: number
+}) {
   const [system, setSystem] = useState<
     'round_robin' | 'single_elimination' | 'groups_playoffs'
   >('round_robin')
   const [thirdPlace, setThirdPlace] = useState(false)
+  const canPlayThirdPlace = system === 'single_elimination' && teamCount >= 4
   const body = {
     tournamentId,
     system,
-    thirdPlace,
+    thirdPlace: canPlayThirdPlace && thirdPlace,
     ...(system === 'groups_playoffs'
       ? { groupCount: 2, qualifiersPerGroup: 1 }
       : {}),
   }
-  const preview = useMutation({
-    mutationFn: () =>
-      callApi<Record<string, unknown> & { matches?: unknown[] }>(
-        'pvp/schedule-preview',
-        body,
-      ),
-  })
   const generate = usePvpAction<typeof body, unknown>(
     'pvp/schedule-generate',
     tournamentId,
@@ -1044,14 +1057,15 @@ function SchedulePanel({ tournamentId }: { tournamentId: string }) {
     <section className="grid gap-3 rounded-xl border border-border p-3">
       <h3 className="m-0 text-base">Система турнира</h3>
       <p className="m-0 text-sm text-muted-foreground">
-        Посмотрите предварительное расписание, затем опубликуйте его.
+        Выберите систему турнира, затем опубликуйте расписание. При публикации
+        составы команд фиксируются.
       </p>
       <Select
         aria-label="Система турнира"
         value={system}
+        className="w-fit min-w-48 max-w-full"
         onValueChange={(value) => {
           setSystem(value as typeof system)
-          preview.reset()
         }}
         options={[
           { value: 'round_robin', label: 'Каждый с каждым' },
@@ -1059,42 +1073,21 @@ function SchedulePanel({ tournamentId }: { tournamentId: string }) {
           { value: 'groups_playoffs', label: 'Группы и плей-офф' },
         ]}
       />
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          className="size-4 accent-primary"
-          type="checkbox"
-          checked={thirdPlace}
-          onChange={(event) => {
-            setThirdPlace(event.target.checked)
-            preview.reset()
-          }}
-        />
-        Провести матч за 3 место
-      </label>
-      <Button
-        type="button"
-        variant="secondary"
-        disabled={preview.isPending}
-        onClick={() => preview.mutate()}
-      >
-        {preview.isPending ? 'Считаем…' : 'Предпросмотр расписания'}
-      </Button>
-      {preview.data ? (
-        <div className="rounded-lg bg-secondary/60 p-3 text-sm">
-          <strong>Матчей: {preview.data.matches?.length ?? 0}</strong>
-          <p className="m-0 text-muted-foreground">
-            Проверьте этапы и количество игр до публикации.
-          </p>
-        </div>
-      ) : null}
-      {preview.isError ? (
-        <p role="alert" className="m-0 text-sm text-destructive">
-          Не удалось построить расписание. Проверьте составы команд.
-        </p>
+      {canPlayThirdPlace ? (
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            className="size-4 accent-primary"
+            type="checkbox"
+            checked={thirdPlace}
+            onChange={(event) => setThirdPlace(event.target.checked)}
+          />
+          Провести матч за 3 место
+        </label>
       ) : null}
       <Button
         type="button"
-        disabled={!preview.data || generate.isPending}
+        className="w-fit"
+        disabled={generate.isPending || teamCount < 2}
         onClick={() => void generate.mutateAsync(body)}
       >
         {generate.isPending ? 'Публикуем…' : 'Опубликовать расписание'}
@@ -1150,6 +1143,7 @@ function DraftPanel({
         <Button
           type="button"
           variant="secondary"
+          className="w-fit"
           disabled={pause.isPending || resume.isPending}
           onClick={() =>
             void (draftStatus === 'paused' ? resume : pause).mutateAsync({
@@ -1234,30 +1228,189 @@ function usePvpDraftPool(tournamentId: string) {
   })
 }
 
+function TeamRosterCards({ teams }: { teams: Array<Record<string, unknown>> }) {
+  const totals = teams
+    .map((team) => team.mpi_total)
+    .filter((value): value is number => typeof value === 'number')
+  const average = totals.reduce((sum, value) => sum + value, 0) / totals.length
+  const spread =
+    totals.length > 1 && average > 0
+      ? ((Math.max(...totals) - Math.min(...totals)) / average) * 100
+      : null
+  return (
+    <div className="grid gap-2">
+      {spread !== null ? (
+        <p className="m-0 text-sm text-muted-foreground">
+          Разница MPI:{' '}
+          {spread.toLocaleString('ru-RU', { maximumFractionDigits: 2 })}%
+        </p>
+      ) : null}
+      <ul className="m-0 grid gap-2 p-0 list-none sm:grid-cols-2 xl:grid-cols-4">
+        {teams.map((team, index) => (
+          <li
+            key={String(team.id)}
+            className="grid content-start gap-2 rounded-lg border border-border bg-background/30 p-3"
+          >
+            <strong className="text-primary">
+              {String(team.name ?? `Команда ${index + 1}`)}
+              {typeof team.mpi_total === 'number'
+                ? ` · ${Math.round(team.mpi_total).toLocaleString('ru-RU')} MPI`
+                : ''}
+            </strong>
+            {Array.isArray(team.members) && team.members.length > 0 ? (
+              <ul className="m-0 grid list-none gap-1 p-0">
+                {(team.members as Array<Record<string, unknown>>).map(
+                  (member) => (
+                    <li
+                      key={String(member.profile_id)}
+                      className="flex justify-between gap-2 border-b border-border/70 py-1 text-xs last:border-0"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <ArenaClassIcon
+                          className={String(member.character_class)}
+                          compact
+                        />
+                        <span className="truncate">
+                          {String(member.character_name)}
+                        </span>
+                      </span>
+                      <strong className="shrink-0">
+                        {typeof member.mpi === 'number'
+                          ? Math.round(member.mpi).toLocaleString('ru-RU')
+                          : '—'}
+                      </strong>
+                    </li>
+                  ),
+                )}
+              </ul>
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                Состав пока не указан
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
 function MatchPanel({
   tournamentId,
   rows,
   teams,
+  state,
+  canManage,
+  scheduleSystem,
+  hasNextPage,
+  onMore,
 }: {
   tournamentId: string
   rows: Array<Record<string, unknown>>
   teams: Array<Record<string, unknown>>
+  state: string
+  canManage: boolean
+  scheduleSystem: string
+  hasNextPage: boolean
+  onMore: () => void
 }) {
-  const [selectedMatchId, setSelectedMatchId] = useState<string | null>(null)
+  const complete = usePvpAction<{ tournamentId: string }, unknown>(
+    'pvp/tournament-complete',
+    tournamentId,
+  )
   const teamName = new Map(
     teams.map((team) => [String(team.id), String(team.name ?? 'Команда')]),
   )
+  const thirdPlaceMatch = rows.find((match) => match.stage === 'third_place')
+  const thirdPlaceFinished =
+    thirdPlaceMatch &&
+    ['approved', 'cancelled'].includes(String(thirdPlaceMatch.status))
   const currentMatch =
     rows.find((match) => match.status === 'running') ??
+    (!thirdPlaceFinished &&
+    thirdPlaceMatch?.team_a_id &&
+    thirdPlaceMatch?.team_b_id &&
+    thirdPlaceMatch.status === 'scheduled'
+      ? thirdPlaceMatch
+      : undefined) ??
     rows.find((match) => match.status === 'scheduled')
   const groupedMatches = new Map<string, Array<Record<string, unknown>>>()
   for (const match of rows) {
     const key = `${String(match.stage)}:${String(match.round_no)}`
     groupedMatches.set(key, [...(groupedMatches.get(key) ?? []), match])
   }
+  const bracketRounds = [...groupedMatches.entries()].sort(
+    ([, first], [, second]) => {
+      const roundDifference =
+        Number(first[0]?.round_no ?? 0) - Number(second[0]?.round_no ?? 0)
+      const stageOrder = (stage: unknown) =>
+        stage === 'third_place'
+          ? 0
+          : ['elimination', 'playoff'].includes(String(stage))
+            ? 1
+            : 2
+      return (
+        roundDifference ||
+        stageOrder(first[0]?.stage) - stageOrder(second[0]?.stage) ||
+        String(first[0]?.stage ?? '').localeCompare(
+          String(second[0]?.stage ?? ''),
+        )
+      )
+    },
+  )
+  const allMatchesFinished =
+    rows.length > 0 &&
+    !hasNextPage &&
+    rows.every((match) =>
+      ['approved', 'cancelled'].includes(String(match.status)),
+    )
+  const finalRound = Math.max(
+    0,
+    ...rows
+      .filter((match) =>
+        ['elimination', 'playoff'].includes(String(match.stage)),
+      )
+      .map((match) => Number(match.round_no)),
+  )
+  const finalMatchStarted = rows.some(
+    (match) =>
+      ['elimination', 'playoff'].includes(String(match.stage)) &&
+      Number(match.round_no) === finalRound &&
+      (match.status !== 'scheduled' || Boolean(match.started_at)),
+  )
+  const finalMatch = rows.find(
+    (match) =>
+      ['elimination', 'playoff'].includes(String(match.stage)) &&
+      Number(match.round_no) === finalRound &&
+      match.status === 'approved' &&
+      match.winner_team_id,
+  )
+  const winnerName = finalMatch
+    ? teamName.get(String(finalMatch.winner_team_id))
+    : null
   return (
     <section className="grid gap-3 rounded-xl border border-border p-3">
-      <h3 className="m-0 text-base">Расписание и матчи</h3>
+      {teams.length > 0 ? <TeamRosterCards teams={teams} /> : null}
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="m-0 text-2xl">Турнирная сетка</h3>
+        {rows.length > 0 ? (
+          <strong className="text-sm text-muted-foreground">
+            Команд: {teams.length}
+          </strong>
+        ) : null}
+      </div>
+      {scheduleSystem ? (
+        <p className="m-0 text-sm text-muted-foreground">
+          Система турнира:{' '}
+          {scheduleSystem === 'single_elimination'
+            ? 'на выбывание'
+            : scheduleSystem === 'round_robin'
+              ? 'каждый с каждым'
+              : scheduleSystem === 'groups_playoffs'
+                ? 'группы и плей-офф'
+                : scheduleSystem}
+        </p>
+      ) : null}
       {currentMatch ? (
         <div className="rounded-lg border border-primary/40 bg-secondary/60 p-3">
           <strong>
@@ -1275,37 +1428,95 @@ function MatchPanel({
           </span>
         </div>
       ) : null}
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-        {[...groupedMatches.entries()].map(([key, stageMatches]) => (
+      <div className="grid gap-4 md:grid-flow-col md:auto-cols-[minmax(18rem,1fr)] md:items-stretch md:overflow-x-auto md:pb-2">
+        {bracketRounds.map(([key, stageMatches], roundIndex) => (
           <section
             key={key}
-            className="grid content-start gap-2 rounded-lg border border-border p-3"
+            className={`relative grid content-start gap-3 rounded-lg border border-border p-3 md:min-w-72 ${roundIndex > 0 ? 'md:before:absolute md:before:left-0 md:before:top-1/4 md:before:h-1/2 md:before:border-l md:before:border-primary/40' : ''}`}
           >
-            <h4 className="m-0 text-sm">{key.replace(':', ' · раунд ')}</h4>
-            <ol className="m-0 grid list-none gap-2 p-0">
-              {stageMatches.map((match) => (
-                <li
-                  key={String(match.id)}
-                  className="grid gap-2 rounded-lg bg-secondary/60 p-3"
-                >
-                  <strong>
-                    {teamName.get(String(match.team_a_id)) ?? 'Команда A'} —{' '}
-                    {teamName.get(String(match.team_b_id)) ?? 'Команда B'}
-                  </strong>
-                  <span className="text-sm text-muted-foreground">
-                    Матч {String(match.match_no)} · {String(match.status)} · BO
-                    {String(match.best_of)}
-                  </span>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setSelectedMatchId(String(match.id))}
+            <h4 className="m-0 text-center text-sm text-primary">
+              {stageMatches[0]?.stage === 'elimination' ||
+              stageMatches[0]?.stage === 'playoff'
+                ? Number(stageMatches[0]?.round_no) === finalRound
+                  ? 'Финал'
+                  : finalRound - Number(stageMatches[0]?.round_no) === 1
+                    ? 'Полуфиналы'
+                    : `1/${2 ** (finalRound - Number(stageMatches[0]?.round_no))} финала`
+                : stageMatches[0]?.stage === 'third_place'
+                  ? 'Матч за 3 место'
+                  : `${String(stageMatches[0]?.stage ?? key)} · раунд ${String(stageMatches[0]?.round_no ?? '')}`}
+            </h4>
+            <ol className="m-0 grid flex-1 list-none content-around gap-4 p-0">
+              {stageMatches.map((match) => {
+                const isFinalMatch =
+                  ['elimination', 'playoff'].includes(String(match.stage)) &&
+                  Number(match.round_no) === finalRound
+                const finalBlockedByThirdPlace =
+                  isFinalMatch &&
+                  Boolean(thirdPlaceMatch) &&
+                  !thirdPlaceFinished
+                return (
+                  <li
+                    key={String(match.id)}
+                    className={`relative grid gap-2 rounded-lg border border-border bg-secondary/30 p-3 ${roundIndex < bracketRounds.length - 1 ? 'md:after:absolute md:after:right-[-1rem] md:after:top-1/2 md:after:w-4 md:after:border-t md:after:border-primary/40' : ''}`}
                   >
-                    Открыть матч
-                  </Button>
-                </li>
-              ))}
+                    <strong>
+                      {teamName.get(String(match.team_a_id)) ?? 'Команда A'} —{' '}
+                      {teamName.get(String(match.team_b_id)) ?? 'Команда B'}
+                    </strong>
+                    <span className="text-sm text-muted-foreground">
+                      Матч {String(match.match_no)} ·{' '}
+                      {matchStatusLabels[String(match.status)] ??
+                        String(match.status)}{' '}
+                      · BO
+                      {String(match.best_of)}
+                    </span>
+                    {match.team_a_id && match.team_b_id ? (
+                      <MatchScoreControls
+                        tournamentId={tournamentId}
+                        match={match}
+                        teamNameA={
+                          teamName.get(String(match.team_a_id)) ?? 'Команда A'
+                        }
+                        teamNameB={
+                          teamName.get(String(match.team_b_id)) ?? 'Команда B'
+                        }
+                        canManage={canManage}
+                        undoBlocked={Boolean(
+                          (match.status === 'approved' &&
+                            (rows.some(
+                              (next) =>
+                                next.stage === match.stage &&
+                                Number(next.round_no) ===
+                                  Number(match.round_no) + 1 &&
+                                Number(next.match_no) ===
+                                  Math.ceil(Number(match.match_no) / 2) &&
+                                (next.status !== 'scheduled' ||
+                                  next.started_at),
+                            ) ||
+                              rows.some(
+                                (next) =>
+                                  ['elimination', 'playoff'].includes(
+                                    String(match.stage),
+                                  ) &&
+                                  next.stage === 'third_place' &&
+                                  Number(next.round_no) ===
+                                    Number(match.round_no) + 1 &&
+                                  (next.status !== 'scheduled' ||
+                                    next.started_at),
+                              ))) ||
+                          (match.stage === 'third_place' && finalMatchStarted),
+                        )}
+                        scoreBlocked={finalBlockedByThirdPlace}
+                      />
+                    ) : (
+                      <p className="m-0 text-sm text-muted-foreground">
+                        Ожидание команды
+                      </p>
+                    )}
+                  </li>
+                )
+              })}
             </ol>
           </section>
         ))}
@@ -1315,568 +1526,153 @@ function MatchPanel({
           Расписание ещё не создано.
         </p>
       ) : null}
-      {selectedMatchId ? (
-        <MatchDetails
-          matchId={selectedMatchId}
-          tournamentId={tournamentId}
-          onClose={() => setSelectedMatchId(null)}
-        />
+      {hasNextPage ? (
+        <Button type="button" variant="secondary" onClick={onMore}>
+          Показать следующие матчи
+        </Button>
+      ) : null}
+      {allMatchesFinished && winnerName ? (
+        <div className="flex items-center gap-3 rounded-xl border border-primary/40 bg-primary/10 p-4">
+          <img src={arenaTrophy} alt="" className="size-12 object-contain" />
+          <strong>Победитель турнира — {winnerName}</strong>
+        </div>
+      ) : null}
+      {allMatchesFinished && state === 'running' ? (
+        <div className="grid gap-3">
+          <p className="m-0 text-sm text-muted-foreground">
+            Финал сыгран. Завершите турнир, чтобы убрать его из активных
+            соревнований.
+          </p>
+          {canManage ? (
+            <Button
+              type="button"
+              className="w-fit"
+              disabled={complete.isPending}
+              onClick={() => void complete.mutateAsync({ tournamentId })}
+            >
+              {complete.isPending ? 'Завершаем…' : 'Завершить турнир'}
+            </Button>
+          ) : null}
+        </div>
       ) : null}
     </section>
   )
 }
 
-type PvpMatchDetail = {
-  match: {
-    id: string
-    status: string
-    team_a_id: string | null
-    team_b_id: string | null
-    judge_id: string | null
-    best_of: number
-    winner_team_id: string | null
-  }
-  scores: Array<{
-    id: string
-    round_no: number
-    result: string
-    winner_team_id: string | null
-    comment: string | null
-  }>
-  disputes: Array<{ id: string; state: string; reason: string }>
-  lineups: Array<{ profile_id: string; team_id: string }>
-}
-
-function MatchDetails({
-  matchId,
+function MatchScoreControls({
   tournamentId,
-  onClose,
-}: {
-  matchId: string
-  tournamentId: string
-  onClose: () => void
-}) {
-  const query = useArenaMatch(matchId)
-  const { role, hasOfficerPermission } = useAccess()
-  const session = useSession()
-  const ready = usePvpAction<{ matchId: string }, unknown>(
-    'pvp/match-ready',
-    tournamentId,
-  )
-  const start = usePvpAction<{ matchId: string }, unknown>(
-    'pvp/match-start',
-    tournamentId,
-  )
-  const approve = usePvpAction<{ matchId: string }, unknown>(
-    'pvp/match-approve',
-    tournamentId,
-  )
-  if (query.isPending) {
-    return <LoadingState label="Загружаем состояние матча…" />
-  }
-  if (query.isError || !query.data) {
-    return (
-      <ErrorState
-        message="Не удалось загрузить матч."
-        onRetry={() => void query.refetch()}
-      />
-    )
-  }
-  const detail = query.data as unknown as PvpMatchDetail
-  const match = detail.match
-  const isJudge = match.judge_id === session.session?.user.id
-  const isOrganizer =
-    role === 'admin' ||
-    role === 'master' ||
-    (role === 'officer' && hasOfficerPermission('pvp.manage'))
-  return (
-    <div
-      className="grid gap-3 rounded-xl border border-border p-3"
-      aria-label="Карточка матча"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="m-0 text-base">Матч · {match.status}</h4>
-        <Button type="button" variant="ghost" onClick={onClose}>
-          Закрыть
-        </Button>
-      </div>
-      <p className="m-0 text-sm text-muted-foreground">
-        Формат BO{match.best_of} · судья{' '}
-        {match.judge_id ? 'назначен' : 'не назначен'}
-      </p>
-      <ol className="m-0 grid list-none gap-2 p-0">
-        {detail.scores.map((score) => (
-          <li key={score.id} className="rounded-lg bg-secondary/60 p-2 text-sm">
-            Раунд {score.round_no}:{' '}
-            {score.result === 'win'
-              ? `победа команды ${score.winner_team_id === match.team_a_id ? 'A' : 'B'}`
-              : score.result}
-            {score.comment ? ` · ${score.comment}` : ''}
-          </li>
-        ))}
-      </ol>
-      {isOrganizer && match.status === 'scheduled' ? (
-        <JudgeAssignmentForm
-          matchId={matchId}
-          tournamentId={tournamentId}
-          currentJudgeId={match.judge_id}
-        />
-      ) : null}
-      {match.status === 'scheduled' || match.status === 'ready' ? (
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={ready.isPending}
-            onClick={() => void ready.mutateAsync({ matchId })}
-          >
-            Капитан: команда готова
-          </Button>
-          {isJudge ? (
-            <Button
-              type="button"
-              disabled={start.isPending}
-              onClick={() => void start.mutateAsync({ matchId })}
-            >
-              Судья: начать матч
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
-      {match.status === 'running' && isJudge ? (
-        <RecordRoundForm detail={detail} tournamentId={tournamentId} />
-      ) : null}
-      {match.status === 'pending_approval' ? (
-        <div className="grid gap-2">
-          <p className="m-0 text-sm">
-            Результат ожидает подтверждения судьи. Капитан может открыть спор до
-            утверждения.
-          </p>
-          {isJudge ? (
-            <Button
-              type="button"
-              disabled={approve.isPending}
-              onClick={() => void approve.mutateAsync({ matchId })}
-            >
-              Судья: утвердить результат
-            </Button>
-          ) : null}
-          {detail.lineups.some(
-            (lineup) => lineup.profile_id === session.session?.user.id,
-          ) ? (
-            <DisputeForm matchId={matchId} tournamentId={tournamentId} />
-          ) : null}
-        </div>
-      ) : null}
-      {match.status === 'disputed' && isOrganizer
-        ? detail.disputes
-            .filter((dispute) => dispute.state === 'open')
-            .map((dispute) => (
-              <ResolveDisputeForm
-                key={dispute.id}
-                disputeId={dispute.id}
-                tournamentId={tournamentId}
-              />
-            ))
-        : null}
-      {match.status === 'approved' && isOrganizer ? (
-        <CorrectResultForm match={match} tournamentId={tournamentId} />
-      ) : null}
-      {detail.disputes.map((dispute) => (
-        <p key={dispute.id} className="m-0 text-sm text-muted-foreground">
-          Спор: {dispute.state} · {dispute.reason}
-        </p>
-      ))}
-      {match.status === 'approved' ? (
-        <strong>Результат утверждён судьями.</strong>
-      ) : null}
-    </div>
-  )
-}
-
-function JudgeAssignmentForm({
-  matchId,
-  tournamentId,
-  currentJudgeId,
-}: {
-  matchId: string
-  tournamentId: string
-  currentJudgeId: string | null
-}) {
-  const roster = useArenaRoster()
-  const assign = usePvpAction<
-    { matchId: string; judgeId: string; bestOf: 1 | 3 | 5 },
-    unknown
-  >('pvp/match-assign-judge', tournamentId)
-  const candidates = roster.data?.pages.flatMap((page) => page.items) ?? []
-  const form = useForm({
-    defaultValues: { judgeId: currentJudgeId ?? '', bestOf: 1 as 1 | 3 | 5 },
-    validators: {
-      onChange: z.object({
-        judgeId: z.string().uuid(),
-        bestOf: z.union([z.literal(1), z.literal(3), z.literal(5)]),
-      }),
-    },
-    onSubmitInvalid: focusFirstInvalid,
-    onSubmit: async ({ value }) =>
-      assign.mutateAsync({
-        matchId,
-        judgeId: value.judgeId,
-        bestOf: value.bestOf,
-      }),
-  })
-  return (
-    <form
-      className="grid gap-2 rounded-lg border border-border p-3"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault()
-        void form.handleSubmit()
-      }}
-    >
-      <h5 className="m-0 text-sm">Организатор: назначить судью и формат</h5>
-      {roster.isError ? (
-        <span role="alert" className="text-sm text-destructive">
-          Не удалось загрузить список клана.
-        </span>
-      ) : null}
-      <form.Field name="judgeId">
-        {(field) => (
-          <Select
-            aria-label="Судья матча"
-            value={field.state.value}
-            onValueChange={(value) => field.handleChange(value)}
-            options={candidates.map((candidate) => ({
-              value: candidate.id,
-              label: `${candidate.gameNickname} · ${candidate.role}`,
-            }))}
-            placeholder="Выберите судью"
-          />
-        )}
-      </form.Field>
-      <form.Field name="bestOf">
-        {(field) => (
-          <Select
-            aria-label="Формат раунда"
-            value={String(field.state.value)}
-            onValueChange={(value) =>
-              field.handleChange(Number(value) as 1 | 3 | 5)
-            }
-            options={[
-              { value: '1', label: 'BO1' },
-              { value: '3', label: 'BO3' },
-              { value: '5', label: 'BO5' },
-            ]}
-          />
-        )}
-      </form.Field>
-      {roster.hasNextPage ? (
-        <Button
-          type="button"
-          variant="ghost"
-          onClick={() => void roster.fetchNextPage()}
-        >
-          Ещё участники клана
-        </Button>
-      ) : null}
-      <Button type="submit" variant="secondary" disabled={assign.isPending}>
-        {assign.isPending ? 'Сохраняем…' : 'Назначить судью'}
-      </Button>
-    </form>
-  )
-}
-
-function ResolveDisputeForm({
-  disputeId,
-  tournamentId,
-}: {
-  disputeId: string
-  tournamentId: string
-}) {
-  const resolve = usePvpAction<
-    { disputeId: string; decision: 'reject' | 'replay'; resolution: string },
-    unknown
-  >('pvp/match-dispute-resolve', tournamentId)
-  const form = useForm({
-    defaultValues: {
-      decision: 'reject' as 'reject' | 'replay',
-      resolution: '',
-    },
-    validators: {
-      onChange: z.object({
-        decision: z.enum(['reject', 'replay']),
-        resolution: z.string().trim().min(5).max(2000),
-      }),
-    },
-    onSubmitInvalid: focusFirstInvalid,
-    onSubmit: async ({ value }) =>
-      resolve.mutateAsync({
-        disputeId,
-        decision: value.decision,
-        resolution: value.resolution.trim(),
-      }),
-  })
-  return (
-    <form
-      className="grid gap-2 rounded-lg border border-border p-3"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault()
-        void form.handleSubmit()
-      }}
-    >
-      <h5 className="m-0 text-sm">Организатор: рассмотреть спор</h5>
-      <form.Field name="decision">
-        {(field) => (
-          <Select
-            aria-label="Решение по спору"
-            value={field.state.value}
-            options={[
-              { value: 'reject', label: 'Отклонить и вернуть судье' },
-              { value: 'replay', label: 'Назначить переигровку' },
-            ]}
-            onValueChange={(value) =>
-              field.handleChange(value as typeof field.state.value)
-            }
-          />
-        )}
-      </form.Field>
-      <form.Field name="resolution">
-        {(field) => (
-          <Input
-            aria-label="Решение по спору"
-            value={field.state.value}
-            onChange={(event) => field.handleChange(event.target.value)}
-            maxLength={2000}
-            placeholder="Причина решения (не менее 5 символов)"
-          />
-        )}
-      </form.Field>
-      <Button type="submit" variant="secondary" disabled={resolve.isPending}>
-        Сохранить решение
-      </Button>
-    </form>
-  )
-}
-
-function CorrectResultForm({
   match,
-  tournamentId,
+  teamNameA,
+  teamNameB,
+  canManage,
+  undoBlocked,
+  scoreBlocked,
 }: {
-  match: PvpMatchDetail['match']
   tournamentId: string
+  match: Record<string, unknown>
+  teamNameA: string
+  teamNameB: string
+  canManage: boolean
+  undoBlocked: boolean
+  scoreBlocked: boolean
 }) {
-  const correct = usePvpAction<
-    { matchId: string; winnerTeamId: string; reason: string },
-    unknown
-  >('pvp/match-result-correct', tournamentId)
-  const form = useForm({
-    defaultValues: { winnerTeamId: match.team_a_id ?? '', reason: '' },
-    validators: {
-      onChange: z.object({
-        winnerTeamId: z.string().uuid(),
-        reason: z.string().trim().min(5).max(1000),
-      }),
-    },
-    onSubmitInvalid: focusFirstInvalid,
-    onSubmit: async ({ value }) =>
-      correct.mutateAsync({
-        matchId: match.id,
-        winnerTeamId: value.winnerTeamId,
-        reason: value.reason.trim(),
-      }),
-  })
-  return (
-    <form
-      className="grid gap-2 rounded-lg border border-border p-3"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault()
-        void form.handleSubmit()
-      }}
-    >
-      <h5 className="m-0 text-sm">
-        Организатор: исправить официальный результат
-      </h5>
-      <form.Field name="winnerTeamId">
-        {(field) => (
-          <Select
-            aria-label="Новый победитель"
-            value={field.state.value}
-            options={[
-              { value: match.team_a_id ?? '', label: 'Команда A' },
-              { value: match.team_b_id ?? '', label: 'Команда B' },
-            ]}
-            onValueChange={(value) => field.handleChange(value)}
-          />
-        )}
-      </form.Field>
-      <form.Field name="reason">
-        {(field) => (
-          <Input
-            aria-label="Причина исправления результата"
-            value={field.state.value}
-            onChange={(event) => field.handleChange(event.target.value)}
-            maxLength={1000}
-            placeholder="Причина исправления"
-          />
-        )}
-      </form.Field>
-      <Button type="submit" variant="secondary" disabled={correct.isPending}>
-        Сохранить исправление
-      </Button>
-    </form>
-  )
-}
-
-function RecordRoundForm({
-  detail,
-  tournamentId,
-}: {
-  detail: PvpMatchDetail
-  tournamentId: string
-}) {
-  const match = detail.match
   const record = usePvpAction<
     {
       matchId: string
       roundNo: number
-      result: 'win' | 'draw' | 'replay' | 'warning' | 'technical'
-      winnerTeamId: string | null
-      comment: string | null
+      result: 'win'
+      winnerTeamId: string
+      comment: null
     },
     unknown
   >('pvp/match-round', tournamentId)
-  const form = useForm({
-    defaultValues: {
-      result: 'win' as 'win' | 'draw' | 'replay' | 'warning' | 'technical',
-      winnerTeamId: match.team_a_id ?? '',
-      comment: '',
-    },
-    validators: {
-      onChange: z.object({
-        result: z.enum(['win', 'draw', 'replay', 'warning', 'technical']),
-        winnerTeamId: z.string(),
-        comment: z.string().max(1000),
-      }),
-    },
-    onSubmitInvalid: focusFirstInvalid,
-    onSubmit: async ({ value }) =>
-      record.mutateAsync({
-        matchId: match.id,
-        roundNo: detail.scores.length + 1,
-        result: value.result,
-        winnerTeamId: ['win', 'technical'].includes(value.result)
-          ? value.winnerTeamId || null
-          : null,
-        comment: value.comment.trim() || null,
-      }),
-  })
-  return (
-    <form
-      className="grid gap-2"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault()
-        void form.handleSubmit()
-      }}
-    >
-      <h5 className="m-0 text-sm">
-        Судья: записать раунд {detail.scores.length + 1}
-      </h5>
-      <form.Field name="result">
-        {(field) => (
-          <Select
-            aria-label="Результат раунда"
-            value={field.state.value}
-            options={[
-              { value: 'win', label: 'Победа' },
-              { value: 'draw', label: 'Ничья' },
-              { value: 'replay', label: 'Переигровка' },
-              { value: 'warning', label: 'Предупреждение' },
-              { value: 'technical', label: 'Технический результат' },
-            ]}
-            onValueChange={(value) =>
-              field.handleChange(value as typeof field.state.value)
-            }
-          />
-        )}
-      </form.Field>
-      <form.Field name="winnerTeamId">
-        {(field) => (
-          <Select
-            aria-label="Победившая команда"
-            value={field.state.value}
-            options={[
-              { value: match.team_a_id ?? '', label: 'Команда A' },
-              { value: match.team_b_id ?? '', label: 'Команда B' },
-            ]}
-            onValueChange={(value) => field.handleChange(value)}
-          />
-        )}
-      </form.Field>
-      <form.Field name="comment">
-        {(field) => (
-          <Input
-            aria-label="Комментарий к раунду"
-            maxLength={1000}
-            value={field.state.value}
-            onChange={(event) => field.handleChange(event.target.value)}
-            placeholder="Комментарий (если нужен)"
-          />
-        )}
-      </form.Field>
-      <Button type="submit" disabled={record.isPending}>
-        {record.isPending ? 'Сохраняем…' : 'Записать раунд'}
-      </Button>
-    </form>
-  )
-}
-
-function DisputeForm({
-  matchId,
-  tournamentId,
-}: {
-  matchId: string
-  tournamentId: string
-}) {
-  const dispute = usePvpAction<{ matchId: string; reason: string }, unknown>(
-    'pvp/match-dispute-open',
+  const undo = usePvpAction<{ matchId: string; teamId: string }, unknown>(
+    'pvp/match-round-undo',
     tournamentId,
   )
-  const form = useForm({
-    defaultValues: { reason: '' },
-    validators: {
-      onChange: z.object({ reason: z.string().trim().min(5).max(2000) }),
+  const teams = [
+    {
+      id: String(match.team_a_id),
+      name: teamNameA,
+      wins: Number(match.team_a_wins ?? 0),
     },
-    onSubmitInvalid: focusFirstInvalid,
-    onSubmit: async ({ value }) =>
-      dispute.mutateAsync({ matchId, reason: value.reason.trim() }),
-  })
+    {
+      id: String(match.team_b_id),
+      name: teamNameB,
+      wins: Number(match.team_b_wins ?? 0),
+    },
+  ]
   return (
-    <form
-      className="grid gap-2"
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault()
-        void form.handleSubmit()
-      }}
-    >
-      <form.Field name="reason">
-        {(field) => (
-          <Input
-            aria-label="Причина спора"
-            value={field.state.value}
-            onChange={(event) => field.handleChange(event.target.value)}
-            placeholder="Причина спора"
-            maxLength={2000}
-          />
-        )}
-      </form.Field>
-      <Button type="submit" variant="secondary" disabled={dispute.isPending}>
-        {dispute.isPending ? 'Отправляем…' : 'Открыть спор'}
-      </Button>
-    </form>
+    <div className="grid gap-1">
+      {teams.map((team) => (
+        <div
+          key={team.id}
+          className="flex items-center justify-between gap-2 border-b border-border/70 py-1 last:border-0"
+        >
+          <strong
+            className={match.winner_team_id === team.id ? 'text-primary' : ''}
+          >
+            {team.name}
+          </strong>
+          <div className="flex items-center gap-2">
+            {canManage ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-label={`Уменьшить счёт: ${team.name}`}
+                disabled={team.wins === 0 || undo.isPending || undoBlocked}
+                onClick={() =>
+                  void undo.mutateAsync({
+                    matchId: String(match.id),
+                    teamId: team.id,
+                  })
+                }
+              >
+                −
+              </Button>
+            ) : null}
+            <strong className="min-w-5 text-center text-lg tabular-nums">
+              {team.wins}
+            </strong>
+            {canManage ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-label={`Добавить победу: ${team.name}`}
+                disabled={
+                  match.status === 'approved' ||
+                  record.isPending ||
+                  scoreBlocked
+                }
+                onClick={() =>
+                  void record.mutateAsync({
+                    matchId: String(match.id),
+                    roundNo: Number(match.round_count ?? 0) + 1,
+                    result: 'win',
+                    winnerTeamId: team.id,
+                    comment: null,
+                  })
+                }
+              >
+                ＋
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ))}
+      {undoBlocked ? (
+        <span className="text-xs text-muted-foreground">
+          Нельзя отменить: следующий матч уже начался.
+        </span>
+      ) : null}
+      {scoreBlocked ? (
+        <span className="text-xs text-muted-foreground">
+          Сначала проведите матч за 3 место.
+        </span>
+      ) : null}
+    </div>
   )
 }
 
@@ -1894,13 +1690,23 @@ export function ArenaPage({ format }: { format: '3x3' | '6x6' }) {
 
 function ArenaPageContent({ format }: { format: '3x3' | '6x6' }) {
   const { role, hasOfficerPermission } = useAccess()
-  const query = useArenaTournaments(format)
+  const query = useArenaTournaments(format, [
+    'draft',
+    'registration',
+    'team_formation',
+    'drafting',
+    'scheduled',
+    'running',
+  ])
+  const archive = useArenaTournaments(format, ['completed', 'cancelled'])
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
+  const [archiveOpen, setArchiveOpen] = useState(false)
   const [createDirty, setCreateDirty] = useState(false)
   const [hideCreateConfirmationOpen, setHideCreateConfirmationOpen] =
     useState(false)
   const items = query.data?.pages.flatMap((page) => page.items) ?? []
+  const archiveItems = archive.data?.pages.flatMap((page) => page.items) ?? []
   const canOrganize =
     hasRole(role, MANAGER_ROLES) &&
     (role !== 'officer' || hasOfficerPermission('pvp.manage'))
@@ -1985,6 +1791,43 @@ function ArenaPageContent({ format }: { format: '3x3' | '6x6' }) {
             />
           ))}
         </div>
+      ) : null}
+      {!selectedId && archiveItems.length > 0 ? (
+        <section className="grid gap-3">
+          <Button
+            type="button"
+            variant="ghost"
+            className="w-fit"
+            aria-expanded={archiveOpen}
+            onClick={() => setArchiveOpen((open) => !open)}
+          >
+            {archiveOpen
+              ? 'Скрыть архив'
+              : `Архив соревнований · ${archiveItems.length}`}
+          </Button>
+          {archiveOpen ? (
+            <div className="grid gap-3">
+              {archiveItems.map((item) => (
+                <TournamentCard
+                  key={item.id}
+                  tournament={item}
+                  onOpen={setSelectedId}
+                  canManage={canOrganize}
+                  managers={managers.data?.items ?? []}
+                />
+              ))}
+              {archive.hasNextPage ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => void archive.fetchNextPage()}
+                >
+                  Показать ещё из архива
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+        </section>
       ) : null}
       {!selectedId && query.hasNextPage ? (
         <Button

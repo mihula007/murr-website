@@ -1448,16 +1448,16 @@ await insert(
 // Демонстрационные данные Murr Arena. Они создаются только в локальном сиде.
 const arenaOfficer = byRole('officer')[0]
 const arenaAdmin = byRole('admin')[0]
-const arenaMembers = byRole('member').slice(0, 12)
-if (arenaOfficer && arenaAdmin && arenaMembers.length >= 12) {
+const arenaMembers = byRole('member').slice(0, 24)
+if (arenaOfficer && arenaAdmin && arenaMembers.length >= 24) {
   const [openTournament] = await sql<{ id: string }[]>`
     insert into app.pvp_tournaments (
       format, title, state, team_limit, participant_limit, reserve_slots,
       starts_at, registration_closes_at, created_by, settings
     ) values (
-      '3x3', 'Открытый кубок Murr 3×3', 'registration', 8, 24, 0,
+      '3x3', 'Открытый кубок Murr 3×3 · сетка', 'registration', 8, 24, 0,
       ${iso(NOW + 7 * DAY)}, ${iso(NOW + 6 * DAY)}, ${arenaOfficer.id},
-      ${sql.json({ description: 'Пробный турнир для ручной проверки регистрации.', location: 'Зал Arena' })}
+      ${sql.json({ description: '24 локальные заявки для проверки состава, нескольких раундов и турнирной сетки 3×3.', location: 'Зал Arena' })}
     ) returning id
   `
   const [openSixTournament] = await sql<{ id: string }[]>`
@@ -1465,9 +1465,9 @@ if (arenaOfficer && arenaAdmin && arenaMembers.length >= 12) {
       format, title, state, team_limit, participant_limit, reserve_slots,
       starts_at, registration_closes_at, created_by, settings
     ) values (
-      '6x6', 'Открытый кубок Murr 6×6', 'registration', 8, 24, 0,
+      '6x6', 'Открытый кубок Murr 6×6 · сетка', 'registration', 8, 24, 0,
       ${iso(NOW + 8 * DAY)}, ${iso(NOW + 7 * DAY)}, ${arenaOfficer.id},
-      ${sql.json({ description: 'Пробный турнир с заявками для проверки сборки команд.', location: 'Зал Arena' })}
+      ${sql.json({ description: '24 локальные заявки для проверки формирования четырёх команд и двух раундов сетки 6×6.', location: 'Зал Arena' })}
     ) returning id
   `
   const [completedTournament] = await sql<{ id: string }[]>`
@@ -1482,7 +1482,7 @@ if (arenaOfficer && arenaAdmin && arenaMembers.length >= 12) {
   `
   await insert(
     'pvp_registrations',
-    arenaMembers.slice(0, 6).map((member) => ({
+    arenaMembers.map((member) => ({
       tournament_id: openTournament!.id,
       profile_id: member.id,
       character_name: member.nickname,

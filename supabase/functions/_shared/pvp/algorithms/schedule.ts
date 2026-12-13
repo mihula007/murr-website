@@ -100,7 +100,8 @@ export function generateSingleElimination(
     }
     roundNo += 1
   }
-  if (options.thirdPlace) {
+  // Для матча за 3 место нужны проигравшие в двух сыгранных полуфиналах.
+  if (options.thirdPlace && teams.length >= 4) {
     schedule.push({
       stage: 'third_place',
       roundNo: roundNo - 1,

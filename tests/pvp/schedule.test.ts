@@ -67,6 +67,16 @@ describe('tournament schedules', () => {
           .sort(),
       ).toEqual([...field].sort())
       expect(schedule).toHaveLength(bracketSize - 1)
+      const withThirdPlace = generateSingleElimination(field, {
+        seed: 42,
+        thirdPlace: true,
+      })
+      expect(
+        withThirdPlace.filter((match) => match.stage === 'elimination'),
+      ).toEqual(schedule)
+      expect(
+        withThirdPlace.filter((match) => match.stage === 'third_place'),
+      ).toHaveLength(teamCount < 4 ? 0 : 1)
     }
   })
 

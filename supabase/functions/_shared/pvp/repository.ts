@@ -239,6 +239,37 @@ export const pvpRepository = {
       .executeTakeFirst()
   },
 
+  async clearTournamentTeams(tx: Executor, tournamentId: string) {
+    await tx
+      .deleteFrom('app.pvp_matches')
+      .where('tournament_id', '=', tournamentId)
+      .execute()
+    await tx
+      .deleteFrom('app.pvp_teams')
+      .where('tournament_id', '=', tournamentId)
+      .execute()
+  },
+
+  resetTournamentForTeamReformation(
+    tx: Executor,
+    tournamentId: string,
+    version: number,
+    settings: NonNullable<Json>,
+    at: string,
+  ) {
+    return tx
+      .updateTable('app.pvp_tournaments')
+      .set((eb) => ({
+        state: 'team_formation',
+        settings,
+        settings_version: eb('settings_version', '+', 1),
+        version: version + 1,
+        updated_at: at,
+      }))
+      .where('id', '=', tournamentId)
+      .executeTakeFirst()
+  },
+
   listRegistrationStats(tx: Executor, tournamentId: string) {
     return tx
       .selectFrom('app.pvp_registrations as r')
@@ -599,6 +630,38 @@ export const pvpRepository = {
       .execute()
   },
 
+  listTournamentTeamMembers(
+    db: Executor,
+    tournamentId: string,
+    teamIds: string[],
+  ) {
+    if (teamIds.length === 0) {
+      return Promise.resolve([])
+    }
+    return db
+      .selectFrom('app.pvp_team_members as m')
+      .innerJoin('app.pvp_registrations as r', (join) =>
+        join
+          .onRef('r.profile_id', '=', 'm.profile_id')
+          .onRef('r.tournament_id', '=', 'm.tournament_id'),
+      )
+      .select([
+        'm.team_id',
+        'm.profile_id',
+        'm.position',
+        'r.character_name',
+        'r.character_class',
+        'r.mpi_snapshot',
+      ])
+      .where('m.tournament_id', '=', tournamentId)
+      .where('m.team_id', 'in', teamIds)
+      .where('m.position', '!=', 'reserve')
+      .orderBy('m.team_id', 'asc')
+      .orderBy('m.position', 'asc')
+      .orderBy('m.joined_at', 'asc')
+      .execute()
+  },
+
   listTournamentMatchesPage(
     db: Executor,
     tournamentId: string,
@@ -621,6 +684,28 @@ export const pvpRepository = {
         'scheduled_at',
         'approved_at',
         'created_at',
+        'started_at',
+      ])
+      .select((eb) => [
+        eb
+          .selectFrom('app.pvp_round_scores as s')
+          .select(eb.fn.countAll<string>().as('count'))
+          .whereRef('s.match_id', '=', 'app.pvp_matches.id')
+          .where('s.result', '=', 'win')
+          .whereRef('s.winner_team_id', '=', 'app.pvp_matches.team_a_id')
+          .as('team_a_wins'),
+        eb
+          .selectFrom('app.pvp_round_scores as s')
+          .select(eb.fn.countAll<string>().as('count'))
+          .whereRef('s.match_id', '=', 'app.pvp_matches.id')
+          .where('s.result', '=', 'win')
+          .whereRef('s.winner_team_id', '=', 'app.pvp_matches.team_b_id')
+          .as('team_b_wins'),
+        eb
+          .selectFrom('app.pvp_round_scores as s')
+          .select(eb.fn.countAll<string>().as('count'))
+          .whereRef('s.match_id', '=', 'app.pvp_matches.id')
+          .as('round_count'),
       ])
       .where('tournament_id', '=', tournamentId)
     if (after) {
@@ -1155,6 +1240,7 @@ export const pvpRepository = {
           match_no: match.matchNo,
           team_a_id: match.teamAId,
           team_b_id: match.teamBId,
+          best_of: 3,
         })),
       )
       .returningAll()
@@ -1390,6 +1476,35 @@ export const pvpRepository = {
       })
       .returningAll()
       .executeTakeFirstOrThrow()
+  },
+
+  deleteRoundScore(tx: Executor, scoreId: string) {
+    return tx
+      .deleteFrom('app.pvp_round_scores')
+      .where('id', '=', scoreId)
+      .executeTakeFirst()
+  },
+
+  async renumberRoundScores(
+    tx: Executor,
+    matchId: string,
+    rows: Array<{ id: string }>,
+  ) {
+    if (rows.length === 0) {
+      return
+    }
+    await tx
+      .updateTable('app.pvp_round_scores')
+      .set((eb) => ({ round_no: eb('round_no', '+', 1000000000) }))
+      .where('match_id', '=', matchId)
+      .execute()
+    for (const [index, row] of rows.entries()) {
+      await tx
+        .updateTable('app.pvp_round_scores')
+        .set({ round_no: index + 1 })
+        .where('id', '=', row.id)
+        .execute()
+    }
   },
 
   createDispute(

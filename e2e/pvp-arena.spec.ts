@@ -195,6 +195,10 @@ test('AR: администратор создаёт турнир без обыч
   await expect(page.getByLabel('Сумма награды 1 место')).toHaveValue('125 000')
   await details.getByRole('button', { name: 'Отмена' }).click()
   await details.getByRole('button', { name: 'Открыть регистрацию' }).click()
+  await expect(
+    details.getByRole('button', { name: 'Закрыть регистрацию' }),
+  ).toBeVisible()
+  await details.getByRole('button', { name: 'Закрыть', exact: true }).click()
   const listCard = page
     .getByRole('button', { name: `Открыть турнир: ${title}` })
     .locator('xpath=../../..')
@@ -206,6 +210,10 @@ test('AR: администратор создаёт турнир без обыч
   await expect(
     listCard.getByRole('button', { name: 'Регистрация' }),
   ).toBeVisible()
+  await listCard
+    .getByRole('button', { name: `Открыть турнир: ${title}` })
+    .click()
+  await expect(details).toBeVisible()
   await expect(
     details.getByRole('heading', { name: 'План наград' }),
   ).toHaveCount(0)
@@ -367,24 +375,22 @@ test('AR: MPI-турнир закрывает регистрацию и форм
   )
   expect(tournament).toHaveLength(1)
   const tournamentId = tournament[0]!.id
+  await page.getByRole('button', { name: `Открыть турнир: ${title}` }).click()
+  const details = page.getByLabel('Карточка турнира').last()
+  await details.getByRole('button', { name: 'Открыть регистрацию' }).click()
+  await expect(
+    details.getByRole('button', { name: 'Закрыть регистрацию' }),
+  ).toBeVisible()
   await sql(
     (db) => db`
       insert into app.pvp_registrations (tournament_id, profile_id, character_name, character_class, consented_at)
       values ${db(players.map((player) => [tournamentId, player.id, player.nickname, 'mage', new Date().toISOString()]))}
     `,
   )
-  await sql(
-    (db) => db`
-      update app.pvp_tournaments
-      set registration_closes_at = now() - interval '1 minute'
-      where id = ${tournamentId}
-    `,
-  )
   await page.reload()
   await page
     .getByRole('button', { name: new RegExp(`Открыть турнир: ${title}`) })
     .click()
-  const details = page.getByLabel('Карточка турнира').last()
   await details.getByRole('button', { name: 'Закрыть регистрацию' }).click()
   await expect(
     details.getByRole('button', { name: 'Сформировать команды' }),
@@ -413,6 +419,212 @@ test('AR: MPI-турнир закрывает регистрацию и форм
   await expect(
     details.getByText('Свободных заявок: 1.', { exact: false }),
   ).toBeVisible()
+  await details.getByRole('combobox', { name: 'Система турнира' }).click()
+  await page.getByRole('option', { name: 'На выбывание' }).click()
+  await expect(
+    details.getByRole('checkbox', { name: 'Провести матч за 3 место' }),
+  ).toHaveCount(0)
+  await details.getByRole('button', { name: 'Опубликовать расписание' }).click()
+
+  const firstTeamWin = details.getByRole('button', {
+    name: 'Добавить победу: Команда 1',
+  })
+  await firstTeamWin.click()
+  await firstTeamWin.click()
+  await expect(
+    details.getByText('Победитель турнира — Команда 1'),
+  ).toBeVisible()
+  const matchResult = await sql(
+    (db) => db<{ status: string; winner_team_id: string | null }[]>`
+      select status, winner_team_id
+      from app.pvp_matches
+      where tournament_id = ${tournamentId}
+    `,
+  )
+  expect(matchResult).toHaveLength(1)
+  expect(matchResult[0]?.status).toBe('approved')
+  expect(matchResult[0]?.winner_team_id).toBeTruthy()
+
+  await details.getByRole('button', { name: 'Завершить турнир' }).click()
+  await expect(
+    details.getByRole('button', { name: 'Завершить турнир' }),
+  ).toHaveCount(0)
+  await details.getByRole('tab', { name: /Команды/ }).click()
+  await expect(details.getByRole('heading', { name: 'Награды' })).toBeVisible()
+  const results = await sql(
+    (db) => db<{ count: number }[]>`
+      select count(*)::int as count
+      from app.pvp_team_results
+      where tournament_id = ${tournamentId}
+    `,
+  )
+  expect(results[0]?.count).toBeGreaterThan(0)
+  await details.getByRole('button', { name: 'Закрыть' }).click()
+  await page.getByRole('button', { name: /Архив соревнований/ }).click()
+  await expect(
+    page.getByRole('button', { name: `Открыть турнир: ${title}` }),
+  ).toBeVisible()
+
   await page.setViewportSize({ width: 320, height: 800 })
   expect(await hasHorizontalScroll(page)).toBe(false)
+})
+
+test('AR: четырёхкомандная сетка создаёт полуфиналы и финал с продвижением победителей', async ({
+  page,
+}) => {
+  const admin = await createMember('admin')
+  const players = await Promise.all(
+    Array.from({ length: 13 }, () => createMember('member')),
+  )
+  await skipSplash(page)
+  await signInUi(page, admin.email)
+  await expectSignedIn(page)
+  await page.goto('./#/arena/3x3')
+  await page.getByRole('button', { name: /создать турнир/i }).click()
+
+  const title = `Сетка 3x3 ${randomUUID().slice(0, 8)}`
+  await page.getByLabel('Название турнира').fill(title)
+  await chooseNextMonthDate(page, 'Начало (МСК)', 'Начало турнира', 15)
+  await chooseNextMonthDate(
+    page,
+    'Регистрация до (МСК)',
+    'Окончание регистрации',
+    14,
+  )
+  await page.getByRole('button', { name: 'Далее' }).click()
+  await page.getByLabel('С наградами').uncheck()
+  await page.getByRole('button', { name: 'Далее' }).click()
+  await page.locator('button[form="arena-tournament-form"]').click()
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  const tournament = await sql(
+    (db) =>
+      db<
+        { id: string }[]
+      >`select id from app.pvp_tournaments where title = ${title}`,
+  )
+  const tournamentId = tournament[0]!.id
+  await page.getByRole('button', { name: `Открыть турнир: ${title}` }).click()
+  const details = page.getByLabel('Карточка турнира').last()
+  await details.getByRole('button', { name: 'Открыть регистрацию' }).click()
+  await sql(
+    (db) => db`
+      insert into app.pvp_registrations (tournament_id, profile_id, character_name, character_class, consented_at)
+      values ${db(players.map((player) => [tournamentId, player.id, player.nickname, 'mage', new Date().toISOString()]))}
+    `,
+  )
+  await sql(
+    (db) => db`
+      update app.pvp_tournaments
+      set registration_closes_at = now() - interval '1 minute'
+      where id = ${tournamentId}
+    `,
+  )
+  await page.reload()
+  await page.getByRole('button', { name: `Открыть турнир: ${title}` }).click()
+  const refreshedDetails = page.getByLabel('Карточка турнира').last()
+  await refreshedDetails
+    .getByRole('button', { name: 'Закрыть регистрацию' })
+    .click()
+  const formTeams = refreshedDetails.getByRole('button', {
+    name: 'Сформировать команды',
+  })
+  await expect(formTeams).toBeEnabled()
+  await formTeams.click()
+  await expect
+    .poll(async () => {
+      const teams = await sql(
+        (db) =>
+          db<
+            { count: number }[]
+          >`select count(*)::int as count from app.pvp_teams where tournament_id = ${tournamentId}`,
+      )
+      return teams[0]?.count ?? 0
+    })
+    .toBe(4)
+
+  await refreshedDetails
+    .getByRole('combobox', { name: 'Система турнира' })
+    .click()
+  await page.getByRole('option', { name: 'На выбывание' }).click()
+  await refreshedDetails
+    .getByRole('checkbox', { name: 'Провести матч за 3 место' })
+    .check()
+  await refreshedDetails
+    .getByRole('button', { name: 'Опубликовать расписание' })
+    .click()
+  await expect(
+    refreshedDetails.getByRole('heading', { name: 'Полуфиналы' }),
+  ).toBeVisible()
+  await expect(
+    refreshedDetails.getByRole('heading', { name: 'Финал', exact: true }),
+  ).toBeVisible()
+  const stagePanel = (name: string) =>
+    refreshedDetails.getByRole('heading', { name, exact: true }).locator('..')
+  const finalPanel = stagePanel('Финал')
+  const thirdPlacePanel = stagePanel('Матч за 3 место')
+
+  const semifinals = await sql(
+    (db) => db<{ team_a_name: string }[]>`
+      select a.name as team_a_name
+      from app.pvp_matches m
+      join app.pvp_teams a on a.id = m.team_a_id
+      where m.tournament_id = ${tournamentId}
+        and m.stage = 'elimination'
+        and m.round_no = 1
+      order by m.match_no
+    `,
+  )
+  expect(semifinals).toHaveLength(2)
+  for (const match of semifinals) {
+    for (let win = 0; win < 2; win += 1) {
+      await stagePanel('Полуфиналы')
+        .getByRole('button', {
+          name: `Добавить победу: ${match.team_a_name}`,
+        })
+        .click()
+    }
+  }
+  const bronzeWin = thirdPlacePanel
+    .getByRole('button', { name: /^Добавить победу:/ })
+    .first()
+  const finalWin = finalPanel
+    .getByRole('button', { name: /^Добавить победу:/ })
+    .first()
+  await expect(finalWin).toBeDisabled()
+  await bronzeWin.click()
+  await expect(finalWin).toBeDisabled()
+  await bronzeWin.click()
+  await expect(finalWin).toBeEnabled()
+  const finalTeam = await sql(
+    (db) => db<{ team_a_name: string }[]>`
+      select a.name as team_a_name
+      from app.pvp_matches m
+      join app.pvp_teams a on a.id = m.team_a_id
+      where m.tournament_id = ${tournamentId}
+        and m.stage = 'elimination'
+        and m.round_no = 2
+    `,
+  )
+  expect(finalTeam).toHaveLength(1)
+  for (let win = 0; win < 2; win += 1) {
+    await finalPanel
+      .getByRole('button', {
+        name: `Добавить победу: ${finalTeam[0]!.team_a_name}`,
+      })
+      .click()
+  }
+  await expect(
+    refreshedDetails.getByText(
+      `Победитель турнира — ${finalTeam[0]!.team_a_name}`,
+    ),
+  ).toBeVisible()
+  const matches = await sql(
+    (db) => db<{ total: number; completed: number }[]>`
+      select count(*)::int as total,
+        count(*) filter (where status = 'approved')::int as completed
+      from app.pvp_matches
+      where tournament_id = ${tournamentId}
+    `,
+  )
+  expect(matches[0]).toEqual({ total: 4, completed: 4 })
 })

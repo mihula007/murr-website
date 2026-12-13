@@ -249,6 +249,9 @@ export function usePvpAction<TBody extends object, TResult = { ok: boolean }>(
               ]
             : []),
         ])
+        if (operation === 'pvp/tournament-complete') {
+          await queryClient.invalidateQueries({ queryKey: arenaKeys.all })
+        }
       } else {
         await queryClient.invalidateQueries({ queryKey: arenaKeys.all })
       }
