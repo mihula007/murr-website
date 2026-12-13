@@ -1,7 +1,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(56);
+select plan(57);
 
 select has_table('app', 'pvp_tournaments', 'таблица турниров создана');
 select has_table('app', 'pvp_mpi_formula_configs', 'конфигурация MPI хранится отдельно');
@@ -192,6 +192,16 @@ select ok(
       and confdeltype = 'n'
   ),
   'удаление турнира отвязывает строки журнала вместо их удаления'
+);
+select ok(
+  exists (
+    select 1 from pg_constraint
+    where conrelid = 'app.pvp_round_scores'::regclass
+      and conname = 'pvp_round_scores_winner_team_id_fkey'
+      and contype = 'f'
+      and confdeltype = 'c'
+  ),
+  'результаты раундов удаляются вместе с командами удалённого турнира'
 );
 
 select ok(
