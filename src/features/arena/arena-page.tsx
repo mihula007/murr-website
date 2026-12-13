@@ -417,7 +417,11 @@ function TournamentDetails({
           <p className="m-0 whitespace-pre-wrap">{settings.description}</p>
         </section>
       ) : null}
-      <Tabs value={selectedTab} onValueChange={setActiveTab}>
+      <Tabs
+        value={selectedTab}
+        onValueChange={setActiveTab}
+        className="min-w-0"
+      >
         <TabsList aria-label="Раздел турнира" className="mb-1">
           <TabsTrigger
             value="entries"
