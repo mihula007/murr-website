@@ -1655,6 +1655,21 @@ describe('Murr Arena tournament lifecycle', () => {
   })
 
   it('forms the maximum number of full balanced teams and leaves the remainder free', async () => {
+    const config = await db
+      .selectFrom('app.pvp_mpi_formula_configs')
+      .select('class_baselines')
+      .where('formula_version', '=', 'mpi-v2')
+      .executeTakeFirstOrThrow()
+    await db
+      .updateTable('app.pvp_mpi_formula_configs')
+      .set({
+        class_baselines: {
+          ...(config.class_baselines as Record<string, unknown>),
+          Воин: { pa: 100, pz: 200, bu: 300, bd: 400, hp: 500 },
+        },
+      })
+      .where('formula_version', '=', 'mpi-v2')
+      .execute()
     const organizerUser = await createProfiledUser(db, 'master')
     const organizer = await actorOf(db, organizerUser.id)
     const players = await Promise.all(
