@@ -949,6 +949,118 @@ describe('Murr Arena overview', () => {
     )
   })
 
+  it('keeps a manually selected tab when the tournament state refreshes', async () => {
+    let completed = false
+    let resolveCompletedTournament!: (value: unknown) => void
+    let detailCalls = 0
+    api.mockImplementation(async (route) => {
+      if (route === 'pvp/tournaments') {
+        return {
+          items: [
+            {
+              id: 't-tab-state',
+              title: 'Кубок вкладок',
+              format: '3x3',
+              state: 'running',
+              starts_at: '2027-01-10T17:00:00.000Z',
+              registration_closes_at: '2027-01-09T17:00:00.000Z',
+              team_limit: 4,
+              participant_limit: 12,
+              reserve_slots: 0,
+            },
+          ],
+          nextCursor: null,
+        }
+      }
+      if (route === 'pvp/tournament') {
+        detailCalls += 1
+        if (completed && detailCalls > 1) {
+          return new Promise((resolve) => {
+            resolveCompletedTournament = resolve
+          })
+        }
+        return {
+          id: 't-tab-state',
+          title: 'Кубок вкладок',
+          format: '3x3',
+          state: completed ? 'completed' : 'running',
+          starts_at: '2027-01-10T17:00:00.000Z',
+          registration_closes_at: '2027-01-09T17:00:00.000Z',
+          team_limit: 4,
+          participant_limit: 12,
+          reserve_slots: 0,
+          settings: {},
+          has_started_match: true,
+        }
+      }
+      if (route === 'pvp/tournament-teams') {
+        return { items: [], nextCursor: null }
+      }
+      if (route === 'pvp/tournament-matches') {
+        return {
+          items: [
+            {
+              id: 'match-tab-state',
+              stage: 'elimination',
+              round_no: 1,
+              match_no: 1,
+              team_a_id: 'team-a',
+              team_b_id: 'team-b',
+              winner_team_id: 'team-a',
+              status: 'approved',
+              best_of: 3,
+              team_a_wins: 2,
+              team_b_wins: 0,
+              round_count: 2,
+            },
+          ],
+          nextCursor: null,
+        }
+      }
+      if (route === 'pvp/tournament-complete') {
+        completed = true
+        return { completed: true }
+      }
+      if (route === 'pvp/tournament-rewards') {
+        return { items: [], nextCursor: null }
+      }
+      return { items: [], nextCursor: null }
+    })
+
+    renderArena('3x3')
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Открыть турнир:/ }),
+    )
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Завершить турнир' }),
+    )
+    await waitFor(() => expect(detailCalls).toBeGreaterThan(1))
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Команды/ }), {
+      button: 0,
+      ctrlKey: false,
+    })
+    expect(screen.getByRole('tab', { name: /Команды/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    resolveCompletedTournament({
+      id: 't-tab-state',
+      title: 'Кубок вкладок',
+      format: '3x3',
+      state: 'completed',
+      starts_at: '2027-01-10T17:00:00.000Z',
+      registration_closes_at: '2027-01-09T17:00:00.000Z',
+      team_limit: 4,
+      participant_limit: 12,
+      reserve_slots: 0,
+      settings: {},
+      has_started_match: true,
+    })
+    expect(
+      await screen.findByRole('heading', { name: 'Награды' }),
+    ).toBeVisible()
+  })
+
   it('requires confirmation to delete a pre-start tournament', async () => {
     api.mockImplementation(async (route) => {
       if (route === 'pvp/tournaments') {

@@ -277,10 +277,7 @@ function TournamentDetails({
 }) {
   const query = useArenaTournament(id)
   const [editing, setEditing] = useState(false)
-  const [activeTab, setActiveTab] = useState<{
-    state: string
-    tab: string
-  } | null>(null)
+  const [activeTab, setActiveTab] = useState<string | null>(null)
   const entries = useArenaEntries(id)
   const entriesRows = entries.data?.pages.flatMap((page) => page.items) ?? []
   const teams = useArenaTeams(id)
@@ -323,8 +320,7 @@ function TournamentDetails({
       : ['scheduled', 'running', 'completed'].includes(tournament.state)
         ? 'matches'
         : 'entries'
-  const selectedTab =
-    activeTab?.state === tournament.state ? activeTab.tab : defaultTab
+  const selectedTab = activeTab ?? defaultTab
   const registrationCount = Number.isFinite(tournament.registration_count)
     ? tournament.registration_count
     : 0
@@ -340,7 +336,7 @@ function TournamentDetails({
     (role === 'officer' && hasOfficerPermission('pvp.manage'))
   if (editing) {
     return (
-      <Panel className="grid gap-4 p-4" aria-label="Карточка турнира">
+      <Panel className="grid min-w-0 gap-4 p-4" aria-label="Карточка турнира">
         <h2 className="m-0 text-2xl">Редактирование турнира</h2>
         <TournamentCreateForm
           format={tournament.format as '3x3' | '6x6'}
@@ -351,7 +347,7 @@ function TournamentDetails({
     )
   }
   return (
-    <Panel className="grid gap-4 p-4" aria-label="Карточка турнира">
+    <Panel className="grid min-w-0 gap-4 p-4" aria-label="Карточка турнира">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="m-0 text-2xl">{tournament.title}</h2>
         <div className="flex flex-wrap gap-2">
@@ -421,10 +417,7 @@ function TournamentDetails({
           <p className="m-0 whitespace-pre-wrap">{settings.description}</p>
         </section>
       ) : null}
-      <Tabs
-        value={selectedTab}
-        onValueChange={(tab) => setActiveTab({ state: tournament.state, tab })}
-      >
+      <Tabs value={selectedTab} onValueChange={setActiveTab}>
         <TabsList aria-label="Раздел турнира" className="mb-1">
           <TabsTrigger
             value="entries"
@@ -451,7 +444,7 @@ function TournamentDetails({
             </span>
           </TabsTrigger>
         </TabsList>
-        <TabsContent value="entries">
+        <TabsContent value="entries" className="min-w-0">
           <section
             className="grid content-start gap-2 rounded-xl border border-border p-3"
             aria-label="Заявки"
@@ -473,7 +466,7 @@ function TournamentDetails({
             ) : null}
           </section>
         </TabsContent>
-        <TabsContent value="teams">
+        <TabsContent value="teams" className="min-w-0">
           {['team_formation', 'scheduled', 'running', 'completed'].includes(
             tournament.state,
           ) ? (
@@ -498,6 +491,7 @@ function TournamentDetails({
               teamCount={
                 teams.data?.pages.flatMap((page) => page.items).length ?? 0
               }
+              onGenerated={() => setActiveTab('matches')}
             />
           ) : null}
           {tournament.state === 'drafting' ? (
@@ -513,7 +507,7 @@ function TournamentDetails({
             <RewardPanel tournamentId={id} />
           ) : null}
         </TabsContent>
-        <TabsContent value="matches">
+        <TabsContent value="matches" className="min-w-0">
           {['scheduled', 'running', 'completed'].includes(tournament.state) ? (
             <MatchPanel
               tournamentId={id}
@@ -555,12 +549,13 @@ function TournamentDetails({
               type="button"
               variant="secondary"
               disabled={transition.isPending}
-              onClick={() =>
-                void transition.mutateAsync({
+              onClick={async () => {
+                await transition.mutateAsync({
                   tournamentId: id,
                   state: 'team_formation',
                 })
-              }
+                setActiveTab('teams')
+              }}
             >
               Закрыть регистрацию
             </Button>
@@ -1032,9 +1027,11 @@ function ManualTeamAssignmentPanel({
 function SchedulePanel({
   tournamentId,
   teamCount,
+  onGenerated,
 }: {
   tournamentId: string
   teamCount: number
+  onGenerated: () => void
 }) {
   const [system, setSystem] = useState<
     'round_robin' | 'single_elimination' | 'groups_playoffs'
@@ -1088,7 +1085,10 @@ function SchedulePanel({
         type="button"
         className="w-fit"
         disabled={generate.isPending || teamCount < 2}
-        onClick={() => void generate.mutateAsync(body)}
+        onClick={async () => {
+          await generate.mutateAsync(body)
+          onGenerated()
+        }}
       >
         {generate.isPending ? 'Публикуем…' : 'Опубликовать расписание'}
       </Button>
