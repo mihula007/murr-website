@@ -1665,7 +1665,7 @@ describe('Murr Arena tournament lifecycle', () => {
       .set({
         class_baselines: {
           ...(config.class_baselines as Record<string, unknown>),
-          Воин: { pa: 100, pz: 200, bu: 300, bd: 400, hp: 500 },
+          Оборотень: { pa: 100, pz: 200, bu: 300, bd: 400, hp: 500 },
         },
       })
       .where('formula_version', '=', 'mpi-v2')
