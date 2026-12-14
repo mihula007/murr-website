@@ -128,10 +128,26 @@ export const khQueueRepository = {
     const markState = withMarks
       ? sql<boolean>`exists (
           select 1 from app.kh_queue_marks m
-          where (e.user_id is not null and m.user_id = e.user_id)
+          where (e.user_id is not null and m.user_id = e.user_id
+            and (m.queue_key is null or m.queue_key = e.queue_key))
             or m.entry_id = e.id
         )`.as('is_marked')
       : sql<boolean>`false`.as('is_marked')
+    const marks = withMarks
+      ? sql<unknown[]>`coalesce((
+          select jsonb_agg(
+            jsonb_build_object(
+              'markId', m.id::text,
+              'title', m.title,
+              'scope', case when m.queue_key is null then 'all' else 'queue' end
+            ) order by m.id asc
+          )
+          from app.kh_queue_marks m
+          where (e.user_id is not null and m.user_id = e.user_id
+            and (m.queue_key is null or m.queue_key = e.queue_key))
+            or m.entry_id = e.id
+        ), '[]'::jsonb)`.as('marks')
+      : sql<unknown[]>`'[]'::jsonb`.as('marks')
     let query = db
       .selectFrom(`${ENTRIES} as e`)
       .leftJoin('app.profiles as p', 'p.id', 'e.user_id')
@@ -145,6 +161,7 @@ export const khQueueRepository = {
         'e.auto_rejoin',
       ])
       .select(markState)
+      .select(marks)
       .where('e.queue_key', '=', queueKey)
     if (afterId) {
       query = query.where('e.id', '>', sql<number>`cast(${afterId} as bigint)`)
@@ -219,35 +236,42 @@ export const khQueueRepository = {
       .executeTakeFirst()
   },
 
-  async hasProfileMark(db: Executor, userId: string) {
+  async replaceProfileMark(
+    db: Executor,
+    userId: string,
+    queueKey: KhQueueId | null,
+    title: string,
+  ) {
+    let deleteQuery = db.deleteFrom(MARKS).where('user_id', '=', userId)
+    deleteQuery = queueKey
+      ? deleteQuery.where('queue_key', '=', queueKey)
+      : deleteQuery.where('queue_key', 'is', null)
+    await deleteQuery.execute()
     return db
-      .selectFrom(MARKS)
-      .select('id')
-      .where('user_id', '=', userId)
-      .executeTakeFirst()
+      .insertInto(MARKS)
+      .values({ user_id: userId, queue_key: queueKey, title })
+      .execute()
   },
 
-  async hasEntryMark(db: Executor, entryId: string) {
-    return db
-      .selectFrom(MARKS)
-      .select('id')
-      .where('entry_id', '=', sql<number>`cast(${entryId} as bigint)`)
-      .executeTakeFirst()
-  },
-
-  async addProfileMark(db: Executor, userId: string) {
-    return db.insertInto(MARKS).values({ user_id: userId }).execute()
-  },
-
-  async deleteProfileMark(db: Executor, userId: string) {
+  async deleteProfileMarks(db: Executor, userId: string) {
     return db.deleteFrom(MARKS).where('user_id', '=', userId).execute()
   },
 
-  async addEntryMark(db: Executor, entryId: string) {
-    return db
-      .insertInto(MARKS)
-      .values({ entry_id: sql<number>`cast(${entryId} as bigint)` })
-      .execute()
+  async addEntryMark(db: Executor, entryId: string, title: string) {
+    const id = sql<number>`cast(${entryId} as bigint)`
+    const existing = await db
+      .selectFrom(MARKS)
+      .select('id')
+      .where('entry_id', '=', id)
+      .executeTakeFirst()
+    if (existing) {
+      return db
+        .updateTable(MARKS)
+        .set({ title })
+        .where('id', '=', existing.id)
+        .execute()
+    }
+    return db.insertInto(MARKS).values({ entry_id: id, title }).execute()
   },
 
   async deleteEntryMark(db: Executor, entryId: string) {
@@ -257,11 +281,24 @@ export const khQueueRepository = {
       .execute()
   },
 
+  async deleteMarkById(db: Executor, markId: string) {
+    return db
+      .deleteFrom(MARKS)
+      .where('id', '=', sql<number>`cast(${markId} as bigint)`)
+      .execute()
+  },
+
   async markedProfiles(db: Executor) {
     return db
       .selectFrom(`${MARKS} as m`)
       .innerJoin('app.profiles as p', 'p.id', 'm.user_id')
-      .select(['m.id as mark_id', 'p.id as user_id', 'p.game_nickname'])
+      .select([
+        'm.id as mark_id',
+        'm.title',
+        'm.queue_key',
+        'p.id as user_id',
+        'p.game_nickname',
+      ])
       .where('m.user_id', 'is not', null)
       .orderBy('m.id', 'asc')
       .execute()
@@ -284,6 +321,7 @@ export const khQueueRepository = {
       .innerJoin(`${ENTRIES} as e`, 'e.id', 'm.entry_id')
       .select([
         'm.id as mark_id',
+        'm.title',
         'e.id as entry_id',
         'e.queue_key',
         'e.game_nickname',

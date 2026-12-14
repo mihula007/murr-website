@@ -19,6 +19,7 @@ import {
   khRewardHistoryRequestSchema,
   khSetMarkSchema,
   type KhHistoryColumnsResponse,
+  type KhQueueEntry,
   type KhQueueId,
   type KhRewardHistoryResponse,
   type KhQueuesResponse,
@@ -74,6 +75,7 @@ export async function listKhQueues(
             gameNickname: row.game_nickname,
             autoRejoin: row.auto_rejoin,
             isMarked: canSeeMarks && row.is_marked,
+            marks: canSeeMarks ? (row.marks as KhQueueEntry['marks']) : [],
           })),
           nextCursor: page.nextCursor,
         },
@@ -176,8 +178,15 @@ export async function listKhQueueMarks(deps: AppDeps, actor: Actor) {
         return [
           {
             kind: 'profile' as const,
+            markId: String(profile.mark_id),
             userId: profile.user_id,
             gameNickname: profile.game_nickname,
+            title: profile.title,
+            scope:
+              profile.queue_key === null
+                ? ('all' as const)
+                : ('queue' as const),
+            queueKey: profile.queue_key as KhQueueId | null,
             activeQueueKeys: KH_QUEUE_IDS.filter((queueKey) =>
               activeQueues.has(queueKey),
             ),
@@ -186,9 +195,11 @@ export async function listKhQueueMarks(deps: AppDeps, actor: Actor) {
       }),
       ...nicknameEntries.map((entry) => ({
         kind: 'entry' as const,
+        markId: String(entry.mark_id),
         entryId: String(entry.entry_id),
         queueKey: entry.queue_key as KhQueueId,
         gameNickname: entry.game_nickname,
+        title: entry.title,
       })),
     ],
   })
@@ -209,12 +220,20 @@ export async function setKhQueueMark(
         if (!profile) {
           throw new ApiError('state_conflict')
         }
-        if (!(await khQueueRepository.hasProfileMark(tx, userId))) {
-          await khQueueRepository.addProfileMark(tx, userId)
-        }
+        const queueKey = input.scope === 'queue' ? input.queueKey : null
+        await khQueueRepository.replaceProfileMark(
+          tx,
+          userId,
+          queueKey ?? null,
+          input.title ?? 'Отметка',
+        )
       } else {
         await khQueueRepository.profileForMark(tx, userId)
-        await khQueueRepository.deleteProfileMark(tx, userId)
+        if (input.markId) {
+          await khQueueRepository.deleteMarkById(tx, input.markId)
+        } else {
+          await khQueueRepository.deleteProfileMarks(tx, userId)
+        }
       }
       return { ok: true }
     }
@@ -228,12 +247,18 @@ export async function setKhQueueMark(
       if (entry.user_id !== null) {
         throw new ApiError('state_conflict')
       }
-      if (!(await khQueueRepository.hasEntryMark(tx, entryId))) {
-        await khQueueRepository.addEntryMark(tx, entryId)
-      }
+      await khQueueRepository.addEntryMark(
+        tx,
+        entryId,
+        input.title ?? 'Отметка',
+      )
     } else {
       await khQueueRepository.queueEntryForMark(tx, entryId)
-      await khQueueRepository.deleteEntryMark(tx, entryId)
+      if (input.markId) {
+        await khQueueRepository.deleteMarkById(tx, input.markId)
+      } else {
+        await khQueueRepository.deleteEntryMark(tx, entryId)
+      }
     }
     return { ok: true }
   })

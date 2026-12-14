@@ -5,8 +5,66 @@ import { utcToMoscow } from '@contracts/moscow-time'
 import { ErrorState } from '@/components/states/error-state'
 import { LoadingState } from '@/components/states/loading-state'
 import { ScrollableVirtualList, pagingOf } from '@/components/virtual-list'
+import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/surfaces'
 import { useKhRewardHistoryColumns } from './api'
+
+const HISTORY_PERIODS = [
+  { key: 'last-week', label: 'Прошлая неделя' },
+  { key: 'week-before-last', label: 'Позапрошлая неделя' },
+  { key: 'last-14-days', label: 'Две недели назад' },
+  { key: 'previous-month', label: 'Месяц назад' },
+] as const
+
+type HistoryPeriod = (typeof HISTORY_PERIODS)[number]['key']
+
+function dateAtNoon(date: string) {
+  return new Date(`${date}T12:00:00.000Z`)
+}
+
+function dateString(date: Date) {
+  return date.toISOString().slice(0, 10)
+}
+
+function shiftDays(date: Date, days: number) {
+  const result = new Date(date)
+  result.setUTCDate(result.getUTCDate() + days)
+  return result
+}
+
+function historyPeriodRange(period: HistoryPeriod, moscowToday: string) {
+  const today = dateAtNoon(moscowToday)
+  if (period === 'last-14-days') {
+    return { dateFrom: dateString(shiftDays(today, -13)), dateTo: moscowToday }
+  }
+  if (period === 'previous-month') {
+    const firstOfThisMonth = new Date(
+      Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1, 12),
+    )
+    const lastOfPreviousMonth = shiftDays(firstOfThisMonth, -1)
+    const firstOfPreviousMonth = new Date(
+      Date.UTC(
+        lastOfPreviousMonth.getUTCFullYear(),
+        lastOfPreviousMonth.getUTCMonth(),
+        1,
+        12,
+      ),
+    )
+    return {
+      dateFrom: dateString(firstOfPreviousMonth),
+      dateTo: dateString(lastOfPreviousMonth),
+    }
+  }
+
+  const mondayOffset = (today.getUTCDay() + 6) % 7
+  const thisWeekMonday = shiftDays(today, -mondayOffset)
+  const daysBack = period === 'last-week' ? 7 : 14
+  const dateFrom = shiftDays(thisWeekMonday, -daysBack)
+  return {
+    dateFrom: dateString(dateFrom),
+    dateTo: dateString(shiftDays(dateFrom, 6)),
+  }
+}
 
 export function KhHistoryPanel() {
   const [defaultPeriod] = useState(() => {
@@ -60,6 +118,30 @@ export function KhHistoryPanel() {
 
   return (
     <Card className="my-4 space-y-4">
+      <fieldset className="space-y-2 border-0 p-0">
+        <legend className="text-sm font-medium">Быстрый выбор периода</legend>
+        <div className="flex flex-wrap gap-2">
+          {HISTORY_PERIODS.map((period) => (
+            <Button
+              key={period.key}
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const range = historyPeriodRange(
+                  period.key,
+                  utcToMoscow(new Date()).date,
+                )
+                setDateFrom(range.dateFrom)
+                setDateTo(range.dateTo)
+              }}
+            >
+              {period.label}
+            </Button>
+          ))}
+        </div>
+      </fieldset>
+
       <div className="flex flex-wrap gap-3">
         <label className="flex flex-col gap-1 text-sm">
           С даты

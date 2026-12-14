@@ -30,21 +30,31 @@ describe('KhMarksPanel', () => {
       items: [
         {
           kind: 'profile',
+          markId: '1',
           userId: '00000000-0000-4000-8000-000000000001',
           gameNickname: 'Без очереди',
+          title: 'Проверить позже',
+          scope: 'all',
+          queueKey: null,
           activeQueueKeys: [],
         },
         {
           kind: 'profile',
+          markId: '2',
           userId: '00000000-0000-4000-8000-000000000002',
           gameNickname: 'В очереди',
+          title: 'Проверить запись',
+          scope: 'queue',
+          queueKey: 'summons',
           activeQueueKeys: ['summons', 'pet'],
         },
         {
           kind: 'entry',
+          markId: '3',
           entryId: '45',
           queueKey: 'summons',
           gameNickname: 'Только ник',
+          title: 'Уточнить ник',
         },
       ],
     })
@@ -64,8 +74,12 @@ describe('KhMarksPanel', () => {
           items: [
             {
               kind: 'profile',
+              markId: '25',
               userId: '00000000-0000-4000-8000-000000000001',
               gameNickname: 'Без очереди',
+              title: 'Проверить позже',
+              scope: 'all',
+              queueKey: null,
               activeQueueKeys: [],
             },
           ],
@@ -76,7 +90,9 @@ describe('KhMarksPanel', () => {
     renderPanel()
 
     await userEvent.click(
-      await screen.findByRole('button', { name: 'Снять отметку: Без очереди' }),
+      await screen.findByRole('button', {
+        name: 'Снять отметку «Проверить позже»: Без очереди',
+      }),
     )
 
     await waitFor(() =>
@@ -86,6 +102,7 @@ describe('KhMarksPanel', () => {
           userId: '00000000-0000-4000-8000-000000000001',
         },
         marked: false,
+        markId: '25',
       }),
     )
   })

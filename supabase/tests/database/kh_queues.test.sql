@@ -1,6 +1,6 @@
 begin;
 
-select plan(15);
+select plan(19);
 
 insert into auth.users (id, email, email_confirmed_at, aud, role)
 values
@@ -66,10 +66,34 @@ select throws_ok(
 insert into app.kh_queue_marks (user_id)
 values ('00000000-0000-0000-0000-000000000125');
 
+select lives_ok(
+  $$insert into app.kh_queue_marks (user_id, queue_key, title)
+    values ('00000000-0000-0000-0000-000000000125', 'summons', 'Локальная')$$,
+  'у профиля может быть отметка только для одной очереди вместе с общей'
+);
+
 select throws_ok(
   $$insert into app.kh_queue_marks (user_id)
     values ('00000000-0000-0000-0000-000000000125')$$,
-  '23505', null, 'повторная отметка профиля отклоняется'
+  '23505', null, 'повторная общая отметка профиля отклоняется'
+);
+
+select throws_ok(
+  $$insert into app.kh_queue_marks (user_id, queue_key, title)
+    values ('00000000-0000-0000-0000-000000000125', 'summons', 'Другая')$$,
+  '23505', null, 'повторная отметка в той же очереди отклоняется'
+);
+
+select throws_ok(
+  $$insert into app.kh_queue_marks (user_id, title)
+    values ('00000000-0000-0000-0000-000000000125', '   ')$$,
+  '23514', null, 'пустое название отметки отклоняется'
+);
+
+select throws_ok(
+  $$insert into app.kh_queue_marks (user_id, queue_key, title)
+    values ('00000000-0000-0000-0000-000000000125', 'unknown', 'Отметка')$$,
+  '23514', null, 'неизвестная область отметки отклоняется'
 );
 
 insert into app.kh_queue_entries (queue_key, user_id, game_nickname)
@@ -100,8 +124,8 @@ select is(
 
 select is(
   (select count(*)::int from app.kh_queue_marks where user_id = '00000000-0000-0000-0000-000000000125'),
-  1,
-  'отметка профиля сохраняется без активной очереди'
+  2,
+  'общая и очередная отметки профиля сохраняются без активной очереди'
 );
 
 select ok(

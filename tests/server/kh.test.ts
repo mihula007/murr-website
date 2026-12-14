@@ -935,6 +935,15 @@ describe('kh queue management', () => {
     await setKhQueueMark(deps, adminActor, {
       target: { kind: 'profile', userId: member.id },
       marked: true,
+      title: 'Общая отметка',
+      scope: 'all',
+    })
+    await setKhQueueMark(deps, masterActor, {
+      target: { kind: 'profile', userId: member.id },
+      marked: true,
+      title: 'Только призывы',
+      scope: 'queue',
+      queueKey: 'summons',
     })
     expect(await khSideEffectCounts()).toEqual(sideEffectsBefore)
 
@@ -948,8 +957,13 @@ describe('kh queue management', () => {
     expect(
       adminQueue.queues.summons.items.find(
         (item) => item.id === summons.entryId,
-      )?.isMarked,
-    ).toBe(true)
+      )?.marks,
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ title: 'Общая отметка', scope: 'all' }),
+        expect.objectContaining({ title: 'Только призывы', scope: 'queue' }),
+      ]),
+    )
     expect(
       masterQueue.queues.pet.items.find((item) => item.id === pet.entryId)
         ?.isMarked,
@@ -972,12 +986,17 @@ describe('kh queue management', () => {
     }
 
     let marks = await listKhQueueMarks(deps, adminActor)
-    expect(marks.items).toContainEqual({
-      kind: 'profile',
-      userId: member.id,
-      gameNickname: member.nickname,
-      activeQueueKeys: [],
-    })
+    expect(marks.items).toContainEqual(
+      expect.objectContaining({
+        kind: 'profile',
+        title: 'Общая отметка',
+        scope: 'all',
+        queueKey: null,
+        userId: member.id,
+        gameNickname: member.nickname,
+        activeQueueKeys: [],
+      }),
+    )
     await addKhQueueMember(deps, adminActor, {
       queueKey: 'pet',
       userId: member.id,
@@ -990,9 +1009,29 @@ describe('kh queue management', () => {
       entryId: (await listKhQueues(deps, adminActor, {})).queues.pet.items[0]!
         .id,
     })
+    const savedMarks = await listKhQueueMarks(deps, adminActor)
+    const queueMark = savedMarks.items.find(
+      (item) => item.kind === 'profile' && item.title === 'Только призывы',
+    )
+    const allQueueMark = savedMarks.items.find(
+      (item) => item.kind === 'profile' && item.title === 'Общая отметка',
+    )
+    expect(queueMark?.kind).toBe('profile')
+    expect(allQueueMark?.kind).toBe('profile')
     await setKhQueueMark(deps, masterActor, {
       target: { kind: 'profile', userId: member.id },
       marked: false,
+      markId: queueMark!.markId,
+    })
+    expect(
+      (await listKhQueueMarks(deps, adminActor)).items.some(
+        (item) => item.kind === 'profile' && item.title === 'Общая отметка',
+      ),
+    ).toBe(true)
+    await setKhQueueMark(deps, masterActor, {
+      target: { kind: 'profile', userId: member.id },
+      marked: false,
+      markId: allQueueMark!.markId,
     })
 
     const nickRows = await db
@@ -1011,6 +1050,8 @@ describe('kh queue management', () => {
     await setKhQueueMark(deps, masterActor, {
       target: { kind: 'entry', entryId: String(nicknameEntry.id) },
       marked: true,
+      title: 'Ник только здесь',
+      scope: 'queue',
     })
 
     const nicknameQueues = await listKhQueues(deps, adminActor, {})
@@ -1030,6 +1071,7 @@ describe('kh queue management', () => {
         entryId: String(nicknameEntry.id),
         queueKey: 'summons',
         gameNickname: 'НикБезАккаунта',
+        title: 'Ник только здесь',
       }),
     )
 

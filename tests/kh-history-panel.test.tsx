@@ -117,6 +117,25 @@ describe('KhHistoryPanel', () => {
     expect(mockHistory).toHaveBeenLastCalledWith('2026-11-01', '2026-11-26')
   })
 
+  it('sets the four quick ranges using Moscow calendar dates', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-12-14T12:00:00.000Z'))
+    mockHistory.mockReturnValue(result(emptyHistory()))
+    render(<KhHistoryPanel />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Прошлая неделя' }))
+    expect(mockHistory).toHaveBeenLastCalledWith('2026-12-07', '2026-12-13')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Позапрошлая неделя' }))
+    expect(mockHistory).toHaveBeenLastCalledWith('2026-11-30', '2026-12-06')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Две недели назад' }))
+    expect(mockHistory).toHaveBeenLastCalledWith('2026-12-01', '2026-12-14')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Месяц назад' }))
+    expect(mockHistory).toHaveBeenLastCalledWith('2026-11-01', '2026-11-30')
+  })
+
   it('groups the selected period by reward and shows only nicknames', async () => {
     const data = emptyHistory()
     data.summons.items = [row('1', 'summons', 'ПризывыНик')]

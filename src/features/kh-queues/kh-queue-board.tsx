@@ -1,5 +1,13 @@
 import { useState } from 'react'
-import { Bookmark, ChevronDown, Plus, UserPlus, X, Check } from 'lucide-react'
+import {
+  Bookmark,
+  BookmarkPlus,
+  ChevronDown,
+  Plus,
+  UserPlus,
+  X,
+  Check,
+} from 'lucide-react'
 import {
   KH_QUEUE_IDS,
   KH_QUEUE_LABELS,
@@ -31,7 +39,11 @@ type KhQueueBoardProps = {
   onIssue: (queueKey: KhQueueId, entryId: string) => void
   onRemove?: (queueKey: KhQueueId, entryId: string) => void
   onAddMember?: (queueKey: KhQueueId) => void
-  onToggleMark?: (queueKey: KhQueueId, entry: KhQueueEntry) => void
+  onToggleMark?: (
+    queueKey: KhQueueId,
+    entry: KhQueueEntry,
+    markId?: string,
+  ) => void
   onRepeat?: (
     queueKey: KhQueueId,
     entryId: string,
@@ -111,6 +123,12 @@ export function KhQueueBoard({
       )
     }
     const hasControls = canIssue || canRemove || entry.userId === userId
+    const marks = entry.marks ?? []
+    const hasAllQueuesMark = marks.some((mark) => mark.scope === 'all')
+    const hasQueueMark = marks.some((mark) => mark.scope === 'queue')
+    const canAddMark = entry.userId
+      ? !hasAllQueuesMark || !hasQueueMark
+      : marks.length === 0
     return (
       <div
         data-queue-entry
@@ -125,6 +143,32 @@ export function KhQueueBoard({
             {entry.gameNickname}
           </span>
         </span>
+        {canManageQueue && marks.length > 0 ? (
+          <span
+            data-entry-marks
+            className="flex min-w-0 flex-wrap items-center justify-start gap-1"
+          >
+            {marks.map((mark) => (
+              <Button
+                key={mark.markId}
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="h-6 min-w-0 max-w-full justify-start gap-1 rounded-md px-1 text-[10px] leading-tight text-highlight hover:bg-highlight/10"
+                aria-label={`Снять отметку «${mark.title}»: ${entry.gameNickname} в очереди «${label}»`}
+                title={`Снять отметку «${mark.title}»`}
+                onClick={() => onToggleMark(queueKey, entry, mark.markId)}
+              >
+                <Bookmark
+                  aria-hidden="true"
+                  className="size-3 shrink-0 fill-current"
+                />
+                <span className="truncate">{mark.title}</span>
+                <X aria-hidden="true" className="size-3 shrink-0" />
+              </Button>
+            ))}
+          </span>
+        ) : null}
         {hasControls ? (
           <span
             data-entry-controls
@@ -143,21 +187,21 @@ export function KhQueueBoard({
                   <Check aria-hidden="true" size={15} />
                 </Button>
               ) : null}
-              {canManageQueue ? (
+              {canManageQueue && canAddMark ? (
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className={`size-5 shrink-0 transition-[transform,background] duration-200 hover:scale-110 hover:bg-secondary motion-reduce:transition-none motion-reduce:hover:transform-none ${entry.isMarked ? 'text-highlight' : 'text-muted-foreground'}`}
-                  aria-label={`${entry.isMarked ? 'Снять' : 'Поставить'} отметку: ${entry.gameNickname} в очереди «${label}»`}
-                  aria-pressed={entry.isMarked}
-                  title={`${entry.isMarked ? 'Снять' : 'Поставить'} отметку`}
+                  className="size-5 shrink-0 text-muted-foreground transition-[transform,background] duration-200 hover:scale-110 hover:bg-secondary motion-reduce:transition-none motion-reduce:hover:transform-none"
+                  aria-label={`Поставить отметку: ${entry.gameNickname} в очереди «${label}»`}
+                  title={
+                    marks.length > 0
+                      ? 'Добавить отметку с другой областью'
+                      : 'Поставить отметку'
+                  }
                   onClick={() => onToggleMark(queueKey, entry)}
                 >
-                  <Bookmark
-                    aria-hidden="true"
-                    className={`size-[14px] ${entry.isMarked ? 'fill-current' : ''}`}
-                  />
+                  <BookmarkPlus aria-hidden="true" className="size-[14px]" />
                 </Button>
               ) : null}
               {entry.userId === userId ? (

@@ -53,12 +53,34 @@ export const khQueueEntryIdSchema = z
   .regex(/^[1-9]\d{0,18}$/)
   .refine((value) => BigInt(value) <= 9_223_372_036_854_775_807n)
 
+export const KH_QUEUE_MARK_TITLE_LIMIT = 80
+const khQueueMarkTitleSchema = z
+  .string()
+  .trim()
+  .min(1, 'required')
+  .max(KH_QUEUE_MARK_TITLE_LIMIT, 'too_long')
+const khQueueMarkScopeSchema = z.enum(['all', 'queue'])
+
+export const khQueueMarkFormSchema = z.object({
+  title: khQueueMarkTitleSchema,
+  scope: khQueueMarkScopeSchema,
+})
+
+export type KhQueueMarkForm = z.infer<typeof khQueueMarkFormSchema>
+
+export const khQueueVisibleMarkSchema = z.object({
+  markId: khQueueEntryIdSchema,
+  title: khQueueMarkTitleSchema,
+  scope: khQueueMarkScopeSchema,
+})
+
 export const khQueueEntrySchema = z.object({
   id: khQueueEntryIdSchema,
   userId: z.string().uuid().nullable(),
   gameNickname: z.string().min(1).max(40),
   autoRejoin: z.boolean(),
   isMarked: z.boolean().default(false),
+  marks: z.array(khQueueVisibleMarkSchema).optional(),
 })
 
 export const khQueuePageSchema = z.object({
@@ -110,23 +132,60 @@ const khMarkTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('entry'), entryId: khQueueEntryIdSchema }),
 ])
 
-export const khSetMarkSchema = z.object({
-  target: khMarkTargetSchema,
-  marked: z.boolean(),
-})
+export const khSetMarkSchema = z
+  .object({
+    target: khMarkTargetSchema,
+    marked: z.boolean(),
+    markId: khQueueEntryIdSchema.optional(),
+    title: khQueueMarkTitleSchema.optional(),
+    scope: khQueueMarkScopeSchema.optional(),
+    queueKey: khQueueKeySchema.optional(),
+  })
+  .superRefine((input, context) => {
+    if (!input.marked) {
+      return
+    }
+    if (
+      input.scope === 'queue' &&
+      input.target.kind === 'profile' &&
+      !input.queueKey
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['queueKey'],
+        message: 'required',
+      })
+    }
+    if (
+      (input.target.kind === 'entry' || input.scope === 'all') &&
+      input.queueKey
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['queueKey'],
+        message: 'invalid',
+      })
+    }
+  })
 
 export const khQueueProfileMarkSchema = z.object({
   kind: z.literal('profile'),
+  markId: khQueueEntryIdSchema,
   userId: z.string().uuid(),
   gameNickname: z.string().min(1).max(40),
+  title: khQueueMarkTitleSchema,
+  scope: khQueueMarkScopeSchema,
+  queueKey: khQueueKeySchema.nullable(),
   activeQueueKeys: z.array(khQueueKeySchema).max(14),
 })
 
 export const khQueueEntryMarkSchema = z.object({
   kind: z.literal('entry'),
+  markId: khQueueEntryIdSchema,
   entryId: khQueueEntryIdSchema,
   queueKey: khQueueKeySchema,
   gameNickname: z.string().min(1).max(40),
+  title: khQueueMarkTitleSchema,
 })
 
 export const khQueueMarksResponseSchema = z.object({

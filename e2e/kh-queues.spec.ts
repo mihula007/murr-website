@@ -39,6 +39,23 @@ async function addToQueue(page: Page, label: string, nickname: string) {
   ).toBeVisible()
 }
 
+async function addMark(
+  page: Page,
+  label: string,
+  nickname: string,
+  title: string,
+  scope: 'all' | 'queue',
+) {
+  await page
+    .getByRole('button', {
+      name: `Поставить отметку: ${nickname} в очереди «${label}»`,
+    })
+    .click()
+  await page.getByLabel('Название отметки').fill(title)
+  await page.getByLabel('Где показывать').selectOption(scope)
+  await page.getByRole('button', { name: 'Сохранить отметку' }).click()
+}
+
 test('участник записывается в очередь, а мастер и администратор управляют ею', async ({
   browser,
 }) => {
@@ -207,18 +224,33 @@ test('участник записывается в очередь, а масте
   await adminPage.getByRole('tab', { name: 'Очередь' }).click()
   await addToQueue(adminPage, 'высший выкуп', manuallyAdded.nickname)
   await addToQueue(adminPage, 'пет', manuallyAdded.nickname)
-  const profileMarkButton = adminPage.getByRole('button', {
-    name: `Поставить отметку: ${manuallyAdded.nickname} в очереди «высший выкуп»`,
-  })
-  await profileMarkButton.click()
+  await addMark(
+    adminPage,
+    'высший выкуп',
+    manuallyAdded.nickname,
+    'Общая отметка',
+    'all',
+  )
   await expect(
     adminPage.getByRole('button', {
-      name: `Снять отметку: ${manuallyAdded.nickname} в очереди «пет»`,
+      name: `Снять отметку «Общая отметка»: ${manuallyAdded.nickname} в очереди «пет»`,
+    }),
+  ).toBeVisible()
+  await addMark(
+    adminPage,
+    'пет',
+    manuallyAdded.nickname,
+    'Только питомец',
+    'queue',
+  )
+  await expect(
+    adminPage.getByRole('button', {
+      name: `Снять отметку «Только питомец»: ${manuallyAdded.nickname} в очереди «пет»`,
     }),
   ).toBeVisible()
   await expect(
     adminPage.getByRole('button', {
-      name: `Снять отметку: ${nicknameOnly} в очереди «призывы»`,
+      name: `Снять отметку «Отметка»: ${nicknameOnly} в очереди «призывы»`,
     }),
   ).toBeVisible()
   await expect(
@@ -226,16 +258,18 @@ test('участник записывается в очередь, а масте
       name: `Поставить отметку: ${nicknameOnly} в очереди «диск»`,
     }),
   ).toBeVisible()
-  await adminPage
-    .getByRole('button', {
-      name: `Поставить отметку: ${nicknameOnly} в очереди «диск»`,
-    })
-    .click()
+  await addMark(adminPage, 'диск', nicknameOnly, 'Никовая запись', 'queue')
   await adminPage.getByRole('tab', { name: 'Отметки' }).click()
   const markedProfile = adminPage
     .getByRole('listitem')
     .filter({ hasText: manuallyAdded.nickname })
-  await expect(markedProfile.getByText('высший выкуп, пет')).toBeVisible()
+  await expect(markedProfile).toHaveCount(2)
+  await expect(
+    markedProfile.filter({ hasText: 'Общая отметка' }),
+  ).toContainText('Все очереди')
+  await expect(
+    markedProfile.filter({ hasText: 'Только питомец' }),
+  ).toContainText('Только очередь «пет»')
   const nicknameMarks = adminPage
     .getByRole('listitem')
     .filter({ hasText: nicknameOnly })
@@ -244,7 +278,9 @@ test('участник записывается в очередь, а масте
   await expect(nicknameMarks.filter({ hasText: 'диск' })).toBeVisible()
   await nicknameMarks
     .filter({ hasText: 'диск' })
-    .getByRole('button', { name: `Снять отметку: ${nicknameOnly}` })
+    .getByRole('button', {
+      name: `Снять отметку «Никовая запись»: ${nicknameOnly}`,
+    })
     .click()
   await expect(nicknameMarks.filter({ hasText: 'диск' })).toHaveCount(0)
   await expect(nicknameMarks.filter({ hasText: 'призывы' })).toHaveCount(1)
@@ -266,14 +302,13 @@ test('участник записывается в очередь, а масте
     }),
   ).toHaveCount(0)
   await adminPage.getByRole('tab', { name: 'Отметки' }).click()
-  await expect(
-    markedProfile.getByText('Сейчас ни в одной очереди'),
-  ).toBeVisible()
+  await expect(markedProfile).toHaveCount(2)
+  await expect(markedProfile.first()).toContainText('Сейчас ни в одной очереди')
   await adminPage.getByRole('tab', { name: 'Очередь' }).click()
   await addToQueue(adminPage, 'высший выкуп', manuallyAdded.nickname)
   await expect(
     adminPage.getByRole('button', {
-      name: `Снять отметку: ${manuallyAdded.nickname} в очереди «высший выкуп»`,
+      name: `Снять отметку «Общая отметка»: ${manuallyAdded.nickname} в очереди «высший выкуп»`,
     }),
   ).toBeVisible()
   await adminPage
@@ -312,11 +347,18 @@ test('участник записывается в очередь, а масте
   const persistedMark = masterPage
     .getByRole('listitem')
     .filter({ hasText: manuallyAdded.nickname })
-  await expect(
-    persistedMark.getByText('Сейчас ни в одной очереди'),
-  ).toBeVisible()
+  await expect(persistedMark).toHaveCount(2)
   await persistedMark
-    .getByRole('button', { name: `Снять отметку: ${manuallyAdded.nickname}` })
+    .filter({ hasText: 'Общая отметка' })
+    .getByRole('button', {
+      name: `Снять отметку «Общая отметка»: ${manuallyAdded.nickname}`,
+    })
+    .click()
+  await persistedMark
+    .filter({ hasText: 'Только питомец' })
+    .getByRole('button', {
+      name: `Снять отметку «Только питомец»: ${manuallyAdded.nickname}`,
+    })
     .click()
   await expect(persistedMark).toHaveCount(0)
   await masterPage.getByRole('tab', { name: 'Очередь' }).click()
@@ -325,15 +367,18 @@ test('участник записывается в очередь, а масте
     name: `Поставить отметку: ${manuallyAdded.nickname} в очереди «диск»`,
   })
   await masterMark.click()
+  await masterPage.getByLabel('Название отметки').fill('Проверка диска')
+  await masterPage.getByLabel('Где показывать').selectOption('queue')
+  await masterPage.getByRole('button', { name: 'Сохранить отметку' }).click()
   await expect(
     masterPage.getByRole('button', {
-      name: `Снять отметку: ${manuallyAdded.nickname} в очереди «диск»`,
+      name: `Снять отметку «Проверка диска»: ${manuallyAdded.nickname} в очереди «диск»`,
     }),
   ).toBeVisible()
   await adminPage.reload()
   await expect(
     adminPage.getByRole('button', {
-      name: `Снять отметку: ${manuallyAdded.nickname} в очереди «диск»`,
+      name: `Снять отметку «Проверка диска»: ${manuallyAdded.nickname} в очереди «диск»`,
     }),
   ).toBeVisible()
 
@@ -350,6 +395,14 @@ test('участник записывается в очередь, а масте
     }),
   ).toBeVisible()
   await masterPage.getByRole('tab', { name: 'История выдачи' }).click()
+  for (const period of [
+    'Прошлая неделя',
+    'Позапрошлая неделя',
+    'Две недели назад',
+    'Месяц назад',
+  ]) {
+    await expect(masterPage.getByRole('button', { name: period })).toBeVisible()
+  }
   const today = await masterPage.getByLabel('По дату').inputValue()
   await masterPage.getByLabel('С даты').fill(today)
   const mobileHistoryColumns = masterPage.locator(

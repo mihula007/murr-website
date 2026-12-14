@@ -193,6 +193,29 @@ describe('KH queue contracts', () => {
         marked: true,
       }).success,
     ).toBe(false)
+    expect(
+      khSetMarkSchema.safeParse({
+        target: {
+          kind: 'profile',
+          userId: '00000000-0000-4000-8000-000000000001',
+        },
+        marked: true,
+        title: '  ',
+        scope: 'queue',
+      }).success,
+    ).toBe(false)
+    expect(
+      khSetMarkSchema.safeParse({
+        target: {
+          kind: 'profile',
+          userId: '00000000-0000-4000-8000-000000000001',
+        },
+        marked: true,
+        title: 'Локальная',
+        scope: 'queue',
+        queueKey: 'summons',
+      }).success,
+    ).toBe(true)
   })
 
   it('accepts independent date-range cursors for all history columns', () => {

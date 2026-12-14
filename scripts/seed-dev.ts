@@ -641,7 +641,19 @@ await insert('kh_queue_entries', [
     : []),
 ])
 if (demoMember) {
-  await insert('kh_queue_marks', [{ user_id: demoMember.id }])
+  await insert('kh_queue_marks', [
+    {
+      user_id: demoMember.id,
+      title: 'Проверить перед выдачей',
+    },
+  ])
+  await insert('kh_queue_marks', [
+    {
+      user_id: demoMember.id,
+      queue_key: 'pet',
+      title: 'Отдельно по питомцу',
+    },
+  ])
 }
 const markedNicknameEntries = await sql<{ id: string }[]>`
   select id::text as id
@@ -652,7 +664,12 @@ const markedNicknameEntries = await sql<{ id: string }[]>`
   limit 1
 `
 if (markedNicknameEntries[0]) {
-  await insert('kh_queue_marks', [{ entry_id: markedNicknameEntries[0].id }])
+  await insert('kh_queue_marks', [
+    {
+      entry_id: markedNicknameEntries[0].id,
+      title: 'Запись только по нику',
+    },
+  ])
 }
 if (demoMember) {
   await insert('kh_queue_rejoin_waitlist', [

@@ -8,7 +8,7 @@ import { PageHeader } from '@/components/states/page-header'
 import { pagingOf } from '@/components/virtual-list'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSession } from '@/features/auth/session'
-import type { KhQueueId } from '@contracts/kh'
+import type { KhQueueEntry, KhQueueId } from '@contracts/kh'
 import {
   useIssueKhReward,
   useJoinKhQueue,
@@ -25,6 +25,7 @@ import { KhQueueBoard, type KhQueueBoardData } from './kh-queue-board'
 import { KhHistoryPanel } from './kh-history-panel'
 import { KhManagementPanel } from './kh-management-panel'
 import { KhMarksPanel } from './kh-marks-panel'
+import { KhSetMarkDialog } from './kh-set-mark-dialog'
 
 export function KhQueuesPage() {
   const { role, hasOfficerPermission } = useAccess()
@@ -40,6 +41,10 @@ export function KhQueuesPage() {
   const setMark = useSetKhMark()
   const [tab, setTab] = useState('queues')
   const [addingQueue, setAddingQueue] = useState<KhQueueId | null>(null)
+  const [markingEntry, setMarkingEntry] = useState<{
+    queueKey: KhQueueId
+    entry: KhQueueEntry
+  } | null>(null)
   const canViewHistory = role === 'admin' || role === 'master'
   const canManageLimit =
     canViewHistory || hasOfficerPermission('kh.configure_limit')
@@ -88,14 +93,16 @@ export function KhQueuesPage() {
       onIssue={(queueKey, entryId) => issue.mutate({ queueKey, entryId })}
       onRemove={(queueKey, entryId) => remove.mutate({ queueKey, entryId })}
       onAddMember={(queueKey) => setAddingQueue(queueKey)}
-      onToggleMark={(_queueKey, entry) =>
-        setMark.mutate({
-          target: entry.userId
-            ? { kind: 'profile', userId: entry.userId }
-            : { kind: 'entry', entryId: entry.id },
-          marked: !entry.isMarked,
-        })
-      }
+      onToggleMark={(queueKey, entry, markId) => {
+        const target = entry.userId
+          ? { kind: 'profile' as const, userId: entry.userId }
+          : { kind: 'entry' as const, entryId: entry.id }
+        if (markId) {
+          setMark.mutate({ target, marked: false, markId })
+        } else {
+          setMarkingEntry({ queueKey, entry })
+        }
+      }}
       onRepeat={(queueKey, entryId, autoRejoin) =>
         repeat.mutateAsync({ queueKey, entryId, autoRejoin })
       }
@@ -200,6 +207,19 @@ export function KhQueuesPage() {
           onOpenChange={(open) => {
             if (!open) {
               setAddingQueue(null)
+            }
+          }}
+        />
+      ) : null}
+      {canViewHistory && markingEntry ? (
+        <KhSetMarkDialog
+          key={`${markingEntry.queueKey}:${markingEntry.entry.id}`}
+          queueKey={markingEntry.queueKey}
+          entry={markingEntry.entry}
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setMarkingEntry(null)
             }
           }}
         />

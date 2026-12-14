@@ -1178,17 +1178,23 @@ export type Database = {
         Row: {
           entry_id: number | null
           id: number
+          queue_key: string | null
+          title: string
           user_id: string | null
         }
         ComputedFields: never
         Insert: {
           entry_id?: number | null
           id?: never
+          queue_key?: string | null
+          title?: string
           user_id?: string | null
         }
         Update: {
           entry_id?: number | null
           id?: never
+          queue_key?: string | null
+          title?: string
           user_id?: string | null
         }
         Relationships: [

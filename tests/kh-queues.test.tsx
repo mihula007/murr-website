@@ -51,6 +51,48 @@ function renderBoard(
 }
 
 describe('KhQueueBoard', () => {
+  it('shows the mark title and removes only the selected mark', async () => {
+    const onToggleMark =
+      vi.fn<
+        (queueKey: KhQueueId, entry: KhQueueEntry, markId?: string) => void
+      >()
+    const markedEntry = {
+      ...entry('13', OTHER, 'Тест2'),
+      isMarked: true,
+      marks: [
+        { markId: '44', title: 'Проверить позже', scope: 'all' as const },
+        { markId: '45', title: 'Только по пет', scope: 'queue' as const },
+      ],
+    }
+    render(
+      <KhQueueBoard
+        queues={boardData({
+          summons: { items: [markedEntry], hasMore: false },
+        })}
+        accessRole="admin"
+        paging={{
+          hasMore: false,
+          loadingMore: false,
+          loadError: false,
+          onLoadMore: () => undefined,
+        }}
+        onJoin={() => undefined}
+        onLeave={() => undefined}
+        onIssue={() => undefined}
+        onToggleMark={onToggleMark}
+      />,
+    )
+
+    expect(screen.getByText('Проверить позже')).toBeInTheDocument()
+    expect(screen.getByText('Только по пет')).toBeInTheDocument()
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'Снять отметку «Проверить позже»: Тест2 в очереди «призывы»',
+      }),
+    )
+    expect(onToggleMark).toHaveBeenCalledWith('summons', markedEntry, '44')
+  })
+
   it('shows all fourteen approved queue titles and a free cell for each empty queue', () => {
     renderBoard()
 
@@ -565,10 +607,13 @@ describe('KhQueueBoard', () => {
     async (role) => {
       const onAddMember = vi.fn<(queueKey: KhQueueId) => void>()
       const onToggleMark =
-        vi.fn<(queueKey: KhQueueId, entry: KhQueueEntry) => void>()
+        vi.fn<
+          (queueKey: KhQueueId, entry: KhQueueEntry, markId?: string) => void
+        >()
       const markedEntry = {
         ...entry('22', OTHER, 'С пометкой'),
         isMarked: true,
+        marks: [{ markId: '23', title: 'Проверить', scope: 'all' as const }],
       }
       render(
         <KhQueueBoard
@@ -597,12 +642,12 @@ describe('KhQueueBoard', () => {
       )
       await userEvent.click(
         screen.getAllByRole('button', {
-          name: 'Снять отметку: С пометкой в очереди «призывы»',
+          name: 'Снять отметку «Проверить»: С пометкой в очереди «призывы»',
         })[0]!,
       )
 
       expect(onAddMember).toHaveBeenCalledWith('summons')
-      expect(onToggleMark).toHaveBeenCalledWith('summons', markedEntry)
+      expect(onToggleMark).toHaveBeenCalledWith('summons', markedEntry, '23')
     },
   )
 
@@ -611,7 +656,15 @@ describe('KhQueueBoard', () => {
       'member',
       boardData({
         summons: {
-          items: [{ ...entry('22', OTHER, 'С пометкой'), isMarked: true }],
+          items: [
+            {
+              ...entry('22', OTHER, 'С пометкой'),
+              isMarked: true,
+              marks: [
+                { markId: '23', title: 'Проверить', scope: 'all' as const },
+              ],
+            },
+          ],
           hasMore: false,
         },
       }),
@@ -623,7 +676,7 @@ describe('KhQueueBoard', () => {
     ).not.toBeInTheDocument()
     expect(
       screen.queryByRole('button', {
-        name: 'Снять отметку: С пометкой в очереди «призывы»',
+        name: 'Снять отметку «Проверить»: С пометкой в очереди «призывы»',
       }),
     ).not.toBeInTheDocument()
   })
