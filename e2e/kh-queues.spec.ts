@@ -45,6 +45,7 @@ async function addMark(
   nickname: string,
   title: string,
   scope: 'all' | 'queue',
+  canSelectScope = true,
 ) {
   await page
     .getByRole('button', {
@@ -52,7 +53,13 @@ async function addMark(
     })
     .click()
   await page.getByLabel('Название отметки').fill(title)
-  await page.getByLabel('Где показывать').selectOption(scope)
+  const scopeSelect = page.getByLabel('Где показывать')
+  if (canSelectScope) {
+    await scopeSelect.selectOption(scope)
+  } else {
+    expect(scope).toBe('queue')
+    await expect(scopeSelect).toBeDisabled()
+  }
   await page.getByRole('button', { name: 'Сохранить отметку' }).click()
 }
 
@@ -258,7 +265,14 @@ test('участник записывается в очередь, а масте
       name: `Поставить отметку: ${nicknameOnly} в очереди «диск»`,
     }),
   ).toBeVisible()
-  await addMark(adminPage, 'диск', nicknameOnly, 'Никовая запись', 'queue')
+  await addMark(
+    adminPage,
+    'диск',
+    nicknameOnly,
+    'Никовая запись',
+    'queue',
+    false,
+  )
   await adminPage.getByRole('tab', { name: 'Отметки' }).click()
   const markedProfile = adminPage
     .getByRole('listitem')
