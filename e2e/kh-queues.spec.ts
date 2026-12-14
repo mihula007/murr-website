@@ -415,7 +415,9 @@ test('участник записывается в очередь, а масте
     'Две недели назад',
     'Месяц назад',
   ]) {
-    await expect(masterPage.getByRole('button', { name: period })).toBeVisible()
+    await expect(
+      masterPage.getByRole('button', { name: period, exact: true }),
+    ).toBeVisible()
   }
   const today = await masterPage.getByLabel('По дату').inputValue()
   await masterPage.getByLabel('С даты').fill(today)
