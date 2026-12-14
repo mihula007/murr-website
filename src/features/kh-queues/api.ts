@@ -124,6 +124,13 @@ function useKhAction(route: string) {
         queryClient.invalidateQueries({ queryKey: ['kh', 'queues'] }),
         queryClient.invalidateQueries({ queryKey: ['kh', 'settings'] }),
         queryClient.invalidateQueries({ queryKey: ['kh', 'marks'] }),
+        ...(route === 'kh/issue'
+          ? [
+              queryClient.invalidateQueries({
+                queryKey: ['kh', 'history-columns'],
+              }),
+            ]
+          : []),
       ])
     },
     onSettled: (_data, _error, _input, context) =>

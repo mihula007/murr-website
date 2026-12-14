@@ -5,8 +5,10 @@ import {
   callApi,
   createMember,
   expectSignedIn,
+  seedMembers,
   signInUi,
   sql,
+  uniqueNickname,
 } from './supabase'
 
 async function signedIn(browser: Browser, email: string, width: number) {
@@ -45,6 +47,31 @@ test('участник записывается в очередь, а масте
   const admin = await createMember('admin')
   const master = await createMember('master')
   const manuallyAdded = await createMember('officer')
+  await seedMembers(26, 'khscroll')
+  const [lastScrollableMember] = await sql<{ nickname: string }[]>(
+    (db) => db`
+      select game_nickname as nickname
+      from app.profiles
+      where game_nickname like 'khscroll%'
+      order by game_nickname desc, id desc
+      limit 1
+    `,
+  )
+  const scrollTarget = lastScrollableMember!.nickname
+  const nicknameOnly = `~${uniqueNickname()}~`
+  await sql(
+    (db) => db`
+      with entries as (
+        insert into app.kh_queue_entries (queue_key, user_id, game_nickname)
+        values
+          ('summons', null, ${nicknameOnly}),
+          ('disc', null, ${nicknameOnly})
+        returning id, queue_key
+      )
+      insert into app.kh_queue_marks (entry_id)
+      select id from entries where queue_key = 'summons'
+    `,
+  )
 
   const memberPage = await signedIn(browser, member.email, 375)
   await expect(
@@ -98,6 +125,27 @@ test('участник записывается в очередь, а масте
   await expect(adminPage.getByLabel('С даты')).toBeVisible()
   const adminToday = await adminPage.getByLabel('По дату').inputValue()
   await adminPage.getByRole('tab', { name: 'Очередь' }).click()
+  await adminPage
+    .getByRole('button', { name: 'Добавить участника в очередь «призывы»' })
+    .click()
+  await adminPage.getByLabel('Поиск участника').fill('khscroll')
+  const scrollableMembers = adminPage.getByLabel(
+    'Прокручиваемый список: Участники для добавления',
+  )
+  await expect(scrollableMembers.getByRole('listitem').first()).toBeVisible()
+  await scrollableMembers.evaluate((element) => {
+    element.scrollTop = element.scrollHeight
+  })
+  await adminPage
+    .getByRole('button', {
+      name: `Добавить ${scrollTarget}`,
+    })
+    .click()
+  await expect(
+    adminPage
+      .getByRole('list', { name: 'Очередь КХ: призывы' })
+      .getByText(scrollTarget, { exact: true }),
+  ).toBeVisible()
   await memberPage.getByRole('button', { name: /^призывы/ }).click()
   await memberPage
     .getByRole('checkbox', { name: 'После выдачи снова встать в очередь' })
@@ -170,17 +218,17 @@ test('участник записывается в очередь, а масте
   ).toBeVisible()
   await expect(
     adminPage.getByRole('button', {
-      name: 'Снять отметку: ~KiCa~ в очереди «призывы»',
+      name: `Снять отметку: ${nicknameOnly} в очереди «призывы»`,
     }),
   ).toBeVisible()
   await expect(
     adminPage.getByRole('button', {
-      name: 'Поставить отметку: ~KiCa~ в очереди «диск»',
+      name: `Поставить отметку: ${nicknameOnly} в очереди «диск»`,
     }),
   ).toBeVisible()
   await adminPage
     .getByRole('button', {
-      name: 'Поставить отметку: ~KiCa~ в очереди «диск»',
+      name: `Поставить отметку: ${nicknameOnly} в очереди «диск»`,
     })
     .click()
   await adminPage.getByRole('tab', { name: 'Отметки' }).click()
@@ -190,13 +238,13 @@ test('участник записывается в очередь, а масте
   await expect(markedProfile.getByText('высший выкуп, пет')).toBeVisible()
   const nicknameMarks = adminPage
     .getByRole('listitem')
-    .filter({ hasText: '~KiCa~' })
+    .filter({ hasText: nicknameOnly })
   await expect(nicknameMarks).toHaveCount(2)
   await expect(nicknameMarks.filter({ hasText: 'призывы' })).toBeVisible()
   await expect(nicknameMarks.filter({ hasText: 'диск' })).toBeVisible()
   await nicknameMarks
     .filter({ hasText: 'диск' })
-    .getByRole('button', { name: 'Снять отметку: ~KiCa~' })
+    .getByRole('button', { name: `Снять отметку: ${nicknameOnly}` })
     .click()
   await expect(nicknameMarks.filter({ hasText: 'диск' })).toHaveCount(0)
   await expect(nicknameMarks.filter({ hasText: 'призывы' })).toHaveCount(1)

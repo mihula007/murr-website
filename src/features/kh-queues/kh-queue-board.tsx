@@ -115,7 +115,7 @@ export function KhQueueBoard({
       <div
         data-queue-entry
         {...(entry.userId === userId ? { 'data-own-entry': '' } : {})}
-        className={`group/kh-entry grid min-h-9 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-0.5 rounded-lg border border-border-strong/80 bg-linear-145/srgb from-surface-inset/75 to-card/65 px-1 py-1 shadow-md backdrop-blur-[2px] transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-px hover:border-primary/70 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:transform-none ${entry.userId === userId ? 'bg-item-highlight! border-2! border-highlight! ring-2 ring-highlight' : ''}`}
+        className={`group/kh-entry grid min-h-9 min-w-0 grid-cols-1 items-center gap-y-1 rounded-lg border border-border-strong/80 bg-linear-145/srgb from-surface-inset/75 to-card/65 px-1 py-1 shadow-md backdrop-blur-[2px] transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-px hover:border-primary/70 hover:shadow-lg motion-reduce:transition-none motion-reduce:hover:transform-none ${entry.userId === userId ? 'bg-item-highlight! border-2! border-highlight! ring-2 ring-highlight' : ''}`}
       >
         <span data-entry-primary className="min-w-0 text-left">
           <span
@@ -128,9 +128,9 @@ export function KhQueueBoard({
         {hasControls ? (
           <span
             data-entry-controls
-            className="flex min-h-6 items-center justify-end gap-0.5"
+            className="flex min-h-6 w-full min-w-0 items-center justify-end gap-0.5"
           >
-            <span className="flex items-center gap-0.5">
+            <span className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-0.5">
               {canIssue ? (
                 <Button
                   type="button"
@@ -392,7 +392,7 @@ export function KhQueueBoard({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon"
+                    size="sm"
                     className="absolute top-1/2 right-8 z-20 h-8 -translate-y-1/2 gap-1 px-2 text-[10px] text-highlight"
                     aria-label={`Добавить участника в очередь «${KH_QUEUE_LABELS[queueKey]}»`}
                     title="Добавить участника"

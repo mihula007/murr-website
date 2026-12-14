@@ -835,6 +835,9 @@ describe('kh queue management', () => {
     const first = await createProfiledUser(db, 'member')
     const target = await createProfiledUser(db, 'officer')
     const limited = await createProfiledUser(db, 'admin')
+    const masterTarget = await createProfiledUser(db, 'master')
+    const applicantTarget = await createProfiledUser(db, 'applicant')
+    const readerTarget = await createProfiledUser(db, 'reader')
     const adminActor = await actorOf(db, admin.id)
     const firstEntry = await joinKhQueue(deps, await actorOf(db, first.id), {
       queueKey: 'summons',
@@ -875,6 +878,44 @@ describe('kh queue management', () => {
         userId: limited.id,
       }),
     ).rejects.toMatchObject({ code: 'state_conflict' })
+
+    for (const ineligible of [masterTarget, applicantTarget, readerTarget]) {
+      await expect(
+        addKhQueueMember(deps, adminActor, {
+          queueKey: 'kh_hands',
+          userId: ineligible.id,
+        }),
+      ).rejects.toMatchObject({ code: 'state_conflict' })
+    }
+  })
+
+  it('serializes a manual add and a self join against one shared queue limit', async () => {
+    const admin = await createProfiledUser(db, 'admin')
+    const member = await createProfiledUser(db, 'member')
+    const adminActor = await actorOf(db, admin.id)
+    const memberActor = await actorOf(db, member.id)
+    await setKhQueueLimit(deps, adminActor, { maxActiveQueues: 1 })
+
+    const results = await Promise.allSettled([
+      addKhQueueMember(deps, adminActor, {
+        queueKey: 'summons',
+        userId: member.id,
+      }),
+      joinKhQueue(deps, memberActor, { queueKey: 'pet' }),
+    ])
+
+    expect(
+      results.filter((result) => result.status === 'fulfilled'),
+    ).toHaveLength(1)
+    expect(
+      results.filter((result) => result.status === 'rejected'),
+    ).toHaveLength(1)
+    const rows = await db
+      .selectFrom('app.kh_queue_entries')
+      .select(['queue_key'])
+      .where('user_id', '=', member.id)
+      .execute()
+    expect(rows).toHaveLength(1)
   })
 
   it('shares profile marks across queues and keeps nickname marks with one entry', async () => {
@@ -998,6 +1039,27 @@ describe('kh queue management', () => {
     })
     marks = await listKhQueueMarks(deps, adminActor)
     expect(marks.items.some((item) => item.kind === 'entry')).toBe(false)
+  })
+
+  it('lets staff mark an existing queue entry after its owner becomes a master', async () => {
+    const admin = await createProfiledUser(db, 'admin')
+    const adminActor = await actorOf(db, admin.id)
+    const member = await createProfiledUser(db, 'member')
+    const memberActor = await actorOf(db, member.id)
+    const entry = await joinKhQueue(deps, memberActor, { queueKey: 'summons' })
+    await setRole(deps, adminActor, { userId: member.id, role: 'master' })
+
+    await setKhQueueMark(deps, adminActor, {
+      target: { kind: 'profile', userId: member.id },
+      marked: true,
+    })
+
+    expect(
+      (
+        await listKhQueues(deps, await actorOf(db, member.id), {})
+      ).queues.summons.items.find((item) => item.id === entry.entryId)
+        ?.isMarked,
+    ).toBe(true)
   })
 
   it('denies queue-management operations to roles without staff access', async () => {

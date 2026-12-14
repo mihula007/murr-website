@@ -4,7 +4,7 @@ import { KH_QUEUE_IDS, KH_QUEUE_LABELS, type KhQueueId } from '@contracts/kh'
 import { utcToMoscow } from '@contracts/moscow-time'
 import { ErrorState } from '@/components/states/error-state'
 import { LoadingState } from '@/components/states/loading-state'
-import { VirtualList, pagingOf } from '@/components/virtual-list'
+import { ScrollableVirtualList, pagingOf } from '@/components/virtual-list'
 import { Card } from '@/components/ui/surfaces'
 import { useKhRewardHistoryColumns } from './api'
 
@@ -40,7 +40,7 @@ export function KhHistoryPanel() {
       )
     }
     return (
-      <VirtualList
+      <ScrollableVirtualList
         items={queue.items}
         getKey={(item) => item.id}
         renderItem={(item) => (
@@ -50,8 +50,9 @@ export function KhHistoryPanel() {
         )}
         label={`История КХ: ${KH_QUEUE_LABELS[queueKey]}`}
         estimateSize={42}
+        viewportRows={20}
+        viewportHeight="min(70dvh, 760px)"
         paging={{ ...paging, hasMore: queue.hasMore }}
-        preserveWindowPositionOnResize={false}
         gap="sm"
       />
     )

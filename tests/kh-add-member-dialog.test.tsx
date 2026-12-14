@@ -112,12 +112,22 @@ describe('KhAddMemberDialog', () => {
     })
     const { client } = renderDialog()
 
+    const scrollableMembers = await screen.findByLabelText(
+      'Прокручиваемый список: Участники для добавления',
+    )
+    expect(scrollableMembers).toHaveAttribute('data-viewport-rows', '7')
     await screen.findByRole('button', { name: 'Добавить Участник 1' })
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Показать ещё' }),
+    )
     await waitFor(() =>
       expect(mocks.callApi).toHaveBeenCalledWith(
         'kh/eligible-members',
         expect.objectContaining({ cursor: 'page-1' }),
       ),
+    )
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Показать ещё' }),
     )
     await waitFor(() =>
       expect(mocks.callApi).toHaveBeenCalledWith(

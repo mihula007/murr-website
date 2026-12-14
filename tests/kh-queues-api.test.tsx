@@ -14,6 +14,7 @@ import { AppError } from '@/lib/errors'
 import {
   useJoinKhQueue,
   useLeaveKhQueue,
+  useIssueKhReward,
   useKhEligibleMembers,
   useKhMarks,
   useAddKhQueueMember,
@@ -66,6 +67,18 @@ function RepeatAction() {
       }
     >
       Повторять
+    </button>
+  )
+}
+
+function IssueAction() {
+  const issue = useIssueKhReward()
+  return (
+    <button
+      type="button"
+      onClick={() => issue.mutate({ queueKey: 'summons', entryId: '1' })}
+    >
+      Выдать
     </button>
   )
 }
@@ -187,6 +200,27 @@ afterEach(() => {
 })
 
 describe('КХ queue actions', () => {
+  it('refreshes previously loaded history after issuing a reward', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    })
+    const historyKey = ['kh', 'history-columns', '2026-11-01', '2026-11-30']
+    client.setQueryData(historyKey, { pages: [], pageParams: [] })
+    mocks.callApi.mockResolvedValue({ ok: true })
+    render(
+      <QueryClientProvider client={client}>
+        <IssueAction />
+      </QueryClientProvider>,
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'Выдать' }))
+
+    await waitFor(() =>
+      expect(client.getQueryState(historyKey)?.isInvalidated).toBe(true),
+    )
+    client.clear()
+  })
+
   it('updates automatic rejoin immediately while saving', async () => {
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false } },

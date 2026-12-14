@@ -13,7 +13,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { LoadingState } from '@/components/states/loading-state'
 import { ErrorState } from '@/components/states/error-state'
-import { VirtualList, pagingOf } from '@/components/virtual-list'
+import { ScrollableVirtualList, pagingOf } from '@/components/virtual-list'
 import { KH_QUEUE_LABELS } from '@contracts/kh'
 import { useAddKhQueueMember, useKhEligibleMembers } from './api'
 
@@ -94,7 +94,7 @@ export function KhAddMemberDialog({
             Участники не найдены
           </p>
         ) : (
-          <VirtualList
+          <ScrollableVirtualList
             items={items}
             getKey={(member) => member.userId}
             renderItem={(member) => (
@@ -121,8 +121,9 @@ export function KhAddMemberDialog({
             )}
             label="Участники для добавления"
             estimateSize={54}
+            viewportRows={7}
+            viewportHeight="min(48dvh, 384px)"
             paging={pagingOf(members)}
-            preserveWindowPositionOnResize={false}
           />
         )}
 

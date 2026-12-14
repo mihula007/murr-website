@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KH_QUEUE_IDS } from '@contracts/kh'
@@ -11,23 +11,38 @@ vi.mock('@/features/kh-queues/api', () => ({
     vi.fn<(dateFrom: string, dateTo: string) => unknown>(),
 }))
 vi.mock('@/components/virtual-list', () => ({
-  VirtualList: ({
+  ScrollableVirtualList: ({
     items,
     getKey,
     renderItem,
     label,
+    viewportRows,
+    paging,
   }: {
     items: KhRewardHistoryRow[]
     getKey: (item: KhRewardHistoryRow) => string
     renderItem: (item: KhRewardHistoryRow) => React.ReactNode
     label: string
+    viewportRows: number
+    paging: {
+      hasMore: boolean
+      onLoadMore: () => void
+    }
   }) => (
-    <section aria-label={`Прокручиваемый список: ${label}`}>
+    <section
+      aria-label={`Прокручиваемый список: ${label}`}
+      data-viewport-rows={viewportRows}
+    >
       <ul aria-label={label}>
         {items.map((item) => (
           <li key={getKey(item)}>{renderItem(item)}</li>
         ))}
       </ul>
+      {paging.hasMore ? (
+        <button type="button" onClick={paging.onLoadMore}>
+          Показать ещё
+        </button>
+      ) : null}
     </section>
   ),
   pagingOf: () => ({
@@ -66,10 +81,13 @@ function row(
   }
 }
 
-function result(data?: HistoryData, options: { isError?: boolean } = {}) {
+function result(
+  data?: HistoryData,
+  options: { isError?: boolean; hasNextPage?: boolean } = {},
+) {
   return {
     data,
-    hasNextPage: false,
+    hasNextPage: options.hasNextPage ?? false,
     isFetchingNextPage: false,
     isFetchNextPageError: false,
     fetchNextPage: vi.fn<() => Promise<unknown>>().mockResolvedValue(undefined),
@@ -119,6 +137,24 @@ describe('KhHistoryPanel', () => {
     expect(mobileQueue).toHaveAttribute('aria-expanded', 'false')
     await userEvent.click(mobileQueue)
     expect(mobileQueue).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('keeps continuation inside each reward column after the first page', () => {
+    const data = emptyHistory()
+    data.summons.items = Array.from({ length: 20 }, (_, index) =>
+      row(String(index + 1), 'summons', `Участник${index + 1}`),
+    )
+    data.summons.hasMore = true
+    mockHistory.mockReturnValue(result(data, { hasNextPage: true }))
+    render(<KhHistoryPanel />)
+
+    const summons = screen.getByLabelText(
+      'Прокручиваемый список: История КХ: призывы',
+    )
+    expect(summons).toHaveAttribute('data-viewport-rows', '20')
+    expect(
+      within(summons).getByRole('button', { name: 'Показать ещё' }),
+    ).toBeInTheDocument()
   })
 
   it('shows an empty period and supports retry when loading fails', async () => {

@@ -72,19 +72,25 @@ select throws_ok(
   '23505', null, 'повторная отметка профиля отклоняется'
 );
 
+insert into app.kh_queue_entries (queue_key, user_id, game_nickname)
+values ('pet', null, 'НикБезАккаунта');
+
 insert into app.kh_queue_marks (entry_id)
 select id from app.kh_queue_entries
-where user_id = '00000000-0000-0000-0000-000000000125';
+where user_id is null and game_nickname = 'НикБезАккаунта';
 
 select throws_ok(
   $$insert into app.kh_queue_marks (entry_id)
     select id from app.kh_queue_entries
-    where user_id = '00000000-0000-0000-0000-000000000125'$$,
+    where user_id is null and game_nickname = 'НикБезАккаунта'$$,
   '23505', null, 'повторная отметка записи по нику отклоняется'
 );
 
 delete from app.kh_queue_entries
 where user_id = '00000000-0000-0000-0000-000000000125';
+
+delete from app.kh_queue_entries
+where user_id is null and game_nickname = 'НикБезАккаунта';
 
 select is(
   (select count(*)::int from app.kh_queue_marks where entry_id is not null),

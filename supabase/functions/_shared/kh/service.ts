@@ -206,10 +206,7 @@ export async function setKhQueueMark(
       const { userId } = input.target
       if (input.marked) {
         const profile = await khQueueRepository.profileForMark(tx, userId)
-        if (
-          !profile ||
-          !JOIN_ROLES.some((role) => role === profile.access_role)
-        ) {
+        if (!profile) {
           throw new ApiError('state_conflict')
         }
         if (!(await khQueueRepository.hasProfileMark(tx, userId))) {

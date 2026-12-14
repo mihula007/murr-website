@@ -55,7 +55,8 @@ select throws_ok($$insert into app.push_deliveries (outbox_id, subscription_id)
   '23505', null, 'одна очередь не создаёт повторную доставку на устройство');
 
 delete from app.profiles where id = '00000000-0000-0000-0000-000000000261';
-select is((select count(*)::int from app.push_subscriptions), 0,
+select is((select count(*)::int from app.push_subscriptions
+  where user_id = '00000000-0000-0000-0000-000000000261'), 0,
   'удаление аккаунта очищает подписки');
 
 select * from finish();

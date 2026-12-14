@@ -334,7 +334,7 @@ describe('KhQueueBoard', () => {
   })
 
   it.each(['member', 'officer'] as const)(
-    'keeps the repeat checkbox at the right of the nickname for a %s',
+    'keeps the repeat checkbox below the nickname for a %s',
     async (role) => {
       const onRepeat =
         vi.fn<
@@ -367,6 +367,7 @@ describe('KhQueueBoard', () => {
       })[0]!
       const cell = checkbox.closest('[data-queue-entry]')
       expect(cell).toHaveClass('grid')
+      expect(cell).toHaveClass('grid-cols-1')
       const primary = cell?.querySelector<HTMLElement>('[data-entry-primary]')
       const nickname = cell?.querySelector<HTMLElement>('[data-entry-nickname]')
       const controls = cell?.querySelector('[data-entry-controls]')
@@ -412,7 +413,7 @@ describe('KhQueueBoard', () => {
     const cell = screen
       .getByRole('button', { name: 'Удалить Тест2 из очереди «призывы»' })
       .closest('[data-queue-entry]')
-    expect(cell).toHaveClass('grid-cols-[minmax(0,1fr)_auto]')
+    expect(cell).toHaveClass('grid-cols-1')
     expect(cell?.querySelector('[data-entry-nickname]')).toHaveClass(
       'text-left',
     )
@@ -425,6 +426,45 @@ describe('KhQueueBoard', () => {
       })[0]!,
     )
     expect(onRemove).toHaveBeenCalledWith('summons', '8')
+  })
+
+  it('wraps all controls below a long nickname in narrow reward columns', () => {
+    const queues = boardData({
+      summons: {
+        items: [entry('81', SELF, 'ОченьДлинныйИгровойНикБезПробелов')],
+        hasMore: false,
+      },
+    })
+    renderBoard('admin', queues)
+
+    const issue = screen.getAllByRole('button', {
+      name: 'Отметить выдачу: ОченьДлинныйИгровойНикБезПробелов в очереди «призывы»',
+    })[0]!
+    const cell = issue.closest('[data-queue-entry]')
+    const primary = cell?.querySelector('[data-entry-primary]')
+    const nickname = cell?.querySelector('[data-entry-nickname]')
+    const controls = cell?.querySelector('[data-entry-controls]')
+
+    expect(cell).toHaveClass('grid-cols-1')
+    expect(primary).toHaveClass('min-w-0')
+    expect(nickname).toHaveClass('break-all')
+    expect(controls).toHaveClass('w-full')
+    expect(controls?.querySelector('.flex')).toHaveClass('flex-wrap')
+    expect(
+      within(cell as HTMLElement).getByRole('button', {
+        name: 'Поставить отметку: ОченьДлинныйИгровойНикБезПробелов в очереди «призывы»',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      within(cell as HTMLElement).getByRole('button', {
+        name: 'Убрать ОченьДлинныйИгровойНикБезПробелов из очереди «призывы»',
+      }),
+    ).toBeInTheDocument()
+    expect(
+      within(cell as HTMLElement).getByRole('checkbox', {
+        name: 'После выдачи снова встать в очередь',
+      }),
+    ).toBeInTheDocument()
   })
 
   it('removes free cells and their space when the participant limit is full', () => {
@@ -515,9 +555,7 @@ describe('KhQueueBoard', () => {
     const checkbox = screen.getByRole('checkbox', {
       name: 'После выдачи снова встать в очередь',
     })
-    expect(checkbox.closest('[data-queue-entry]')).toHaveClass(
-      'grid-cols-[minmax(0,1fr)_auto]',
-    )
+    expect(checkbox.closest('[data-queue-entry]')).toHaveClass('grid-cols-1')
     await userEvent.click(checkbox)
     expect(onRepeat).toHaveBeenCalledWith('summons', '11', true)
   })
