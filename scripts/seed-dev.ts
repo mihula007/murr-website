@@ -273,6 +273,7 @@ const APP_TABLES = [
   'board_sessions',
   'character_stat_history',
   'kh_reward_history',
+  'kh_queue_marks',
   'kh_queue_rejoin_waitlist',
   'kh_queue_entries',
   'kh_queue_settings',
@@ -582,7 +583,7 @@ const importedQueueNicknames = {
     'RMKYN',
   ],
   kh_passes: ['Мускат', 'RMKYN', 'Miracle'],
-  disc: ['batasay'],
+  disc: ['batasay', '~KiCa~'],
   pet: ['P@ndor@'],
 } as const
 const importedQueueEntries = Object.entries(importedQueueNicknames).flatMap(
@@ -639,6 +640,20 @@ await insert('kh_queue_entries', [
       ]
     : []),
 ])
+if (demoMember) {
+  await insert('kh_queue_marks', [{ user_id: demoMember.id }])
+}
+const markedNicknameEntries = await sql<{ id: string }[]>`
+  select id::text as id
+  from app.kh_queue_entries
+  where queue_key = 'summons'
+    and user_id is null
+    and game_nickname = '~KiCa~'
+  limit 1
+`
+if (markedNicknameEntries[0]) {
+  await insert('kh_queue_marks', [{ entry_id: markedNicknameEntries[0].id }])
+}
 if (demoMember) {
   await insert('kh_queue_rejoin_waitlist', [
     {

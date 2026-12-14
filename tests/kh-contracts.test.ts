@@ -2,10 +2,16 @@ import { describe, expect, it } from 'vitest'
 import {
   KH_QUEUE_IDS,
   KH_QUEUE_LABELS,
+  khEligibleMembersRequestSchema,
+  khEligibleMembersResponseSchema,
+  khHistoryColumnsRequestSchema,
+  khHistoryColumnsResponseSchema,
+  khQueueAddSchema,
   khQueueEntryActionSchema,
   khQueueKeySchema,
   khQueuesRequestSchema,
   khQueuesResponseSchema,
+  khSetMarkSchema,
 } from '../supabase/functions/_shared/contracts/kh.ts'
 
 describe('KH queue contracts', () => {
@@ -108,5 +114,111 @@ describe('KH queue contracts', () => {
         queues: { ...queues, summons: { items: [], nextCursor: '' } },
       }).success,
     ).toBe(false)
+  })
+
+  it('accepts eligible queue roles and rejects roles outside the clan roster', () => {
+    const request = khEligibleMembersRequestSchema.safeParse({
+      search: 'Ник',
+      cursor: 'eyJpZCI6IjIifQ',
+    })
+    expect(request.success).toBe(true)
+    expect(
+      khEligibleMembersResponseSchema.safeParse({
+        items: [
+          {
+            userId: '00000000-0000-4000-8000-000000000001',
+            gameNickname: 'Ник',
+            role: 'member',
+          },
+          {
+            userId: '00000000-0000-4000-8000-000000000002',
+            gameNickname: 'Офицер',
+            role: 'officer',
+          },
+          {
+            userId: '00000000-0000-4000-8000-000000000003',
+            gameNickname: 'Админ',
+            role: 'admin',
+          },
+        ],
+        nextCursor: null,
+      }).success,
+    ).toBe(true)
+    expect(
+      khEligibleMembersResponseSchema.safeParse({
+        items: [
+          {
+            userId: '00000000-0000-4000-8000-000000000004',
+            gameNickname: 'Кандидат',
+            role: 'candidate',
+          },
+        ],
+        nextCursor: null,
+      }).success,
+    ).toBe(false)
+  })
+
+  it('validates manual addition and both mark target kinds', () => {
+    expect(
+      khQueueAddSchema.safeParse({
+        queueKey: 'summons',
+        userId: '00000000-0000-4000-8000-000000000001',
+      }).success,
+    ).toBe(true)
+    expect(
+      khQueueAddSchema.safeParse({
+        queueKey: 'summons',
+        userId: 'not-a-uuid',
+      }).success,
+    ).toBe(false)
+
+    expect(
+      khSetMarkSchema.safeParse({
+        target: {
+          kind: 'profile',
+          userId: '00000000-0000-4000-8000-000000000001',
+        },
+        marked: true,
+      }).success,
+    ).toBe(true)
+    expect(
+      khSetMarkSchema.safeParse({
+        target: { kind: 'entry', entryId: '42' },
+        marked: false,
+      }).success,
+    ).toBe(true)
+    expect(
+      khSetMarkSchema.safeParse({
+        target: { kind: 'entry', entryId: '0' },
+        marked: true,
+      }).success,
+    ).toBe(false)
+  })
+
+  it('accepts independent date-range cursors for all history columns', () => {
+    expect(
+      khHistoryColumnsRequestSchema.safeParse({
+        dateFrom: '2026-12-01',
+        dateTo: '2026-12-14',
+        cursors: { summons: 'eyJpZCI6IjIifQ', pet: 'eyJpZCI6IjMifQ' },
+      }).success,
+    ).toBe(true)
+    expect(
+      khHistoryColumnsRequestSchema.safeParse({
+        cursors: { unknown: 'eyJpZCI6IjIifQ' },
+      }).success,
+    ).toBe(false)
+    expect(
+      khHistoryColumnsRequestSchema.safeParse({
+        dateFrom: '2026-12-15',
+        dateTo: '2026-12-14',
+      }).success,
+    ).toBe(false)
+
+    const emptyPage = { items: [], nextCursor: null }
+    const queues = Object.fromEntries(KH_QUEUE_IDS.map((id) => [id, emptyPage]))
+    expect(khHistoryColumnsResponseSchema.safeParse({ queues }).success).toBe(
+      true,
+    )
   })
 })

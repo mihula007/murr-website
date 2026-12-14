@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, Plus, X, Check } from 'lucide-react'
+import { Bookmark, ChevronDown, Plus, UserPlus, X, Check } from 'lucide-react'
 import {
   KH_QUEUE_IDS,
   KH_QUEUE_LABELS,
@@ -30,6 +30,8 @@ type KhQueueBoardProps = {
   onLeave: (queueKey: KhQueueId, entryId: string) => void
   onIssue: (queueKey: KhQueueId, entryId: string) => void
   onRemove?: (queueKey: KhQueueId, entryId: string) => void
+  onAddMember?: (queueKey: KhQueueId) => void
+  onToggleMark?: (queueKey: KhQueueId, entry: KhQueueEntry) => void
   onRepeat?: (
     queueKey: KhQueueId,
     entryId: string,
@@ -52,6 +54,8 @@ export function KhQueueBoard({
   onLeave,
   onIssue,
   onRemove = () => undefined,
+  onAddMember = () => undefined,
+  onToggleMark = () => undefined,
   onRepeat = () => undefined,
   maxActiveQueues = 14,
   activeQueueCount = 0,
@@ -70,6 +74,7 @@ export function KhQueueBoard({
     accessRole === 'admin'
   const canIssue = accessRole === 'master' || accessRole === 'admin'
   const canRemove = accessRole === 'master' || accessRole === 'admin'
+  const canManageQueue = canIssue
   const canReserveCell = (queueKey: KhQueueId) =>
     canJoin &&
     (!limitedQueueKeys.includes(queueKey) ||
@@ -136,6 +141,23 @@ export function KhQueueBoard({
                   onClick={() => onIssue(queueKey, entry.id)}
                 >
                   <Check aria-hidden="true" size={15} />
+                </Button>
+              ) : null}
+              {canManageQueue ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className={`size-5 shrink-0 transition-[transform,background] duration-200 hover:scale-110 hover:bg-secondary motion-reduce:transition-none motion-reduce:hover:transform-none ${entry.isMarked ? 'text-highlight' : 'text-muted-foreground'}`}
+                  aria-label={`${entry.isMarked ? 'Снять' : 'Поставить'} отметку: ${entry.gameNickname} в очереди «${label}»`}
+                  aria-pressed={entry.isMarked}
+                  title={`${entry.isMarked ? 'Снять' : 'Поставить'} отметку`}
+                  onClick={() => onToggleMark(queueKey, entry)}
+                >
+                  <Bookmark
+                    aria-hidden="true"
+                    className={`size-[14px] ${entry.isMarked ? 'fill-current' : ''}`}
+                  />
                 </Button>
               ) : null}
               {entry.userId === userId ? (
@@ -248,6 +270,19 @@ export function KhQueueBoard({
           <span className="min-w-0 break-words drop-shadow-sm">
             {KH_QUEUE_LABELS[queueKey]}
           </span>
+          {canManageQueue ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="size-7 shrink-0 text-muted-foreground hover:text-highlight"
+              aria-label={`Добавить участника в очередь «${KH_QUEUE_LABELS[queueKey]}»`}
+              title="Добавить участника"
+              onClick={() => onAddMember(queueKey)}
+            >
+              <UserPlus aria-hidden="true" className="size-4" />
+            </Button>
+          ) : null}
         </h2>
         <VirtualList
           items={cellsInQueue(queueKey)}
@@ -353,6 +388,20 @@ export function KhQueueBoard({
                   className="absolute inset-0 z-10 size-full rounded-xl bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
                   onClick={() => setExpandedQueue(isExpanded ? null : queueKey)}
                 />
+                {canManageQueue ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="absolute top-1/2 right-8 z-20 h-8 -translate-y-1/2 gap-1 px-2 text-[10px] text-highlight"
+                    aria-label={`Добавить участника в очередь «${KH_QUEUE_LABELS[queueKey]}»`}
+                    title="Добавить участника"
+                    onClick={() => onAddMember(queueKey)}
+                  >
+                    <UserPlus aria-hidden="true" className="size-4" />
+                    Добавить
+                  </Button>
+                ) : null}
               </div>
               {isExpanded ? (
                 <div

@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/states/page-header'
 import { pagingOf } from '@/components/virtual-list'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSession } from '@/features/auth/session'
+import type { KhQueueId } from '@contracts/kh'
 import {
   useIssueKhReward,
   useJoinKhQueue,
@@ -15,12 +16,15 @@ import {
   useLeaveKhQueue,
   useKhQueueSettings,
   useRemoveKhQueueEntry,
+  useSetKhMark,
   useSetKhQueueLimit,
   useSetKhQueueRepeat,
 } from './api'
+import { KhAddMemberDialog } from './kh-add-member-dialog'
 import { KhQueueBoard, type KhQueueBoardData } from './kh-queue-board'
 import { KhHistoryPanel } from './kh-history-panel'
 import { KhManagementPanel } from './kh-management-panel'
+import { KhMarksPanel } from './kh-marks-panel'
 
 export function KhQueuesPage() {
   const { role, hasOfficerPermission } = useAccess()
@@ -33,7 +37,9 @@ export function KhQueuesPage() {
   const remove = useRemoveKhQueueEntry()
   const repeat = useSetKhQueueRepeat()
   const setLimit = useSetKhQueueLimit()
+  const setMark = useSetKhMark()
   const [tab, setTab] = useState('queues')
+  const [addingQueue, setAddingQueue] = useState<KhQueueId | null>(null)
   const canViewHistory = role === 'admin' || role === 'master'
   const canManageLimit =
     canViewHistory || hasOfficerPermission('kh.configure_limit')
@@ -81,6 +87,15 @@ export function KhQueuesPage() {
       onLeave={(queueKey, entryId) => leave.mutate({ queueKey, entryId })}
       onIssue={(queueKey, entryId) => issue.mutate({ queueKey, entryId })}
       onRemove={(queueKey, entryId) => remove.mutate({ queueKey, entryId })}
+      onAddMember={(queueKey) => setAddingQueue(queueKey)}
+      onToggleMark={(_queueKey, entry) =>
+        setMark.mutate({
+          target: entry.userId
+            ? { kind: 'profile', userId: entry.userId }
+            : { kind: 'entry', entryId: entry.id },
+          marked: !entry.isMarked,
+        })
+      }
       onRepeat={(queueKey, entryId, autoRejoin) =>
         repeat.mutateAsync({ queueKey, entryId, autoRejoin })
       }
@@ -162,6 +177,7 @@ export function KhQueuesPage() {
               <TabsList aria-label="Раздел КХ" className="max-w-full border-0">
                 <TabsTrigger value="queues">Очередь</TabsTrigger>
                 <TabsTrigger value="history">История выдачи</TabsTrigger>
+                <TabsTrigger value="marks">Отметки</TabsTrigger>
               </TabsList>
             </div>,
           )}
@@ -169,10 +185,25 @@ export function KhQueuesPage() {
           <TabsContent value="history">
             <KhHistoryPanel />
           </TabsContent>
+          <TabsContent value="marks">
+            <KhMarksPanel />
+          </TabsContent>
         </Tabs>
       ) : (
         queueBoard
       )}
+      {canViewHistory && addingQueue ? (
+        <KhAddMemberDialog
+          key={addingQueue}
+          queueKey={addingQueue}
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setAddingQueue(null)
+            }
+          }}
+        />
+      ) : null}
     </div>
   )
 }

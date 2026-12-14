@@ -1174,6 +1174,40 @@ export type Database = {
           },
         ]
       }
+      kh_queue_marks: {
+        Row: {
+          entry_id: number | null
+          id: number
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          entry_id?: number | null
+          id?: never
+          user_id?: string | null
+        }
+        Update: {
+          entry_id?: number | null
+          id?: never
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'kh_queue_marks_entry_id_fkey'
+            columns: ['entry_id']
+            isOneToOne: false
+            referencedRelation: 'kh_queue_entries'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'kh_queue_marks_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       kh_queue_rejoin_waitlist: {
         Row: {
           game_nickname: string

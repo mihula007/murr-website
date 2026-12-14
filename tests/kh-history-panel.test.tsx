@@ -1,31 +1,28 @@
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KH_QUEUE_IDS } from '@contracts/kh'
-import type { KhRewardHistoryRow } from '@contracts/kh'
+import type { KhQueueId, KhRewardHistoryRow } from '@contracts/kh'
 import { KhHistoryPanel } from '@/features/kh-queues/kh-history-panel'
-import { useKhRewardHistory } from '@/features/kh-queues/api'
+import { useKhRewardHistoryColumns } from '@/features/kh-queues/api'
 
 vi.mock('@/features/kh-queues/api', () => ({
-  useKhRewardHistory: vi.fn<(dateFrom: string, dateTo: string) => unknown>(),
+  useKhRewardHistoryColumns:
+    vi.fn<(dateFrom: string, dateTo: string) => unknown>(),
 }))
 vi.mock('@/components/virtual-list', () => ({
-  ScrollableVirtualList: ({
+  VirtualList: ({
     items,
     getKey,
     renderItem,
     label,
-    viewportRows,
   }: {
     items: KhRewardHistoryRow[]
     getKey: (item: KhRewardHistoryRow) => string
     renderItem: (item: KhRewardHistoryRow) => React.ReactNode
     label: string
-    viewportRows: number
   }) => (
-    <section
-      aria-label={`Прокручиваемый список: ${label}`}
-      data-viewport-rows={viewportRows}
-    >
+    <section aria-label={`Прокручиваемый список: ${label}`}>
       <ul aria-label={label}>
         {items.map((item) => (
           <li key={getKey(item)}>{renderItem(item)}</li>
@@ -33,30 +30,53 @@ vi.mock('@/components/virtual-list', () => ({
       </ul>
     </section>
   ),
+  pagingOf: () => ({
+    hasMore: false,
+    loadingMore: false,
+    loadError: false,
+    onLoadMore: () => undefined,
+  }),
 }))
 
-const mockHistory = vi.mocked(useKhRewardHistory)
+const mockHistory = vi.mocked(useKhRewardHistoryColumns)
 
-function result(
-  items: Array<{
-    id: string
-    queueKey: (typeof KH_QUEUE_IDS)[number]
-    rewardName: string
-    userId: string | null
-    gameNickname: string
-    issuedAt: string
-  }>,
-) {
+type HistoryData = Record<
+  KhQueueId,
+  { items: KhRewardHistoryRow[]; hasMore: boolean }
+>
+
+function emptyHistory(): HistoryData {
+  return Object.fromEntries(
+    KH_QUEUE_IDS.map((queueKey) => [queueKey, { items: [], hasMore: false }]),
+  ) as unknown as HistoryData
+}
+
+function row(
+  id: string,
+  queueKey: KhQueueId,
+  gameNickname: string,
+): KhRewardHistoryRow {
   return {
-    data: { items, hasNextPage: false },
+    id,
+    queueKey,
+    rewardName: queueKey,
+    userId: null,
+    gameNickname,
+    issuedAt: '2026-11-26T12:00:00.000Z',
+  }
+}
+
+function result(data?: HistoryData, options: { isError?: boolean } = {}) {
+  return {
+    data,
     hasNextPage: false,
     isFetchingNextPage: false,
     isFetchNextPageError: false,
     fetchNextPage: vi.fn<() => Promise<unknown>>().mockResolvedValue(undefined),
     isPending: false,
-    isError: false,
+    isError: options.isError ?? false,
     refetch: vi.fn<() => Promise<unknown>>().mockResolvedValue(undefined),
-  } as unknown as ReturnType<typeof useKhRewardHistory>
+  } as unknown as ReturnType<typeof useKhRewardHistoryColumns>
 }
 
 afterEach(() => {
@@ -65,37 +85,56 @@ afterEach(() => {
 })
 
 describe('KhHistoryPanel', () => {
-  it('starts with a 30-day period and allows both date bounds to be changed', () => {
+  it('starts with a 30-day period and passes selected Moscow dates to the query', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-11-26T12:00:00.000Z'))
-    mockHistory.mockReturnValue(result([]))
+    mockHistory.mockReturnValue(result(emptyHistory()))
     render(<KhHistoryPanel />)
     expect(screen.getByLabelText('С даты')).toHaveValue('2026-10-27')
     expect(screen.getByLabelText('По дату')).toHaveValue('2026-11-26')
+
+    fireEvent.change(screen.getByLabelText('С даты'), {
+      target: { value: '2026-11-01' },
+    })
+    expect(mockHistory).toHaveBeenLastCalledWith('2026-11-01', '2026-11-26')
   })
 
-  it('shows reward name, nickname and Moscow issue time in the internal list', async () => {
-    mockHistory.mockReturnValue(
-      result([
-        {
-          id: '1',
-          queueKey: 'summons',
-          rewardName: 'призывы',
-          userId: null,
-          gameNickname: 'БезАккаунта',
-          issuedAt: '2026-11-26T12:00:00.000Z',
-        },
-      ]),
-    )
+  it('groups the selected period by reward and shows only nicknames', async () => {
+    const data = emptyHistory()
+    data.summons.items = [row('1', 'summons', 'ПризывыНик')]
+    data.pet.items = [row('2', 'pet', 'ПетНик')]
+    mockHistory.mockReturnValue(result(data))
     render(<KhHistoryPanel />)
+
     expect(
-      screen.getByLabelText('Прокручиваемый список: История выдачи наград КХ'),
+      screen.getByLabelText('Прокручиваемый список: История КХ: призывы'),
     ).toBeInTheDocument()
+    expect(screen.getByText('ПризывыНик')).toBeInTheDocument()
+    expect(screen.getByText('ПетНик')).toBeInTheDocument()
+    expect(screen.queryByText(/выдана награда/)).not.toBeInTheDocument()
+    expect(screen.queryByText('26.11.2026, 15:00 МСК')).not.toBeInTheDocument()
+    expect(document.querySelector('time')).toBeNull()
+
+    const mobileQueue = screen.getByRole('button', { name: 'пет' })
+    expect(mobileQueue).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(mobileQueue)
+    expect(mobileQueue).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  it('shows an empty period and supports retry when loading fails', async () => {
+    mockHistory.mockReturnValue(result(emptyHistory()))
+    const { rerender } = render(<KhHistoryPanel />)
     expect(
-      screen.getByLabelText('Прокручиваемый список: История выдачи наград КХ'),
-    ).toHaveAttribute('data-viewport-rows', '20')
-    expect(screen.getByText('БезАккаунта')).toBeInTheDocument()
-    expect(screen.getByText(/выдана награда/)).toBeInTheDocument()
-    expect(screen.getByText('26.11.2026, 15:00 МСК')).toBeInTheDocument()
+      await screen.findByText('За этот период выдач нет.'),
+    ).toBeInTheDocument()
+
+    const retry = vi.fn<() => Promise<unknown>>().mockResolvedValue(undefined)
+    mockHistory.mockReturnValue({
+      ...result(undefined, { isError: true }),
+      refetch: retry,
+    } as unknown as ReturnType<typeof useKhRewardHistoryColumns>)
+    rerender(<KhHistoryPanel />)
+    await userEvent.click(screen.getByRole('button', { name: 'Повторить' }))
+    expect(retry).toHaveBeenCalled()
   })
 })

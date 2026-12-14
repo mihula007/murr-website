@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import { sql } from 'kysely'
 import { GUEST } from '../../supabase/functions/_shared/auth/actor.ts'
+import { createRoutes } from '../../supabase/functions/_shared/app.ts'
 import {
   issueKhReward,
   getKhQueueSettings,
@@ -12,6 +13,11 @@ import {
   setKhQueueLimit,
   setKhQueueRepeat,
   khRewardHistory,
+  listKhEligibleMembers,
+  addKhQueueMember,
+  listKhQueueMarks,
+  setKhQueueMark,
+  khRewardHistoryColumns,
 } from '../../supabase/functions/_shared/kh/service.ts'
 import { setRole } from '../../supabase/functions/_shared/accounts/service.ts'
 import { KH_QUEUE_IDS } from '../../supabase/functions/_shared/contracts/kh.ts'
@@ -22,6 +28,7 @@ const db = testDb()
 const deps = testDeps(db)
 beforeEach(async () => {
   await db.deleteFrom('app.kh_reward_history').execute()
+  await db.deleteFrom('app.kh_queue_marks').execute()
   await db.deleteFrom('app.kh_queue_rejoin_waitlist').execute()
   await db.deleteFrom('app.kh_queue_entries').execute()
   await db
@@ -33,7 +40,7 @@ beforeEach(async () => {
 afterAll(() => db.destroy())
 
 async function createPageMembers(count: number) {
-  const prefix = randomUUID().replaceAll('-', '').slice(0, 2)
+  const prefix = randomUUID().replaceAll('-', '').slice(0, 8)
   const users = Array.from({ length: count }, (_, index) => ({
     id: randomUUID(),
     email: `kh-page-${randomUUID()}@example.test`,
@@ -761,3 +768,367 @@ describe('kh/queues', () => {
     ).rejects.toMatchObject({ code: 'validation_failed' })
   })
 })
+
+describe('kh queue management', () => {
+  it('registers the five new operations on the shared api', () => {
+    const routes = createRoutes(deps)
+    for (const operation of [
+      'kh/eligible-members',
+      'kh/add',
+      'kh/marks',
+      'kh/set-mark',
+      'kh/history-columns',
+    ]) {
+      expect(routes[operation]).toEqual(expect.any(Function))
+    }
+  })
+
+  it('searches and pages only eligible clan roles', async () => {
+    const admin = await createProfiledUser(db, 'admin')
+    const member = await createProfiledUser(db, 'member')
+    const officer = await createProfiledUser(db, 'officer')
+    const targetAdmin = await createProfiledUser(db, 'admin')
+    const master = await createProfiledUser(db, 'master')
+    const applicant = await createProfiledUser(db, 'applicant')
+    const reader = await createProfiledUser(db, 'reader')
+    const users = await createPageMembers(26)
+    const actor = await actorOf(db, admin.id)
+    const search = users[0]!.nickname.slice(0, 9)
+
+    const first = await listKhEligibleMembers(deps, actor, { search })
+    expect(first.items).toHaveLength(24)
+    expect(first.items.every((item) => item.role === 'member')).toBe(true)
+    expect(first.nextCursor).toBeTruthy()
+
+    const second = await listKhEligibleMembers(deps, actor, {
+      search,
+      cursor: first.nextCursor,
+    })
+    expect(second.items).toHaveLength(2)
+    expect(second.nextCursor).toBeNull()
+    expect(
+      [...first.items, ...second.items].map((item) => item.userId),
+    ).toHaveLength(26)
+
+    for (const user of [member, officer, targetAdmin]) {
+      const result = await listKhEligibleMembers(deps, actor, {
+        search: user.nickname,
+      })
+      expect(result.items).toContainEqual({
+        userId: user.id,
+        gameNickname: user.nickname,
+        role:
+          user === member ? 'member' : user === officer ? 'officer' : 'admin',
+      })
+    }
+    for (const user of [master, applicant, reader]) {
+      const result = await listKhEligibleMembers(deps, actor, {
+        search: user.nickname,
+      })
+      expect(result.items).toHaveLength(0)
+    }
+  })
+
+  it('adds members at the end and enforces duplicates and the shared limit', async () => {
+    const admin = await createProfiledUser(db, 'admin')
+    const master = await createProfiledUser(db, 'master')
+    const first = await createProfiledUser(db, 'member')
+    const target = await createProfiledUser(db, 'officer')
+    const limited = await createProfiledUser(db, 'admin')
+    const adminActor = await actorOf(db, admin.id)
+    const firstEntry = await joinKhQueue(deps, await actorOf(db, first.id), {
+      queueKey: 'summons',
+    })
+    const noSideEffectsBefore = await khSideEffectCounts()
+
+    const added = await addKhQueueMember(deps, adminActor, {
+      queueKey: 'summons',
+      userId: target.id,
+    })
+    expect(added.entryId).toBeTruthy()
+    expect(await khSideEffectCounts()).toEqual(noSideEffectsBefore)
+
+    const queue = await listKhQueues(deps, adminActor, {})
+    expect(queue.queues.summons.items.map((item) => item.userId)).toEqual([
+      first.id,
+      target.id,
+    ])
+    expect(BigInt(queue.queues.summons.items[1]!.id)).toBeGreaterThan(
+      BigInt(firstEntry.entryId),
+    )
+    await expect(
+      addKhQueueMember(deps, adminActor, {
+        queueKey: 'summons',
+        userId: target.id,
+      }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+
+    await addKhQueueMember(deps, await actorOf(db, master.id), {
+      queueKey: 'pet',
+      userId: target.id,
+    })
+    await setKhQueueLimit(deps, adminActor, { maxActiveQueues: 1 })
+    await joinKhQueue(deps, await actorOf(db, limited.id), { queueKey: 'pet' })
+    await expect(
+      addKhQueueMember(deps, adminActor, {
+        queueKey: 'summons',
+        userId: limited.id,
+      }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+  })
+
+  it('shares profile marks across queues and keeps nickname marks with one entry', async () => {
+    const admin = await createProfiledUser(db, 'admin')
+    const master = await createProfiledUser(db, 'master')
+    const member = await createProfiledUser(db, 'member')
+    const observer = await createProfiledUser(db, 'member')
+    const adminActor = await actorOf(db, admin.id)
+    const masterActor = await actorOf(db, master.id)
+    const memberActor = await actorOf(db, member.id)
+    const summons = await joinKhQueue(deps, memberActor, {
+      queueKey: 'summons',
+    })
+    const pet = await joinKhQueue(deps, memberActor, { queueKey: 'pet' })
+    const sideEffectsBefore = await khSideEffectCounts()
+
+    await setKhQueueMark(deps, adminActor, {
+      target: { kind: 'profile', userId: member.id },
+      marked: true,
+    })
+    expect(await khSideEffectCounts()).toEqual(sideEffectsBefore)
+
+    const adminQueue = await listKhQueues(deps, adminActor, {})
+    const masterQueue = await listKhQueues(deps, masterActor, {})
+    const memberQueue = await listKhQueues(
+      deps,
+      await actorOf(db, observer.id),
+      {},
+    )
+    expect(
+      adminQueue.queues.summons.items.find(
+        (item) => item.id === summons.entryId,
+      )?.isMarked,
+    ).toBe(true)
+    expect(
+      masterQueue.queues.pet.items.find((item) => item.id === pet.entryId)
+        ?.isMarked,
+    ).toBe(true)
+    expect(
+      memberQueue.queues.summons.items.find(
+        (item) => item.id === summons.entryId,
+      )?.isMarked,
+    ).toBe(false)
+
+    const allEntries = [
+      ...adminQueue.queues.summons.items,
+      ...adminQueue.queues.pet.items,
+    ]
+    for (const entry of allEntries) {
+      await removeKhQueueEntry(deps, adminActor, {
+        queueKey: entry.id === summons.entryId ? 'summons' : 'pet',
+        entryId: entry.id,
+      })
+    }
+
+    let marks = await listKhQueueMarks(deps, adminActor)
+    expect(marks.items).toContainEqual({
+      kind: 'profile',
+      userId: member.id,
+      gameNickname: member.nickname,
+      activeQueueKeys: [],
+    })
+    await addKhQueueMember(deps, adminActor, {
+      queueKey: 'pet',
+      userId: member.id,
+    })
+    expect(
+      (await listKhQueues(deps, masterActor, {})).queues.pet.items[0]?.isMarked,
+    ).toBe(true)
+    await removeKhQueueEntry(deps, adminActor, {
+      queueKey: 'pet',
+      entryId: (await listKhQueues(deps, adminActor, {})).queues.pet.items[0]!
+        .id,
+    })
+    await setKhQueueMark(deps, masterActor, {
+      target: { kind: 'profile', userId: member.id },
+      marked: false,
+    })
+
+    const nickRows = await db
+      .insertInto('app.kh_queue_entries')
+      .values([
+        {
+          queue_key: 'summons',
+          user_id: null,
+          game_nickname: 'НикБезАккаунта',
+        },
+        { queue_key: 'pet', user_id: null, game_nickname: 'НикБезАккаунта' },
+      ])
+      .returning(['id', 'queue_key'])
+      .execute()
+    const nicknameEntry = nickRows.find((row) => row.queue_key === 'summons')!
+    await setKhQueueMark(deps, masterActor, {
+      target: { kind: 'entry', entryId: String(nicknameEntry.id) },
+      marked: true,
+    })
+
+    const nicknameQueues = await listKhQueues(deps, adminActor, {})
+    expect(
+      nicknameQueues.queues.summons.items.find(
+        (item) => item.id === String(nicknameEntry.id),
+      )?.isMarked,
+    ).toBe(true)
+    expect(
+      nicknameQueues.queues.pet.items.find(
+        (item) => item.gameNickname === 'НикБезАккаунта',
+      )?.isMarked,
+    ).toBe(false)
+    expect((await listKhQueueMarks(deps, masterActor)).items).toContainEqual(
+      expect.objectContaining({
+        kind: 'entry',
+        entryId: String(nicknameEntry.id),
+        queueKey: 'summons',
+        gameNickname: 'НикБезАккаунта',
+      }),
+    )
+
+    await removeKhQueueEntry(deps, adminActor, {
+      queueKey: 'summons',
+      entryId: String(nicknameEntry.id),
+    })
+    marks = await listKhQueueMarks(deps, adminActor)
+    expect(marks.items.some((item) => item.kind === 'entry')).toBe(false)
+  })
+
+  it('denies queue-management operations to roles without staff access', async () => {
+    const member = await createProfiledUser(db, 'member')
+    const officer = await createProfiledUser(db, 'officer')
+    const target = await createProfiledUser(db, 'member')
+    const memberActor = await actorOf(db, member.id)
+    const officerActor = await actorOf(db, officer.id)
+    const addBody = { queueKey: 'summons', userId: target.id }
+    const markBody = {
+      target: { kind: 'profile', userId: target.id },
+      marked: true,
+    }
+    for (const actor of [memberActor, officerActor]) {
+      await expect(
+        listKhEligibleMembers(deps, actor, {}),
+      ).rejects.toMatchObject({
+        code: 'forbidden',
+      })
+      await expect(
+        addKhQueueMember(deps, actor, addBody),
+      ).rejects.toMatchObject({
+        code: 'forbidden',
+      })
+      await expect(listKhQueueMarks(deps, actor)).rejects.toMatchObject({
+        code: 'forbidden',
+      })
+      await expect(setKhQueueMark(deps, actor, markBody)).rejects.toMatchObject(
+        {
+          code: 'forbidden',
+        },
+      )
+      await expect(
+        khRewardHistoryColumns(deps, actor, {}),
+      ).rejects.toMatchObject({
+        code: 'forbidden',
+      })
+    }
+    await expect(listKhEligibleMembers(deps, GUEST, {})).rejects.toMatchObject({
+      code: 'not_authenticated',
+    })
+  })
+
+  it('filters history dates and advances each reward column independently', async () => {
+    const admin = await createProfiledUser(db, 'admin')
+    const commonSummons = Array.from({ length: 21 }, (_, index) => ({
+      queue_key: 'summons' as const,
+      user_id: null,
+      issued_by: null,
+      game_nickname: `Выдача ${index}`,
+      issued_at: '2026-11-26T12:00:00.000Z',
+    }))
+    await db
+      .insertInto('app.kh_reward_history')
+      .values([
+        ...commonSummons,
+        {
+          queue_key: 'summons',
+          user_id: null,
+          issued_by: null,
+          game_nickname: 'На границе начала',
+          issued_at: '2026-11-25T21:00:00.000Z',
+        },
+        {
+          queue_key: 'summons',
+          user_id: null,
+          issued_by: null,
+          game_nickname: 'До начала',
+          issued_at: '2026-11-25T20:59:59.999Z',
+        },
+        {
+          queue_key: 'pet',
+          user_id: null,
+          issued_by: null,
+          game_nickname: 'Чуть до конца',
+          issued_at: '2026-11-26T20:59:59.999Z',
+        },
+        {
+          queue_key: 'pet',
+          user_id: null,
+          issued_by: null,
+          game_nickname: 'После конца',
+          issued_at: '2026-11-26T21:00:00.000Z',
+        },
+      ])
+      .execute()
+
+    const actor = await actorOf(db, admin.id)
+    const first = await khRewardHistoryColumns(deps, actor, {
+      dateFrom: '2026-11-26',
+      dateTo: '2026-11-26',
+    })
+    expect(first.queues.summons.items).toHaveLength(20)
+    expect(first.queues.summons.items[0]?.rewardName).toBe('призывы')
+    expect(
+      first.queues.summons.items.every(
+        (row) => row.gameNickname !== 'До начала',
+      ),
+    ).toBe(true)
+    expect(first.queues.pet.items.map((row) => row.gameNickname)).toEqual([
+      'Чуть до конца',
+    ])
+    expect(first.queues.summons.nextCursor).toBeTruthy()
+
+    const second = await khRewardHistoryColumns(deps, actor, {
+      dateFrom: '2026-11-26',
+      dateTo: '2026-11-26',
+      cursors: { summons: first.queues.summons.nextCursor! },
+    })
+    expect(second.queues.summons.items).toHaveLength(2)
+    expect(
+      second.queues.summons.items.map((row) => row.gameNickname),
+    ).toContain('На границе начала')
+    expect(second.queues.summons.nextCursor).toBeNull()
+    expect(second.queues.pet.items).toHaveLength(0)
+  })
+})
+
+async function khSideEffectCounts() {
+  const [audit, notifications] = await Promise.all([
+    db
+      .selectFrom('app.audit_log')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .executeTakeFirstOrThrow(),
+    db
+      .selectFrom('app.user_notifications')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .executeTakeFirstOrThrow(),
+  ])
+  return {
+    audit: Number(audit.count),
+    notifications: Number(notifications.count),
+  }
+}

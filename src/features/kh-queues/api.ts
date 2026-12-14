@@ -5,12 +5,17 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import type {
+  KhEligibleMembersResponse,
+  KhQueueAdd,
   KhQueueId,
+  KhQueueMarksResponse,
   KhQueuePage,
   KhQueueSettingsResponse,
   KhQueuesResponse,
+  KhHistoryColumnsResponse,
+  KhRewardHistoryRow,
+  KhSetMark,
 } from '@contracts/kh'
-import type { KhRewardHistoryResponse } from '@contracts/kh'
 import { KH_QUEUE_IDS } from '@contracts/kh'
 import { callApi } from '@/lib/supabase/api'
 import { toast } from '@/components/ui/toaster'
@@ -22,6 +27,10 @@ import {
 
 type Cursors = Partial<Record<KhQueueId, string>>
 type PageParam = Cursors | null
+type HistoryData = Record<
+  KhQueueId,
+  { items: KhRewardHistoryRow[]; hasMore: boolean }
+>
 
 export function useKhQueues() {
   return useInfiniteQuery({
@@ -114,6 +123,7 @@ function useKhAction(route: string) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['kh', 'queues'] }),
         queryClient.invalidateQueries({ queryKey: ['kh', 'settings'] }),
+        queryClient.invalidateQueries({ queryKey: ['kh', 'marks'] }),
       ])
     },
     onSettled: (_data, _error, _input, context) =>
@@ -131,6 +141,72 @@ export function useLeaveKhQueue() {
 
 export function useIssueKhReward() {
   return useKhAction('kh/issue')
+}
+
+export function useKhEligibleMembers(search: string) {
+  return useInfiniteQuery({
+    queryKey: ['kh', 'eligible-members', search],
+    queryFn: ({ pageParam }) =>
+      callApi<KhEligibleMembersResponse>('kh/eligible-members', {
+        search,
+        ...(pageParam ? { cursor: pageParam } : {}),
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  })
+}
+
+export function useAddKhQueueMember() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: KhQueueAdd) => callApi('kh/add', input),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['kh', 'queues'] }),
+        queryClient.invalidateQueries({ queryKey: ['kh', 'settings'] }),
+        queryClient.invalidateQueries({ queryKey: ['kh', 'marks'] }),
+      ])
+    },
+    onError: async (error) => {
+      toast(
+        error.code === 'state_conflict'
+          ? 'Не удалось добавить участника: достигнут лимит или он уже в очереди. Список обновлён.'
+          : 'Не удалось добавить участника. Список обновлён.',
+      )
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['kh', 'queues'] }),
+        queryClient.invalidateQueries({ queryKey: ['kh', 'settings'] }),
+        queryClient.invalidateQueries({ queryKey: ['kh', 'marks'] }),
+      ])
+    },
+  })
+}
+
+export function useKhMarks() {
+  return useQuery({
+    queryKey: ['kh', 'marks'],
+    queryFn: () => callApi<KhQueueMarksResponse>('kh/marks'),
+  })
+}
+
+export function useSetKhMark() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: KhSetMark) => callApi('kh/set-mark', input),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['kh', 'queues'] }),
+        queryClient.invalidateQueries({ queryKey: ['kh', 'marks'] }),
+      ])
+    },
+    onError: async () => {
+      toast('Не удалось изменить отметку. Список обновлён.')
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['kh', 'queues'] }),
+        queryClient.invalidateQueries({ queryKey: ['kh', 'marks'] }),
+      ])
+    },
+  })
 }
 
 export function useKhQueueSettings() {
@@ -254,6 +330,9 @@ function useKhSettingsMutation(route: string) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['kh', 'settings'] }),
         queryClient.invalidateQueries({ queryKey: ['kh', 'queues'] }),
+        ...(route === 'kh/set-repeat'
+          ? []
+          : [queryClient.invalidateQueries({ queryKey: ['kh', 'marks'] })]),
       ])
     },
     onSettled: (_data, _error, _input, context) =>
@@ -275,21 +354,39 @@ export function useRemoveKhQueueEntry() {
   return useKhSettingsMutation('kh/remove')
 }
 
-export function useKhRewardHistory(dateFrom: string, dateTo: string) {
+export function useKhRewardHistoryColumns(dateFrom: string, dateTo: string) {
   return useInfiniteQuery({
-    queryKey: ['kh', 'history', dateFrom, dateTo],
+    queryKey: ['kh', 'history-columns', dateFrom, dateTo],
     enabled: dateFrom <= dateTo,
     queryFn: ({ pageParam }) =>
-      callApi<KhRewardHistoryResponse>('kh/history', {
+      callApi<KhHistoryColumnsResponse>('kh/history-columns', {
         dateFrom,
         dateTo,
-        ...(pageParam ? { cursor: pageParam } : {}),
+        ...(pageParam ? { cursors: pageParam } : {}),
       }),
-    initialPageParam: null as string | null,
-    getNextPageParam: (last) => last.nextCursor ?? undefined,
-    select: (data) => ({
-      items: data.pages.flatMap((page) => page.items),
-      hasNextPage: data.pages.at(-1)?.nextCursor !== null,
-    }),
+    initialPageParam: null as PageParam,
+    getNextPageParam: (last): PageParam | undefined => {
+      const cursors: Cursors = {}
+      for (const queueKey of KH_QUEUE_IDS) {
+        const cursor = last.queues[queueKey].nextCursor
+        if (cursor) {
+          cursors[queueKey] = cursor
+        }
+      }
+      return Object.keys(cursors).length ? cursors : undefined
+    },
+    select: (data): HistoryData =>
+      Object.fromEntries(
+        KH_QUEUE_IDS.map((queueKey) => {
+          const pages = data.pages.map((page) => page.queues[queueKey])
+          return [
+            queueKey,
+            {
+              items: pages.flatMap((page) => page.items),
+              hasMore: pages.at(-1)?.nextCursor !== null,
+            },
+          ]
+        }),
+      ) as HistoryData,
   })
 }

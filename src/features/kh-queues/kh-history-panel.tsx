@@ -1,11 +1,12 @@
+import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
-import { Card } from '@/components/ui/surfaces'
+import { KH_QUEUE_IDS, KH_QUEUE_LABELS, type KhQueueId } from '@contracts/kh'
+import { utcToMoscow } from '@contracts/moscow-time'
 import { ErrorState } from '@/components/states/error-state'
 import { LoadingState } from '@/components/states/loading-state'
-import { ScrollableVirtualList } from '@/components/virtual-list'
-import { formatDateTimeMsk } from '@/lib/format-date'
-import { utcToMoscow } from '@contracts/moscow-time'
-import { useKhRewardHistory } from './api'
+import { VirtualList, pagingOf } from '@/components/virtual-list'
+import { Card } from '@/components/ui/surfaces'
+import { useKhRewardHistoryColumns } from './api'
 
 export function KhHistoryPanel() {
   const [defaultPeriod] = useState(() => {
@@ -20,14 +21,42 @@ export function KhHistoryPanel() {
   })
   const [dateFrom, setDateFrom] = useState(defaultPeriod.dateFrom)
   const [dateTo, setDateTo] = useState(defaultPeriod.dateTo)
-  const history = useKhRewardHistory(dateFrom, dateTo)
-  const items = history.data?.items ?? []
-  const paging = {
-    hasMore: history.hasNextPage,
-    loadingMore: history.isFetchingNextPage,
-    loadError: history.isFetchNextPageError,
-    onLoadMore: () => void history.fetchNextPage(),
+  const [expandedQueue, setExpandedQueue] = useState<KhQueueId | null>(null)
+  const history = useKhRewardHistoryColumns(dateFrom, dateTo)
+  const paging = pagingOf(history)
+  const historyByQueue = history.data
+  const hasItems = historyByQueue
+    ? KH_QUEUE_IDS.some((queueKey) => historyByQueue[queueKey].items.length > 0)
+    : false
+  const invalidDateRange = dateFrom > dateTo
+
+  const renderQueueList = (queueKey: KhQueueId) => {
+    const queue = historyByQueue?.[queueKey]
+    if (!queue || queue.items.length === 0) {
+      return (
+        <p className="rounded-lg border border-border/60 bg-surface-inset/50 px-2 py-3 text-center text-xs text-muted-foreground">
+          За этот период выдач нет.
+        </p>
+      )
+    }
+    return (
+      <VirtualList
+        items={queue.items}
+        getKey={(item) => item.id}
+        renderItem={(item) => (
+          <article className="min-w-0 break-words rounded-lg border border-border/70 bg-surface-inset px-2 py-2 text-center text-sm">
+            {item.gameNickname}
+          </article>
+        )}
+        label={`История КХ: ${KH_QUEUE_LABELS[queueKey]}`}
+        estimateSize={42}
+        paging={{ ...paging, hasMore: queue.hasMore }}
+        preserveWindowPositionOnResize={false}
+        gap="sm"
+      />
+    )
   }
+
   return (
     <Card className="my-4 space-y-4">
       <div className="flex flex-wrap gap-3">
@@ -50,12 +79,13 @@ export function KhHistoryPanel() {
           />
         </label>
       </div>
-      {dateFrom > dateTo ? (
+
+      {invalidDateRange ? (
         <p role="alert" className="text-sm text-destructive">
           Начало периода должно быть раньше конца.
         </p>
       ) : null}
-      {history.isPending ? (
+      {history.isPending && !invalidDateRange ? (
         <LoadingState label="Загружаем историю выдачи…" />
       ) : null}
       {history.isError ? (
@@ -64,31 +94,99 @@ export function KhHistoryPanel() {
           onRetry={() => void history.refetch()}
         />
       ) : null}
-      {!history.isPending && !history.isError && items.length === 0 ? (
+      {!history.isPending &&
+      !history.isError &&
+      !invalidDateRange &&
+      !hasItems ? (
         <p className="text-sm text-muted-foreground">
           За этот период выдач нет.
         </p>
       ) : null}
-      {items.length > 0 ? (
-        <ScrollableVirtualList
-          items={items}
-          getKey={(item) => item.id}
-          label="История выдачи наград КХ"
-          estimateSize={58}
-          viewportRows={20}
-          paging={paging}
-          renderItem={(item) => (
-            <article className="flex flex-wrap justify-between gap-2 rounded-lg border border-border/70 bg-surface-inset px-3 py-3 text-sm">
-              <span>
-                <strong>{item.gameNickname}</strong> — выдана награда «
-                {item.rewardName}»
-              </span>
-              <time dateTime={item.issuedAt}>
-                {formatDateTimeMsk(item.issuedAt)}
-              </time>
-            </article>
-          )}
-        />
+
+      {historyByQueue && hasItems ? (
+        <>
+          <div className="space-y-2 lg:hidden">
+            {KH_QUEUE_IDS.map((queueKey, index) => {
+              const label = KH_QUEUE_LABELS[queueKey]
+              const queue = historyByQueue[queueKey]
+              const isExpanded = expandedQueue === queueKey
+              return (
+                <section
+                  key={queueKey}
+                  className={`overflow-hidden rounded-xl border bg-surface-from/70 shadow-md backdrop-blur-sm transition-[border-color,box-shadow] duration-300 ${isExpanded ? 'border-primary/80 shadow-lg' : 'border-border-accent/70'}`}
+                >
+                  <div className="group/kh-mobile relative isolate min-h-14 overflow-hidden bg-linear-145/srgb from-surface-inset/80 to-card/65 transition-[background,filter] duration-200 hover:brightness-110 motion-reduce:transition-none">
+                    <button
+                      type="button"
+                      aria-label={label}
+                      aria-expanded={isExpanded}
+                      aria-controls={`kh-history-mobile-${queueKey}`}
+                      className="flex min-h-14 w-full items-center gap-3 px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                      onClick={() =>
+                        setExpandedQueue(isExpanded ? null : queueKey)
+                      }
+                    >
+                      <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-primary/55 bg-primary/10 text-highlight shadow-md">
+                        <img
+                          src={`/kh-rewards/${index + 1}.png`}
+                          alt=""
+                          className="size-10 object-contain drop-shadow-sm"
+                        />
+                      </span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-bold text-highlight">
+                          {label}
+                        </span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">
+                          {queue.items.length}
+                          {queue.hasMore ? '+' : ''} выдач
+                        </span>
+                      </span>
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={`size-5 shrink-0 text-primary transition-transform duration-300 motion-reduce:transition-none ${isExpanded ? 'rotate-180' : ''}`}
+                      />
+                    </button>
+                  </div>
+                  {isExpanded ? (
+                    <div
+                      id={`kh-history-mobile-${queueKey}`}
+                      className="animate-in fade-in slide-in-from-top-1 border-t border-border-accent/60 bg-background/40 p-2 shadow-inner duration-200 motion-reduce:animate-none"
+                    >
+                      {renderQueueList(queueKey)}
+                    </div>
+                  ) : null}
+                </section>
+              )
+            })}
+          </div>
+
+          <div className="hidden items-stretch gap-2 lg:grid lg:grid-cols-[repeat(14,minmax(0,1fr))]">
+            {KH_QUEUE_IDS.map((queueKey, index) => (
+              <section
+                key={queueKey}
+                aria-labelledby={`kh-history-column-${queueKey}`}
+                className="group/kh-column flex h-full min-w-0 flex-col rounded-xl border border-border-accent/70 bg-linear-145/srgb from-surface-from/80 to-surface-to/80 p-1.5 shadow-lg backdrop-blur-sm transition-[border-color,box-shadow] duration-300 hover:border-primary/80 hover:shadow-xl motion-reduce:transition-none"
+              >
+                <h2
+                  id={`kh-history-column-${queueKey}`}
+                  className="relative isolate mb-2 flex min-h-[82px] min-w-0 flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border border-border-accent/70 bg-linear-145/srgb from-surface-inset/75 to-card/75 px-1 py-2 text-center text-xs leading-tight font-bold text-highlight shadow-md backdrop-blur-sm"
+                >
+                  <span className="pointer-events-none absolute inset-x-2 top-0 h-px bg-primary/70 shadow-sm" />
+                  <img
+                    src={`/kh-rewards/${index + 1}.png`}
+                    alt=""
+                    className="size-12 shrink-0 object-contain drop-shadow-md"
+                  />
+                  <span className="min-w-0 break-words drop-shadow-sm">
+                    {KH_QUEUE_LABELS[queueKey]}
+                  </span>
+                </h2>
+                {renderQueueList(queueKey)}
+              </section>
+            ))}
+          </div>
+        </>
       ) : null}
     </Card>
   )

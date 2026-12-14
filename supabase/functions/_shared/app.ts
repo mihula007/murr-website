@@ -155,13 +155,18 @@ import {
 } from './board/service.ts'
 import {
   issueKhReward,
+  addKhQueueMember,
+  khRewardHistoryColumns,
   joinKhQueue,
   leaveKhQueue,
   listKhQueues,
+  listKhEligibleMembers,
+  listKhQueueMarks,
   getKhQueueSettings,
   khRewardHistory,
   removeKhQueueEntry,
   setKhQueueLimit,
+  setKhQueueMark,
   setKhQueueRepeat,
 } from './kh/service.ts'
 import {
@@ -619,6 +624,13 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
     'roster/page': ({ actor, body }) => listRosterPage(deps, actor, body),
     'forge/catalog': ({ actor, body }) => listForgeCatalog(actor, body),
     'kh/queues': ({ actor, body }) => listKhQueues(deps, actor, body),
+    'kh/eligible-members': ({ actor, body }) =>
+      listKhEligibleMembers(deps, actor, body),
+    'kh/add': ({ actor, body }) => addKhQueueMember(deps, actor, body),
+    'kh/marks': ({ actor }) => listKhQueueMarks(deps, actor),
+    'kh/set-mark': ({ actor, body }) => setKhQueueMark(deps, actor, body),
+    'kh/history-columns': ({ actor, body }) =>
+      khRewardHistoryColumns(deps, actor, body),
     'kh/settings': ({ actor }) => getKhQueueSettings(deps, actor),
     'kh/history': ({ actor, body }) => khRewardHistory(deps, actor, body),
     'kh/set-limit': ({ actor, body }) => setKhQueueLimit(deps, actor, body),

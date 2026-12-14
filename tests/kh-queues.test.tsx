@@ -23,7 +23,7 @@ function boardData(
 }
 
 function entry(id: string, userId: string, gameNickname: string): KhQueueEntry {
-  return { id, userId, gameNickname, autoRejoin: false }
+  return { id, userId, gameNickname, autoRejoin: false, isMarked: false }
 }
 
 function renderBoard(
@@ -520,6 +520,74 @@ describe('KhQueueBoard', () => {
     )
     await userEvent.click(checkbox)
     expect(onRepeat).toHaveBeenCalledWith('summons', '11', true)
+  })
+
+  it.each(['master', 'admin'] as const)(
+    'lets a %s add people and change a visible marker',
+    async (role) => {
+      const onAddMember = vi.fn<(queueKey: KhQueueId) => void>()
+      const onToggleMark =
+        vi.fn<(queueKey: KhQueueId, entry: KhQueueEntry) => void>()
+      const markedEntry = {
+        ...entry('22', OTHER, 'С пометкой'),
+        isMarked: true,
+      }
+      render(
+        <KhQueueBoard
+          queues={boardData({
+            summons: { items: [markedEntry], hasMore: false },
+          })}
+          accessRole={role}
+          paging={{
+            hasMore: false,
+            loadingMore: false,
+            loadError: false,
+            onLoadMore: () => undefined,
+          }}
+          onJoin={() => undefined}
+          onLeave={() => undefined}
+          onIssue={() => undefined}
+          onAddMember={onAddMember}
+          onToggleMark={onToggleMark}
+        />,
+      )
+
+      await userEvent.click(
+        screen.getAllByRole('button', {
+          name: 'Добавить участника в очередь «призывы»',
+        })[0]!,
+      )
+      await userEvent.click(
+        screen.getAllByRole('button', {
+          name: 'Снять отметку: С пометкой в очереди «призывы»',
+        })[0]!,
+      )
+
+      expect(onAddMember).toHaveBeenCalledWith('summons')
+      expect(onToggleMark).toHaveBeenCalledWith('summons', markedEntry)
+    },
+  )
+
+  it('hides add and marker actions from participants', () => {
+    renderBoard(
+      'member',
+      boardData({
+        summons: {
+          items: [{ ...entry('22', OTHER, 'С пометкой'), isMarked: true }],
+          hasMore: false,
+        },
+      }),
+    )
+    expect(
+      screen.queryByRole('button', {
+        name: 'Добавить участника в очередь «призывы»',
+      }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', {
+        name: 'Снять отметку: С пометкой в очереди «призывы»',
+      }),
+    ).not.toBeInTheDocument()
   })
 
   it('keeps queue columns still when hovered', () => {

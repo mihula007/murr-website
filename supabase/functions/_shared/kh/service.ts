@@ -5,12 +5,21 @@ import {
   KH_QUEUE_LABELS,
   KH_REWARD_HISTORY_PAGE_SIZE,
   khQueueActionSchema,
+  khEligibleMembersRequestSchema,
+  khEligibleMembersResponseSchema,
+  khHistoryColumnsRequestSchema,
+  khHistoryColumnsResponseSchema,
+  khQueueAddSchema,
   khQueueEntryActionSchema,
   khQueueEntryIdSchema,
   khQueueLimitSchema,
+  khQueueMarksResponseSchema,
   khQueueRepeatSchema,
   khQueuesRequestSchema,
   khRewardHistoryRequestSchema,
+  khSetMarkSchema,
+  type KhHistoryColumnsResponse,
+  type KhQueueId,
   type KhRewardHistoryResponse,
   type KhQueuesResponse,
 } from '../contracts/kh.ts'
@@ -28,13 +37,18 @@ const cursorSchema = z.tuple([khQueueEntryIdSchema])
 const READ_ROLES = ['member', 'officer', 'master', 'admin'] as const
 const JOIN_ROLES = ['member', 'officer', 'admin'] as const
 const historyCursor = z.tuple([z.string().min(1).max(64), khQueueEntryIdSchema])
+const memberCursor = z.tuple([z.string().min(1).max(40), z.string().uuid()])
+const ELIGIBLE_MEMBER_PAGE_SIZE = 24
 
 export async function listKhQueues(
   deps: AppDeps,
   actor: Actor,
   body: unknown,
 ): Promise<KhQueuesResponse> {
-  requireRole(actor, READ_ROLES)
+  const viewer = requireRole(actor, READ_ROLES)
+  const canSeeMarks =
+    viewer.profile.access_role === 'master' ||
+    viewer.profile.access_role === 'admin'
   const input = parseBody(khQueuesRequestSchema, body)
   const pages = await Promise.all(
     KH_QUEUE_IDS.map(async (queueKey) => {
@@ -48,6 +62,7 @@ export async function listKhQueues(
         queueKey,
         afterId,
         PAGE_SIZE + 1,
+        canSeeMarks,
       )
       const page = splitPage(rows, PAGE_SIZE, (row) => [String(row.id)])
       return [
@@ -58,6 +73,7 @@ export async function listKhQueues(
             userId: row.user_id,
             gameNickname: row.game_nickname,
             autoRejoin: row.auto_rejoin,
+            isMarked: canSeeMarks && row.is_marked,
           })),
           nextCursor: page.nextCursor,
         },
@@ -65,6 +81,165 @@ export async function listKhQueues(
     }),
   )
   return { queues: Object.fromEntries(pages) } as KhQueuesResponse
+}
+
+export async function listKhEligibleMembers(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  requireRole(actor, ['master', 'admin'])
+  const input = parseBody(khEligibleMembersRequestSchema, body ?? {})
+  const after = input.cursor ? decodeCursor(memberCursor, input.cursor) : null
+  const rows = await khQueueRepository.eligibleMembers(
+    deps.db,
+    input.search || undefined,
+    after ? { gameNickname: after[0], id: after[1] } : null,
+    ELIGIBLE_MEMBER_PAGE_SIZE + 1,
+  )
+  const page = splitPage(rows, ELIGIBLE_MEMBER_PAGE_SIZE, (row) => [
+    row.game_nickname,
+    row.id,
+  ])
+  return khEligibleMembersResponseSchema.parse({
+    items: page.rows.map((row) => ({
+      userId: row.id,
+      gameNickname: row.game_nickname,
+      role: row.access_role,
+    })),
+    nextCursor: page.nextCursor,
+  })
+}
+
+export async function addKhQueueMember(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  requireRole(actor, ['master', 'admin'])
+  const input = parseBody(khQueueAddSchema, body)
+  return withTransaction(deps.db, async (tx) => {
+    const settings = await khQueueRepository.lockSettings(tx, 'share')
+    const profile = await khQueueRepository.lockEligibleMember(tx, input.userId)
+    if (!profile) {
+      throw new ApiError('not_found')
+    }
+    if (!JOIN_ROLES.some((role) => role === profile.access_role)) {
+      throw new ApiError('state_conflict')
+    }
+    if (
+      await khQueueRepository.entryForUser(tx, input.queueKey, input.userId)
+    ) {
+      throw new ApiError('state_conflict')
+    }
+    const row = await khQueueRepository.join(
+      tx,
+      input.queueKey,
+      input.userId,
+      profile.game_nickname,
+      settings.maxActiveQueues,
+      settings.limitedQueueKeys,
+    )
+    if (!row) {
+      throw new ApiError('state_conflict')
+    }
+    return { entryId: String(row.id) }
+  })
+}
+
+export async function listKhQueueMarks(deps: AppDeps, actor: Actor) {
+  requireRole(actor, ['master', 'admin'])
+  const profiles = await khQueueRepository.markedProfiles(deps.db)
+  const userIds = profiles.flatMap((profile) =>
+    profile.user_id ? [profile.user_id] : [],
+  )
+  const [activeEntries, nicknameEntries] = await Promise.all([
+    khQueueRepository.markedProfileQueueKeys(deps.db, userIds),
+    khQueueRepository.markedNicknameEntries(deps.db),
+  ])
+  const queuesByUser = new Map<string, Set<KhQueueId>>()
+  for (const entry of activeEntries) {
+    if (!entry.user_id) {
+      continue
+    }
+    const queues = queuesByUser.get(entry.user_id) ?? new Set<KhQueueId>()
+    queues.add(entry.queue_key as KhQueueId)
+    queuesByUser.set(entry.user_id, queues)
+  }
+  return khQueueMarksResponseSchema.parse({
+    items: [
+      ...profiles.flatMap((profile) => {
+        if (!profile.user_id) {
+          return []
+        }
+        const activeQueues = queuesByUser.get(profile.user_id) ?? new Set()
+        return [
+          {
+            kind: 'profile' as const,
+            userId: profile.user_id,
+            gameNickname: profile.game_nickname,
+            activeQueueKeys: KH_QUEUE_IDS.filter((queueKey) =>
+              activeQueues.has(queueKey),
+            ),
+          },
+        ]
+      }),
+      ...nicknameEntries.map((entry) => ({
+        kind: 'entry' as const,
+        entryId: String(entry.entry_id),
+        queueKey: entry.queue_key as KhQueueId,
+        gameNickname: entry.game_nickname,
+      })),
+    ],
+  })
+}
+
+export async function setKhQueueMark(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+) {
+  requireRole(actor, ['master', 'admin'])
+  const input = parseBody(khSetMarkSchema, body)
+  return withTransaction(deps.db, async (tx) => {
+    if (input.target.kind === 'profile') {
+      const { userId } = input.target
+      if (input.marked) {
+        const profile = await khQueueRepository.profileForMark(tx, userId)
+        if (
+          !profile ||
+          !JOIN_ROLES.some((role) => role === profile.access_role)
+        ) {
+          throw new ApiError('state_conflict')
+        }
+        if (!(await khQueueRepository.hasProfileMark(tx, userId))) {
+          await khQueueRepository.addProfileMark(tx, userId)
+        }
+      } else {
+        await khQueueRepository.profileForMark(tx, userId)
+        await khQueueRepository.deleteProfileMark(tx, userId)
+      }
+      return { ok: true }
+    }
+
+    const { entryId } = input.target
+    if (input.marked) {
+      const entry = await khQueueRepository.queueEntryForMark(tx, entryId)
+      if (!entry) {
+        throw new ApiError('not_found')
+      }
+      if (entry.user_id !== null) {
+        throw new ApiError('state_conflict')
+      }
+      if (!(await khQueueRepository.hasEntryMark(tx, entryId))) {
+        await khQueueRepository.addEntryMark(tx, entryId)
+      }
+    } else {
+      await khQueueRepository.queueEntryForMark(tx, entryId)
+      await khQueueRepository.deleteEntryMark(tx, entryId)
+    }
+    return { ok: true }
+  })
 }
 
 export async function getKhQueueSettings(deps: AppDeps, actor: Actor) {
@@ -261,4 +436,54 @@ export async function khRewardHistory(
     }),
     nextCursor: page.nextCursor,
   }
+}
+
+/** История выдач по наградам с отдельным курсором для каждой колонки. */
+export async function khRewardHistoryColumns(
+  deps: AppDeps,
+  actor: Actor,
+  body: unknown,
+): Promise<KhHistoryColumnsResponse> {
+  requireRole(actor, ['admin', 'master'])
+  const input = parseBody(khHistoryColumnsRequestSchema, body ?? {})
+  const pages = await Promise.all(
+    KH_QUEUE_IDS.map(async (queueKey) => {
+      const cursor = input.cursors?.[queueKey]
+      if (input.cursors !== undefined && !cursor) {
+        return [queueKey, { items: [], nextCursor: null }] as const
+      }
+      const after = cursor ? decodeCursor(historyCursor, cursor) : null
+      const rows = await khQueueRepository.history(deps.db, {
+        queueKey,
+        dateFrom: input.dateFrom,
+        dateTo: input.dateTo,
+        after: after ? { issuedAt: after[0], id: after[1] } : null,
+        limit: KH_REWARD_HISTORY_PAGE_SIZE + 1,
+      })
+      const page = splitPage(rows, KH_REWARD_HISTORY_PAGE_SIZE, (row) => [
+        row.issued_at,
+        String(row.id),
+      ])
+      return [
+        queueKey,
+        {
+          items: page.rows.map((row) => {
+            const rewardQueueKey = row.queue_key as KhQueueId
+            return {
+              id: String(row.id),
+              queueKey: rewardQueueKey,
+              rewardName: KH_QUEUE_LABELS[rewardQueueKey],
+              userId: row.user_id,
+              gameNickname: row.game_nickname,
+              issuedAt: new Date(row.issued_at).toISOString(),
+            }
+          }),
+          nextCursor: page.nextCursor,
+        },
+      ] as const
+    }),
+  )
+  return khHistoryColumnsResponseSchema.parse({
+    queues: Object.fromEntries(pages),
+  })
 }

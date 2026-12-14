@@ -25,6 +25,7 @@ export type DB = {
   'app.character_stat_history': KyselyTable<Generated['character_stat_history']>
   'app.join_applications': KyselyTable<Generated['join_applications']>
   'app.kh_queue_entries': KyselyTable<Generated['kh_queue_entries']>
+  'app.kh_queue_marks': KyselyTable<Generated['kh_queue_marks']>
   'app.kh_queue_rejoin_waitlist': KyselyTable<
     Generated['kh_queue_rejoin_waitlist']
   >

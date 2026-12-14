@@ -4,6 +4,7 @@ import type { KhQueueId } from '../contracts/kh.ts'
 import { KH_QUEUE_IDS } from '../contracts/kh.ts'
 
 const ENTRIES = 'app.kh_queue_entries' as const
+const MARKS = 'app.kh_queue_marks' as const
 const SETTINGS = 'app.kh_queue_settings' as const
 const WAITLIST = 'app.kh_queue_rejoin_waitlist' as const
 
@@ -16,6 +17,7 @@ type QueueEntryRow = {
 }
 
 type HistoryKey = { issuedAt: string; id: string }
+type MemberKey = { gameNickname: string; id: string }
 type KhQueueSettings = {
   maxActiveQueues: number
   limitedQueueKeys: KhQueueId[]
@@ -121,7 +123,15 @@ export const khQueueRepository = {
     queueKey: KhQueueId,
     afterId: string | null,
     limit: number,
+    withMarks = false,
   ) {
+    const markState = withMarks
+      ? sql<boolean>`exists (
+          select 1 from app.kh_queue_marks m
+          where (e.user_id is not null and m.user_id = e.user_id)
+            or m.entry_id = e.id
+        )`.as('is_marked')
+      : sql<boolean>`false`.as('is_marked')
     let query = db
       .selectFrom(`${ENTRIES} as e`)
       .leftJoin('app.profiles as p', 'p.id', 'e.user_id')
@@ -134,11 +144,154 @@ export const khQueueRepository = {
         ),
         'e.auto_rejoin',
       ])
+      .select(markState)
       .where('e.queue_key', '=', queueKey)
     if (afterId) {
       query = query.where('e.id', '>', sql<number>`cast(${afterId} as bigint)`)
     }
     return query.orderBy('e.id', 'asc').limit(limit).execute()
+  },
+
+  async eligibleMembers(
+    db: Executor,
+    search: string | undefined,
+    after: MemberKey | null,
+    limit: number,
+  ) {
+    let query = db
+      .selectFrom('app.profiles')
+      .select(['id', 'game_nickname', 'access_role'])
+      .where('access_role', 'in', ['member', 'officer', 'admin'])
+    if (search) {
+      query = query.where('game_nickname', 'ilike', `%${search}%`)
+    }
+    if (after) {
+      query = query.where((eb) =>
+        eb.or([
+          eb('game_nickname', '>', after.gameNickname),
+          eb.and([
+            eb('game_nickname', '=', after.gameNickname),
+            eb('id', '>', after.id),
+          ]),
+        ]),
+      )
+    }
+    return query
+      .orderBy('game_nickname', 'asc')
+      .orderBy('id', 'asc')
+      .limit(limit)
+      .execute()
+  },
+
+  async lockEligibleMember(db: Executor, userId: string) {
+    return db
+      .selectFrom('app.profiles')
+      .select(['id', 'game_nickname', 'access_role'])
+      .where('id', '=', userId)
+      .forUpdate()
+      .executeTakeFirst()
+  },
+
+  async entryForUser(db: Executor, queueKey: KhQueueId, userId: string) {
+    return db
+      .selectFrom(ENTRIES)
+      .select('id')
+      .where('queue_key', '=', queueKey)
+      .where('user_id', '=', userId)
+      .executeTakeFirst()
+  },
+
+  async queueEntryForMark(db: Executor, entryId: string) {
+    return db
+      .selectFrom(ENTRIES)
+      .select(['id', 'queue_key', 'user_id', 'game_nickname'])
+      .where('id', '=', sql<number>`cast(${entryId} as bigint)`)
+      .forUpdate()
+      .executeTakeFirst()
+  },
+
+  async profileForMark(db: Executor, userId: string) {
+    return db
+      .selectFrom('app.profiles')
+      .select(['id', 'game_nickname', 'access_role'])
+      .where('id', '=', userId)
+      .forUpdate()
+      .executeTakeFirst()
+  },
+
+  async hasProfileMark(db: Executor, userId: string) {
+    return db
+      .selectFrom(MARKS)
+      .select('id')
+      .where('user_id', '=', userId)
+      .executeTakeFirst()
+  },
+
+  async hasEntryMark(db: Executor, entryId: string) {
+    return db
+      .selectFrom(MARKS)
+      .select('id')
+      .where('entry_id', '=', sql<number>`cast(${entryId} as bigint)`)
+      .executeTakeFirst()
+  },
+
+  async addProfileMark(db: Executor, userId: string) {
+    return db.insertInto(MARKS).values({ user_id: userId }).execute()
+  },
+
+  async deleteProfileMark(db: Executor, userId: string) {
+    return db.deleteFrom(MARKS).where('user_id', '=', userId).execute()
+  },
+
+  async addEntryMark(db: Executor, entryId: string) {
+    return db
+      .insertInto(MARKS)
+      .values({ entry_id: sql<number>`cast(${entryId} as bigint)` })
+      .execute()
+  },
+
+  async deleteEntryMark(db: Executor, entryId: string) {
+    return db
+      .deleteFrom(MARKS)
+      .where('entry_id', '=', sql<number>`cast(${entryId} as bigint)`)
+      .execute()
+  },
+
+  async markedProfiles(db: Executor) {
+    return db
+      .selectFrom(`${MARKS} as m`)
+      .innerJoin('app.profiles as p', 'p.id', 'm.user_id')
+      .select(['m.id as mark_id', 'p.id as user_id', 'p.game_nickname'])
+      .where('m.user_id', 'is not', null)
+      .orderBy('m.id', 'asc')
+      .execute()
+  },
+
+  async markedProfileQueueKeys(db: Executor, userIds: string[]) {
+    if (userIds.length === 0) {
+      return []
+    }
+    return db
+      .selectFrom(ENTRIES)
+      .select(['user_id', 'queue_key'])
+      .where('user_id', 'in', userIds)
+      .execute()
+  },
+
+  async markedNicknameEntries(db: Executor) {
+    return db
+      .selectFrom(`${MARKS} as m`)
+      .innerJoin(`${ENTRIES} as e`, 'e.id', 'm.entry_id')
+      .select([
+        'm.id as mark_id',
+        'e.id as entry_id',
+        'e.queue_key',
+        'e.game_nickname',
+      ])
+      .where('m.entry_id', 'is not', null)
+      .where('e.user_id', 'is', null)
+      .orderBy('m.id', 'asc')
+      .execute()
   },
 
   async entryById(db: Executor, queueKey: KhQueueId, entryId: string) {
@@ -194,6 +347,7 @@ export const khQueueRepository = {
   async history(
     db: Executor,
     options: {
+      queueKey?: KhQueueId
       dateFrom: string | null
       dateTo: string | null
       after: HistoryKey | null
@@ -203,6 +357,9 @@ export const khQueueRepository = {
     let query = db
       .selectFrom('app.kh_reward_history')
       .select(['id', 'queue_key', 'user_id', 'game_nickname', 'issued_at'])
+    if (options.queueKey) {
+      query = query.where('queue_key', '=', options.queueKey)
+    }
     if (options.dateFrom) {
       query = query.where(
         sql<boolean>`issued_at >= (${options.dateFrom}::date::timestamp at time zone 'Europe/Moscow')`,

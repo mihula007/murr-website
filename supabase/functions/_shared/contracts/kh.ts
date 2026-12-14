@@ -58,6 +58,7 @@ export const khQueueEntrySchema = z.object({
   userId: z.string().uuid().nullable(),
   gameNickname: z.string().min(1).max(40),
   autoRejoin: z.boolean(),
+  isMarked: z.boolean().default(false),
 })
 
 export const khQueuePageSchema = z.object({
@@ -79,6 +80,62 @@ export const khQueueActionSchema = z.object({
 
 export const khQueueEntryActionSchema = khQueueActionSchema.extend({
   entryId: khQueueEntryIdSchema,
+})
+
+export const khEligibleMemberRoleSchema = z.enum(['member', 'officer', 'admin'])
+
+export const khEligibleMembersRequestSchema = z.object({
+  search: z.string().trim().max(40).optional(),
+  cursor: cursorSchema,
+})
+
+export const khEligibleMemberSchema = z.object({
+  userId: z.string().uuid(),
+  gameNickname: z.string().min(1).max(40),
+  role: khEligibleMemberRoleSchema,
+})
+
+export const khEligibleMembersResponseSchema = z.object({
+  items: z.array(khEligibleMemberSchema),
+  nextCursor: z.string().min(1).max(512).nullable(),
+})
+
+export const khQueueAddSchema = z.object({
+  queueKey: khQueueKeySchema,
+  userId: z.string().uuid(),
+})
+
+const khMarkTargetSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('profile'), userId: z.string().uuid() }),
+  z.object({ kind: z.literal('entry'), entryId: khQueueEntryIdSchema }),
+])
+
+export const khSetMarkSchema = z.object({
+  target: khMarkTargetSchema,
+  marked: z.boolean(),
+})
+
+export const khQueueProfileMarkSchema = z.object({
+  kind: z.literal('profile'),
+  userId: z.string().uuid(),
+  gameNickname: z.string().min(1).max(40),
+  activeQueueKeys: z.array(khQueueKeySchema).max(14),
+})
+
+export const khQueueEntryMarkSchema = z.object({
+  kind: z.literal('entry'),
+  entryId: khQueueEntryIdSchema,
+  queueKey: khQueueKeySchema,
+  gameNickname: z.string().min(1).max(40),
+})
+
+export const khQueueMarksResponseSchema = z.object({
+  items: z.array(
+    z.discriminatedUnion('kind', [
+      khQueueProfileMarkSchema,
+      khQueueEntryMarkSchema,
+    ]),
+  ),
 })
 
 export const khQueueLimitSchema = z.object({
@@ -145,8 +202,49 @@ export const khRewardHistoryResponseSchema = z.object({
   nextCursor: z.string().min(1).max(512).nullable(),
 })
 
+const historyColumnCursorShape = Object.fromEntries(
+  KH_QUEUE_IDS.map((queueId) => [queueId, cursorSchema]),
+) as Record<KhQueueId, typeof cursorSchema>
+
+export const khHistoryColumnsRequestSchema = z
+  .object({
+    dateFrom: nullableDate,
+    dateTo: nullableDate,
+    cursors: z.object(historyColumnCursorShape).strict().optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.dateFrom && value.dateTo && value.dateFrom > value.dateTo) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['dateTo'],
+        message: 'invalid',
+      })
+    }
+  })
+
+const historyColumnPagesShape = Object.fromEntries(
+  KH_QUEUE_IDS.map((queueId) => [queueId, khRewardHistoryResponseSchema]),
+) as Record<KhQueueId, typeof khRewardHistoryResponseSchema>
+
+export const khHistoryColumnsResponseSchema = z.object({
+  queues: z.object(historyColumnPagesShape).strict(),
+})
+
 export type KhQueuesRequest = z.input<typeof khQueuesRequestSchema>
 export type KhQueueEntry = z.infer<typeof khQueueEntrySchema>
+export type KhEligibleMembersRequest = z.input<
+  typeof khEligibleMembersRequestSchema
+>
+export type KhEligibleMember = z.infer<typeof khEligibleMemberSchema>
+export type KhEligibleMembersResponse = z.infer<
+  typeof khEligibleMembersResponseSchema
+>
+export type KhQueueAdd = z.infer<typeof khQueueAddSchema>
+export type KhSetMark = z.infer<typeof khSetMarkSchema>
+export type KhQueueMark = z.infer<
+  (typeof khQueueMarksResponseSchema)['shape']['items']['element']
+>
+export type KhQueueMarksResponse = z.infer<typeof khQueueMarksResponseSchema>
 export type KhQueuePage = z.infer<typeof khQueuePageSchema>
 export type KhQueuesResponse = z.infer<typeof khQueuesResponseSchema>
 export type KhQueueAction = z.infer<typeof khQueueActionSchema>
@@ -164,3 +262,9 @@ export type KhRewardHistoryResponse = z.infer<
 >
 export type KhRewardHistoryRow = z.infer<typeof khRewardHistoryRowSchema>
 export type KhRewardHistoryPage = Page<KhRewardHistoryRow>
+export type KhHistoryColumnsRequest = z.input<
+  typeof khHistoryColumnsRequestSchema
+>
+export type KhHistoryColumnsResponse = z.infer<
+  typeof khHistoryColumnsResponseSchema
+>

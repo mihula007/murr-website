@@ -60,6 +60,7 @@ describe('KhQueuesPage', () => {
     expect(
       screen.getByRole('tab', { name: 'История выдачи' }),
     ).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Отметки' })).toBeInTheDocument()
     expect(
       screen.getByRole('region', { name: 'Настройка лимита очередей' }),
     ).toBeInTheDocument()
@@ -145,5 +146,80 @@ describe('KhQueuesPage', () => {
         }),
       ),
     )
+  })
+
+  it('lets staff add a member from a reward and open the marks list', async () => {
+    const userId = '00000000-0000-4000-8000-000000000007'
+    mocks.callApi.mockImplementation((route) => {
+      if (route === 'kh/queues') {
+        return Promise.resolve(queues)
+      }
+      if (route === 'kh/settings') {
+        return Promise.resolve({
+          maxActiveQueues: 14,
+          limitedQueueKeys: [...KH_QUEUE_IDS],
+          activeQueueCount: 0,
+        })
+      }
+      if (route === 'kh/eligible-members') {
+        return Promise.resolve({
+          items: [{ userId, gameNickname: 'Добавляемый', role: 'member' }],
+          nextCursor: null,
+        })
+      }
+      if (route === 'kh/marks') {
+        return Promise.resolve({ items: [] })
+      }
+      return Promise.resolve({ entryId: '51', ok: true })
+    })
+    await renderApp({ role: 'admin', path: '/kh' })
+
+    await userEvent.click(
+      (
+        await screen.findAllByRole('button', {
+          name: 'Добавить участника в очередь «призывы»',
+        })
+      )[0]!,
+    )
+    await userEvent.click(
+      await screen.findByRole('button', { name: 'Добавить Добавляемый' }),
+    )
+    await waitFor(() =>
+      expect(mocks.callApi).toHaveBeenCalledWith('kh/add', {
+        queueKey: 'summons',
+        userId,
+      }),
+    )
+
+    await userEvent.click(screen.getByRole('tab', { name: 'Отметки' }))
+    expect(await screen.findByText('Отметок пока нет')).toBeInTheDocument()
+    expect(mocks.callApi).toHaveBeenCalledWith('kh/marks')
+  })
+
+  it('does not expose staff queue tools to a member', async () => {
+    mocks.callApi.mockImplementation((route) => {
+      if (route === 'kh/queues') {
+        return Promise.resolve(queues)
+      }
+      if (route === 'kh/settings') {
+        return Promise.resolve({
+          maxActiveQueues: 14,
+          limitedQueueKeys: [...KH_QUEUE_IDS],
+          activeQueueCount: 0,
+        })
+      }
+      return Promise.resolve({ ok: true })
+    })
+    await renderApp({ role: 'member', path: '/kh' })
+    await screen.findByRole('region', { name: 'Очереди КХ' })
+
+    expect(
+      screen.queryByRole('tab', { name: 'Отметки' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', {
+        name: 'Добавить участника в очередь «призывы»',
+      }),
+    ).not.toBeInTheDocument()
   })
 })

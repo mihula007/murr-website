@@ -1,6 +1,6 @@
 begin;
 
-select plan(7);
+select plan(15);
 
 insert into auth.users (id, email, email_confirmed_at, aud, role)
 values
@@ -49,11 +49,72 @@ select ok(
   'Data API роли не имеют прямых прав на очереди'
 );
 
+select throws_ok(
+  $$insert into app.kh_queue_marks default values$$,
+  '23514', null, 'отметка без адресата отклоняется'
+);
+
+select throws_ok(
+  $$insert into app.kh_queue_marks (user_id, entry_id)
+    values (
+      '00000000-0000-0000-0000-000000000125',
+      (select id from app.kh_queue_entries where user_id = '00000000-0000-0000-0000-000000000125')
+    )$$,
+  '23514', null, 'отметка с двумя адресатами отклоняется'
+);
+
+insert into app.kh_queue_marks (user_id)
+values ('00000000-0000-0000-0000-000000000125');
+
+select throws_ok(
+  $$insert into app.kh_queue_marks (user_id)
+    values ('00000000-0000-0000-0000-000000000125')$$,
+  '23505', null, 'повторная отметка профиля отклоняется'
+);
+
+insert into app.kh_queue_marks (entry_id)
+select id from app.kh_queue_entries
+where user_id = '00000000-0000-0000-0000-000000000125';
+
+select throws_ok(
+  $$insert into app.kh_queue_marks (entry_id)
+    select id from app.kh_queue_entries
+    where user_id = '00000000-0000-0000-0000-000000000125'$$,
+  '23505', null, 'повторная отметка записи по нику отклоняется'
+);
+
+delete from app.kh_queue_entries
+where user_id = '00000000-0000-0000-0000-000000000125';
+
+select is(
+  (select count(*)::int from app.kh_queue_marks where entry_id is not null),
+  0,
+  'отметка записи по нику удаляется вместе с записью'
+);
+
+select is(
+  (select count(*)::int from app.kh_queue_marks where user_id = '00000000-0000-0000-0000-000000000125'),
+  1,
+  'отметка профиля сохраняется без активной очереди'
+);
+
+select ok(
+  not has_table_privilege('anon', 'app.kh_queue_marks', 'select,insert,update,delete')
+    and not has_table_privilege('authenticated', 'app.kh_queue_marks', 'select,insert,update,delete'),
+  'Data API роли не имеют прямых прав на отметки'
+);
+
 delete from app.profiles where id = '00000000-0000-0000-0000-000000000125';
 select is(
   (select count(*)::int from app.kh_queue_entries where user_id = '00000000-0000-0000-0000-000000000125'),
   0,
   'удаление профиля удаляет его активные записи'
+);
+
+select is(
+  (select count(*)::int from app.kh_queue_marks where user_id = '00000000-0000-0000-0000-000000000125'),
+  0,
+  'удаление профиля удаляет его общую отметку'
 );
 
 select * from finish();
