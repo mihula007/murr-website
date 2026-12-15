@@ -939,7 +939,31 @@ describe('Murr Arena overview', () => {
           team_limit: 4,
           participant_limit: 12,
           reserve_slots: 0,
-          settings: {},
+          settings: {
+            rewards: [
+              {
+                place: 1,
+                kind: 'currency',
+                quantity: 5000000,
+                distribution: 'team',
+                description: 'Кубок',
+              },
+              {
+                place: 2,
+                kind: 'item',
+                quantity: 3,
+                distribution: 'per_player',
+                description: 'Медаль',
+              },
+              {
+                place: 3,
+                kind: 'resource',
+                quantity: 10,
+                distribution: 'team',
+                description: 'Сундук',
+              },
+            ],
+          },
           has_started_match: true,
         }
       }
@@ -1072,9 +1096,17 @@ describe('Murr Arena overview', () => {
         comment: null,
       }),
     )
-    expect(
-      await screen.findByText('Победитель турнира — Команда A'),
-    ).toBeVisible()
+    const podium = screen.getByRole('complementary', {
+      name: 'Призовые места турнира',
+    })
+    expect(await within(podium).findByText('1 место')).toBeVisible()
+    expect(within(podium).getByText('2 место')).toBeVisible()
+    expect(within(podium).getByText('3 место')).toBeVisible()
+    expect(within(podium).getByText('Команда A')).toBeVisible()
+    expect(within(podium).getByText('Raven')).toBeVisible()
+    expect(within(podium).getByText(/Кубок/)).toBeVisible()
+    expect(within(podium).getByText(/Медаль/)).toBeVisible()
+    expect(within(podium).getByText(/Сундук/)).toBeVisible()
     fireEvent.click(screen.getByRole('button', { name: 'Завершить турнир' }))
     await waitFor(() =>
       expect(api).toHaveBeenCalledWith('pvp/tournament-complete', {

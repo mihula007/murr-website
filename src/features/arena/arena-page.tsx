@@ -530,6 +530,11 @@ function TournamentDetails({
               tournamentId={id}
               rows={matches.data?.pages.flatMap((page) => page.items) ?? []}
               teams={teams.data?.pages.flatMap((page) => page.items) ?? []}
+              rewards={
+                Array.isArray(settings.rewards)
+                  ? (settings.rewards as Array<Record<string, unknown>>)
+                  : []
+              }
               state={tournament.state}
               canManage={canManage && tournament.state !== 'completed'}
               scheduleSystem={
@@ -1322,6 +1327,7 @@ function MatchPanel({
   tournamentId,
   rows,
   teams,
+  rewards,
   state,
   canManage,
   scheduleSystem,
@@ -1331,6 +1337,7 @@ function MatchPanel({
   tournamentId: string
   rows: Array<Record<string, unknown>>
   teams: Array<Record<string, unknown>>
+  rewards: Array<Record<string, unknown>>
   state: string
   canManage: boolean
   scheduleSystem: string
@@ -1433,9 +1440,16 @@ function MatchPanel({
       match.status === 'approved' &&
       match.winner_team_id,
   )
-  const winnerName = finalMatch
-    ? teamName.get(String(finalMatch.winner_team_id))
+  const firstPlaceTeamId = finalMatch ? String(finalMatch.winner_team_id) : null
+  const secondPlaceTeamId = finalMatch
+    ? ([finalMatch.team_a_id, finalMatch.team_b_id]
+        .map(String)
+        .find((teamId) => teamId !== firstPlaceTeamId) ?? null)
     : null
+  const thirdPlaceTeamId =
+    thirdPlaceMatch?.status === 'approved' && thirdPlaceMatch.winner_team_id
+      ? String(thirdPlaceMatch.winner_team_id)
+      : null
   return (
     <section className="grid gap-3 rounded-xl border border-border p-3">
       {teams.length > 0 ? <TeamRosterCards teams={teams} /> : null}
@@ -1476,111 +1490,54 @@ function MatchPanel({
           </span>
         </div>
       ) : null}
-      <div className="grid gap-4 md:grid-flow-col md:auto-cols-[minmax(18rem,20rem)] md:items-stretch md:gap-16 md:overflow-x-auto md:pb-2">
-        {advancingRounds.map(([key, stageMatches], progressionIndex) => {
-          const roundSpan = 2 ** (progressionIndex + 1)
-          const firstMatch = stageMatches[0]
-          const isFinalRound =
-            ['elimination', 'playoff'].includes(String(firstMatch?.stage)) &&
-            Number(firstMatch?.round_no) === finalRound
-          const isSemifinalRound =
-            ['elimination', 'playoff'].includes(String(firstMatch?.stage)) &&
-            finalRound - Number(firstMatch?.round_no) === 1
-          const roundTitle =
-            firstMatch?.stage === 'elimination' ||
-            firstMatch?.stage === 'playoff'
-              ? isFinalRound
-                ? 'Финал'
-                : isSemifinalRound
-                  ? 'Полуфиналы'
-                  : `1/${2 ** (finalRound - Number(firstMatch?.round_no))} финала`
-              : `${String(firstMatch?.stage ?? key)} · раунд ${String(firstMatch?.round_no ?? '')}`
-          return (
-            <section
-              key={key}
-              className="relative grid content-start gap-3 md:min-w-72"
-            >
-              {!isFinalRound && !isSemifinalRound ? (
-                <h4 className="m-0 text-center text-sm text-primary">
-                  {roundTitle}
-                </h4>
-              ) : null}
-              {isFinalRound && thirdPlaceMatches.length > 0 ? (
-                <div className="grid gap-1 md:absolute md:inset-x-0 md:top-0 md:z-10">
-                  <strong className="text-center text-sm text-primary">
-                    Матч за 3 место
-                  </strong>
-                  {thirdPlaceMatches.map((match) => (
-                    <div
-                      key={String(match.id)}
-                      className="grid gap-2 rounded-lg border border-border bg-secondary/30 p-3"
-                    >
-                      <span className="text-sm text-muted-foreground">
-                        Матч {String(match.match_no)} ·{' '}
-                        {matchStatusLabels[String(match.status)] ??
-                          String(match.status)}{' '}
-                        · BO{String(match.best_of)}
-                      </span>
-                      {match.team_a_id && match.team_b_id ? (
-                        <MatchScoreControls
-                          tournamentId={tournamentId}
-                          match={match}
-                          teamNameA={
-                            teamName.get(String(match.team_a_id)) ?? 'Команда A'
-                          }
-                          teamNameB={
-                            teamName.get(String(match.team_b_id)) ?? 'Команда B'
-                          }
-                          canManage={canManage}
-                          undoBlocked={finalMatchStarted}
-                          scoreBlocked={false}
-                        />
-                      ) : (
-                        <p className="m-0 text-sm text-muted-foreground">
-                          Ожидание команд
-                        </p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-              <ol
-                className={`m-0 grid flex-1 list-none gap-4 p-0 md:grid-flow-row md:gap-y-0 ${bracketLayoutClasses[bracketRows] ?? bracketLayoutClasses[64]}`}
-              >
-                {stageMatches.map((match) => {
-                  const isFinalMatch =
-                    ['elimination', 'playoff'].includes(String(match.stage)) &&
-                    Number(match.round_no) === finalRound
-                  const finalBlockedByThirdPlace =
-                    isFinalMatch &&
-                    Boolean(thirdPlaceMatch) &&
-                    !thirdPlaceFinished
-                  const hasSources = progressionIndex > 0
-                  const matchSpan = roundSpan
-                  return (
-                    <li
-                      key={String(match.id)}
-                      className={`relative flex min-w-0 items-center ${matchSpanClasses[matchSpan] ?? matchSpanClasses[64]} ${progressionIndex < advancingRounds.length - 1 ? 'md:after:absolute md:after:right-[-2rem] md:after:top-1/2 md:after:w-8 md:after:border-t-2 md:after:border-primary/70' : ''} ${hasSources ? 'md:before:absolute md:before:left-[-2rem] md:before:top-1/4 md:before:bottom-1/4 md:before:border-l-2 md:before:border-primary/70' : ''}`}
-                    >
-                      {hasSources ? (
-                        <span
-                          aria-hidden="true"
-                          className="absolute left-[-2rem] top-1/2 hidden w-8 border-t-2 border-primary/70 md:block"
-                        />
-                      ) : null}
-                      <div className="grid w-full gap-1">
-                        {isFinalMatch || isSemifinalRound ? (
-                          <strong className="text-center text-sm text-primary">
-                            {isFinalMatch ? 'Финал' : 'Полуфинал'}
-                          </strong>
-                        ) : null}
-                        <div className="grid gap-2 rounded-lg border border-border bg-secondary/30 p-3">
+      <div className="grid min-w-0 gap-6 2xl:grid-cols-[minmax(0,1.1fr)_minmax(22rem,0.9fr)]">
+        <div className="grid min-w-0 content-start gap-4">
+          <div className="grid gap-4 md:grid-flow-col md:auto-cols-[minmax(18rem,20rem)] md:items-stretch md:gap-16 md:overflow-x-auto md:pb-2">
+            {advancingRounds.map(([key, stageMatches], progressionIndex) => {
+              const roundSpan = 2 ** (progressionIndex + 1)
+              const firstMatch = stageMatches[0]
+              const isFinalRound =
+                ['elimination', 'playoff'].includes(
+                  String(firstMatch?.stage),
+                ) && Number(firstMatch?.round_no) === finalRound
+              const isSemifinalRound =
+                ['elimination', 'playoff'].includes(
+                  String(firstMatch?.stage),
+                ) && finalRound - Number(firstMatch?.round_no) === 1
+              const roundTitle =
+                firstMatch?.stage === 'elimination' ||
+                firstMatch?.stage === 'playoff'
+                  ? isFinalRound
+                    ? 'Финал'
+                    : isSemifinalRound
+                      ? 'Полуфиналы'
+                      : `1/${2 ** (finalRound - Number(firstMatch?.round_no))} финала`
+                  : `${String(firstMatch?.stage ?? key)} · раунд ${String(firstMatch?.round_no ?? '')}`
+              return (
+                <section
+                  key={key}
+                  className="relative grid content-start gap-3 md:min-w-72"
+                >
+                  {!isFinalRound && !isSemifinalRound ? (
+                    <h4 className="m-0 text-center text-sm text-primary">
+                      {roundTitle}
+                    </h4>
+                  ) : null}
+                  {isFinalRound && thirdPlaceMatches.length > 0 ? (
+                    <div className="grid gap-1 md:absolute md:inset-x-0 md:top-0 md:z-10">
+                      <strong className="text-center text-sm text-primary">
+                        Матч за 3 место
+                      </strong>
+                      {thirdPlaceMatches.map((match) => (
+                        <div
+                          key={String(match.id)}
+                          className="grid gap-2 rounded-lg border border-border bg-secondary/30 p-3"
+                        >
                           <span className="text-sm text-muted-foreground">
                             Матч {String(match.match_no)} ·{' '}
                             {matchStatusLabels[String(match.status)] ??
                               String(match.status)}{' '}
-                            · BO
-                            {String(match.best_of)}
+                            · BO{String(match.best_of)}
                           </span>
                           {match.team_a_id && match.team_b_id ? (
                             <MatchScoreControls
@@ -1595,48 +1552,141 @@ function MatchPanel({
                                 'Команда B'
                               }
                               canManage={canManage}
-                              undoBlocked={Boolean(
-                                (match.status === 'approved' &&
-                                  (rows.some(
-                                    (next) =>
-                                      next.stage === match.stage &&
-                                      Number(next.round_no) ===
-                                        Number(match.round_no) + 1 &&
-                                      Number(next.match_no) ===
-                                        Math.ceil(Number(match.match_no) / 2) &&
-                                      (next.status !== 'scheduled' ||
-                                        next.started_at),
-                                  ) ||
-                                    rows.some(
-                                      (next) =>
-                                        ['elimination', 'playoff'].includes(
-                                          String(match.stage),
-                                        ) &&
-                                        next.stage === 'third_place' &&
-                                        Number(next.round_no) ===
-                                          Number(match.round_no) + 1 &&
-                                        (next.status !== 'scheduled' ||
-                                          next.started_at),
-                                    ))) ||
-                                (match.stage === 'third_place' &&
-                                  finalMatchStarted),
-                              )}
-                              scoreBlocked={finalBlockedByThirdPlace}
+                              undoBlocked={finalMatchStarted}
+                              scoreBlocked={false}
                             />
                           ) : (
                             <p className="m-0 text-sm text-muted-foreground">
-                              Ожидание команды
+                              Ожидание команд
                             </p>
                           )}
                         </div>
-                      </div>
-                    </li>
-                  )
-                })}
-              </ol>
-            </section>
-          )
-        })}
+                      ))}
+                    </div>
+                  ) : null}
+                  <ol
+                    className={`m-0 grid flex-1 list-none gap-4 p-0 md:grid-flow-row md:gap-y-0 ${bracketLayoutClasses[bracketRows] ?? bracketLayoutClasses[64]}`}
+                  >
+                    {stageMatches.map((match) => {
+                      const isFinalMatch =
+                        ['elimination', 'playoff'].includes(
+                          String(match.stage),
+                        ) && Number(match.round_no) === finalRound
+                      const finalBlockedByThirdPlace =
+                        isFinalMatch &&
+                        Boolean(thirdPlaceMatch) &&
+                        !thirdPlaceFinished
+                      const hasSources = progressionIndex > 0
+                      const matchSpan = roundSpan
+                      return (
+                        <li
+                          key={String(match.id)}
+                          className={`relative flex min-w-0 items-center ${matchSpanClasses[matchSpan] ?? matchSpanClasses[64]} ${progressionIndex < advancingRounds.length - 1 ? 'md:after:absolute md:after:right-[-2rem] md:after:top-1/2 md:after:w-8 md:after:border-t-2 md:after:border-primary/70' : ''} ${hasSources ? 'md:before:absolute md:before:left-[-2rem] md:before:top-1/4 md:before:bottom-1/4 md:before:border-l-2 md:before:border-primary/70' : ''}`}
+                        >
+                          {hasSources ? (
+                            <span
+                              aria-hidden="true"
+                              className="absolute left-[-2rem] top-1/2 hidden w-8 border-t-2 border-primary/70 md:block"
+                            />
+                          ) : null}
+                          <div className="grid w-full gap-1">
+                            {isFinalMatch || isSemifinalRound ? (
+                              <strong className="text-center text-sm text-primary">
+                                {isFinalMatch ? 'Финал' : 'Полуфинал'}
+                              </strong>
+                            ) : null}
+                            <div className="grid gap-2 rounded-lg border border-border bg-secondary/30 p-3">
+                              <span className="text-sm text-muted-foreground">
+                                Матч {String(match.match_no)} ·{' '}
+                                {matchStatusLabels[String(match.status)] ??
+                                  String(match.status)}{' '}
+                                · BO
+                                {String(match.best_of)}
+                              </span>
+                              {match.team_a_id && match.team_b_id ? (
+                                <MatchScoreControls
+                                  tournamentId={tournamentId}
+                                  match={match}
+                                  teamNameA={
+                                    teamName.get(String(match.team_a_id)) ??
+                                    'Команда A'
+                                  }
+                                  teamNameB={
+                                    teamName.get(String(match.team_b_id)) ??
+                                    'Команда B'
+                                  }
+                                  canManage={canManage}
+                                  undoBlocked={Boolean(
+                                    (match.status === 'approved' &&
+                                      (rows.some(
+                                        (next) =>
+                                          next.stage === match.stage &&
+                                          Number(next.round_no) ===
+                                            Number(match.round_no) + 1 &&
+                                          Number(next.match_no) ===
+                                            Math.ceil(
+                                              Number(match.match_no) / 2,
+                                            ) &&
+                                          (next.status !== 'scheduled' ||
+                                            next.started_at),
+                                      ) ||
+                                        rows.some(
+                                          (next) =>
+                                            ['elimination', 'playoff'].includes(
+                                              String(match.stage),
+                                            ) &&
+                                            next.stage === 'third_place' &&
+                                            Number(next.round_no) ===
+                                              Number(match.round_no) + 1 &&
+                                            (next.status !== 'scheduled' ||
+                                              next.started_at),
+                                        ))) ||
+                                    (match.stage === 'third_place' &&
+                                      finalMatchStarted),
+                                  )}
+                                  scoreBlocked={finalBlockedByThirdPlace}
+                                />
+                              ) : (
+                                <p className="m-0 text-sm text-muted-foreground">
+                                  Ожидание команды
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </li>
+                      )
+                    })}
+                  </ol>
+                </section>
+              )
+            })}
+          </div>
+        </div>
+        {advancingRounds.length > 0 ? (
+          <TournamentPodium
+            teams={teams}
+            rewards={rewards}
+            placements={[
+              {
+                place: 1,
+                teamId: firstPlaceTeamId,
+                pendingText: 'Определится после финала',
+              },
+              {
+                place: 2,
+                teamId: secondPlaceTeamId,
+                pendingText: 'Определится после финала',
+              },
+              {
+                place: 3,
+                teamId: thirdPlaceTeamId,
+                pendingText: thirdPlaceMatch
+                  ? 'Определится после матча за 3 место'
+                  : 'Матч за 3 место не назначен',
+              },
+            ]}
+          />
+        ) : null}
       </div>
       {rows.length === 0 ? (
         <p className="m-0 text-sm text-muted-foreground">
@@ -1647,12 +1697,6 @@ function MatchPanel({
         <Button type="button" variant="secondary" onClick={onMore}>
           Показать следующие матчи
         </Button>
-      ) : null}
-      {allMatchesFinished && winnerName ? (
-        <div className="flex items-center gap-3 rounded-xl border border-primary/40 bg-primary/10 p-4">
-          <img src={arenaTrophy} alt="" className="size-12 object-contain" />
-          <strong>Победитель турнира — {winnerName}</strong>
-        </div>
       ) : null}
       {allMatchesFinished && state === 'running' ? (
         <div className="grid gap-3">
@@ -1673,6 +1717,107 @@ function MatchPanel({
         </div>
       ) : null}
     </section>
+  )
+}
+
+function TournamentPodium({
+  teams,
+  rewards,
+  placements,
+}: {
+  teams: Array<Record<string, unknown>>
+  rewards: Array<Record<string, unknown>>
+  placements: Array<{
+    place: number
+    teamId: string | null
+    pendingText: string
+  }>
+}) {
+  return (
+    <aside
+      aria-label="Призовые места турнира"
+      className="grid content-start gap-3 rounded-xl border border-border bg-background/20 p-4"
+    >
+      <h3 className="m-0 text-xl">Призовые места</h3>
+      <div className="grid gap-2 xl:grid-cols-3">
+        {placements.map(({ place, teamId, pendingText }, index) => {
+          const team = teams.find((item) => String(item.id) === teamId)
+          const members = Array.isArray(team?.members)
+            ? (team.members as Array<Record<string, unknown>>)
+            : []
+          const reward = rewards.find((item) => Number(item.place) === place)
+          const rewardQuantity = Number(reward?.quantity)
+          const rewardKind = reward?.kind
+          const rewardUnit =
+            rewardKind === 'currency'
+              ? 'юаней'
+              : rewardKind === 'item'
+                ? 'предметов'
+                : rewardKind === 'resource'
+                  ? 'ресурсов'
+                  : 'ед.'
+          const rewardLabel =
+            reward && Number.isFinite(rewardQuantity)
+              ? `${new Intl.NumberFormat('ru-RU').format(rewardQuantity)} ${rewardUnit} · ${reward.distribution === 'per_player' ? 'каждому игроку' : 'команде'}${typeof reward.description === 'string' && reward.description.trim() ? ` · ${reward.description.trim()}` : ''}`
+              : 'Награда не указана'
+          return (
+            <section
+              key={place}
+              className={`grid content-start gap-1.5 rounded-lg border p-2.5 ${index === 0 ? 'border-primary/50 bg-primary/5' : 'border-border bg-secondary/30'}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <strong className={index === 0 ? 'text-primary' : ''}>
+                  {place} место
+                </strong>
+                {index === 0 ? (
+                  <img
+                    src={arenaTrophy}
+                    alt=""
+                    className="size-8 object-contain"
+                  />
+                ) : null}
+              </div>
+              {team ? (
+                <>
+                  <strong className="truncate text-sm">
+                    {String(team.name ?? 'Команда')}
+                  </strong>
+                  {members.length > 0 ? (
+                    <ul className="m-0 grid list-none gap-0 p-0">
+                      {members.map((member) => (
+                        <li
+                          key={String(member.profile_id)}
+                          className="flex min-w-0 items-center gap-1.5 py-0.5 text-xs"
+                        >
+                          <ArenaClassIcon
+                            className={String(member.character_class)}
+                            compact
+                          />
+                          <span className="truncate">
+                            {String(member.character_name)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">
+                      Состав пока не указан
+                    </span>
+                  )}
+                </>
+              ) : (
+                <span className="text-xs text-muted-foreground">
+                  {pendingText}
+                </span>
+              )}
+              <span className="border-t border-border/70 pt-1 text-xs text-muted-foreground">
+                {rewardLabel}
+              </span>
+            </section>
+          )
+        })}
+      </div>
+    </aside>
   )
 }
 
