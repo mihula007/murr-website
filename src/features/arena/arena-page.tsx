@@ -1355,15 +1355,6 @@ function MatchPanel({
   const thirdPlaceFinished =
     thirdPlaceMatch &&
     ['approved', 'cancelled'].includes(String(thirdPlaceMatch.status))
-  const currentMatch =
-    rows.find((match) => match.status === 'running') ??
-    (!thirdPlaceFinished &&
-    thirdPlaceMatch?.team_a_id &&
-    thirdPlaceMatch?.team_b_id &&
-    thirdPlaceMatch.status === 'scheduled'
-      ? thirdPlaceMatch
-      : undefined) ??
-    rows.find((match) => match.status === 'scheduled')
   const groupedMatches = new Map<string, Array<Record<string, unknown>>>()
   for (const match of rows) {
     const key = `${String(match.stage)}:${String(match.round_no)}`
@@ -1473,23 +1464,6 @@ function MatchPanel({
                 : scheduleSystem}
         </p>
       ) : null}
-      {currentMatch ? (
-        <div className="rounded-lg border border-primary/40 bg-secondary/60 p-3">
-          <strong>
-            {currentMatch.status === 'running'
-              ? 'Текущий матч'
-              : 'Ближайший матч'}
-          </strong>
-          <p className="m-0 text-sm">
-            {teamName.get(String(currentMatch.team_a_id)) ?? 'Команда A'} —{' '}
-            {teamName.get(String(currentMatch.team_b_id)) ?? 'Команда B'}
-          </p>
-          <span className="text-xs text-muted-foreground">
-            Раунд {String(currentMatch.round_no)} ·{' '}
-            {String(currentMatch.scheduled_at ?? 'Время не назначено')}
-          </span>
-        </div>
-      ) : null}
       <div className="grid min-w-0 gap-6 2xl:grid-cols-[minmax(0,1.1fr)_minmax(22rem,0.9fr)]">
         <div className="grid min-w-0 content-start gap-4">
           <div className="grid gap-4 md:grid-flow-col md:auto-cols-[minmax(18rem,20rem)] md:items-stretch md:gap-16 md:overflow-x-auto md:pb-2">
@@ -1516,13 +1490,15 @@ function MatchPanel({
               return (
                 <section
                   key={key}
-                  className="relative grid content-start gap-3 md:min-w-72"
+                  className={`relative grid content-start gap-3 md:min-w-72 ${thirdPlaceMatches.length > 0 ? 'md:pt-40' : ''}`}
                 >
                   {!isFinalRound && !isSemifinalRound ? (
-                    <h4 className="m-0 text-center text-sm text-primary">
+                    <h4 className="m-0 h-5 text-center text-sm text-primary">
                       {roundTitle}
                     </h4>
-                  ) : null}
+                  ) : (
+                    <div aria-hidden="true" className="h-5" />
+                  )}
                   {isFinalRound && thirdPlaceMatches.length > 0 ? (
                     <div className="grid gap-1 md:absolute md:inset-x-0 md:top-0 md:z-10">
                       <strong className="text-center text-sm text-primary">
@@ -1581,17 +1557,17 @@ function MatchPanel({
                       return (
                         <li
                           key={String(match.id)}
-                          className={`relative flex min-w-0 items-center ${matchSpanClasses[matchSpan] ?? matchSpanClasses[64]} ${progressionIndex < advancingRounds.length - 1 ? 'md:after:absolute md:after:right-[-2rem] md:after:top-1/2 md:after:w-8 md:after:border-t-2 md:after:border-primary/70' : ''} ${hasSources ? 'md:before:absolute md:before:left-[-2rem] md:before:top-1/4 md:before:bottom-1/4 md:before:border-l-2 md:before:border-primary/70' : ''}`}
+                          className={`relative flex min-w-0 items-center ${matchSpanClasses[matchSpan] ?? matchSpanClasses[64]} ${progressionIndex < advancingRounds.length - 1 ? 'md:after:absolute md:after:right-[-2rem] md:after:top-1/2 md:after:w-9 md:after:border-t-2 md:after:border-primary/70' : ''} ${hasSources ? 'md:before:absolute md:before:left-[-2rem] md:before:top-1/4 md:before:bottom-1/4 md:before:border-l-2 md:before:border-primary/70' : ''}`}
                         >
                           {hasSources ? (
                             <span
                               aria-hidden="true"
-                              className="absolute left-[-2rem] top-1/2 hidden w-8 border-t-2 border-primary/70 md:block"
+                              className="absolute left-[-2rem] top-1/2 hidden w-9 border-t-2 border-primary/70 md:block"
                             />
                           ) : null}
-                          <div className="grid w-full gap-1">
+                          <div className="relative grid w-full gap-1">
                             {isFinalMatch || isSemifinalRound ? (
-                              <strong className="text-center text-sm text-primary">
+                              <strong className="text-center text-sm text-primary md:absolute md:inset-x-0 md:bottom-full md:mb-1">
                                 {isFinalMatch ? 'Финал' : 'Полуфинал'}
                               </strong>
                             ) : null}
@@ -1736,7 +1712,7 @@ function TournamentPodium({
   return (
     <aside
       aria-label="Призовые места турнира"
-      className="grid content-start gap-3 rounded-xl border border-border bg-background/20 p-4"
+      className="grid content-start gap-3"
     >
       <h3 className="m-0 text-xl">Призовые места</h3>
       <div className="grid gap-2 xl:grid-cols-3">
