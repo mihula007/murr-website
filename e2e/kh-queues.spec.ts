@@ -148,7 +148,7 @@ test('участник записывается в очередь, а масте
   expect(await hasHorizontalScroll(memberPage)).toBe(false)
 
   const adminPage = await signedIn(browser, admin.email, 1280)
-  await expect(adminPage.locator('img[src="/kh-rewards/15.png"]')).toBeVisible()
+  await expect(adminPage.locator('img[src="/kh-rewards/15.png"]:visible')).toBeVisible()
   await adminPage.getByRole('tab', { name: 'Выкуп' }).click()
   await expect(
     adminPage
