@@ -121,7 +121,7 @@ export function KhHistoryPanel({
     <Container
       className={
         compact
-          ? 'mt-5 grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(8rem,11rem)]'
+          ? 'mt-5 grid min-w-0 items-start justify-start gap-3 lg:grid-cols-[minmax(0,25rem)_minmax(8rem,11rem)]'
           : 'my-4 space-y-4'
       }
     >
