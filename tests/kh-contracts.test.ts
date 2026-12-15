@@ -15,7 +15,7 @@ import {
 } from '../supabase/functions/_shared/contracts/kh.ts'
 
 describe('KH queue contracts', () => {
-  it('exposes the fourteen queues in the approved display order', () => {
+  it('exposes the queues in the approved display order', () => {
     expect(KH_QUEUE_IDS).toEqual([
       'summons',
       'kh_hands',
@@ -31,6 +31,7 @@ describe('KH queue contracts', () => {
       'kh_passes',
       'disc',
       'pet',
+      'fu_si',
     ])
     expect(KH_QUEUE_IDS.map((id) => KH_QUEUE_LABELS[id])).toEqual([
       'призывы',
@@ -47,6 +48,7 @@ describe('KH queue contracts', () => {
       'проходки кх',
       'диск',
       'пет',
+      'Фу Си',
     ])
   })
 

@@ -133,11 +133,16 @@ describe('kh/queues', () => {
   it('lets an eligible account join all queues once and prevents a duplicate', async () => {
     const member = await createProfiledUser(db, 'member')
     const actor = await actorOf(db, member.id)
+    await db
+      .updateTable('app.kh_queue_settings')
+      .set({ max_active_queues: 15 })
+      .where('id', '=', true)
+      .execute()
 
     const entries = await Promise.all(
       KH_QUEUE_IDS.map((queueKey) => joinKhQueue(deps, actor, { queueKey })),
     )
-    expect(entries).toHaveLength(14)
+    expect(entries).toHaveLength(KH_QUEUE_IDS.length)
     await expect(
       joinKhQueue(deps, actor, { queueKey: KH_QUEUE_IDS[0] }),
     ).rejects.toMatchObject({ code: 'state_conflict' })
@@ -770,6 +775,37 @@ describe('kh/queues', () => {
 })
 
 describe('kh queue management', () => {
+  it('keeps the new reward in the limit when an older client changes settings', async () => {
+    const admin = await createProfiledUser(db, 'admin')
+    const actor = await actorOf(db, admin.id)
+    const legacy = await getKhQueueSettings(deps, actor, true)
+    expect(legacy.limitedQueueKeys).not.toContain('fu_si')
+    await setKhQueueLimit(
+      deps,
+      actor,
+      {
+        maxActiveQueues: 2,
+        limitedQueueKeys: ['summons', 'pet'],
+      },
+      true,
+    )
+    await expect(getKhQueueSettings(deps, actor)).resolves.toMatchObject({
+      maxActiveQueues: 2,
+      limitedQueueKeys: ['summons', 'pet', 'fu_si'],
+    })
+  })
+
+  it('counts the new reward toward the shared cap', async () => {
+    const admin = await createProfiledUser(db, 'admin')
+    const member = await createProfiledUser(db, 'member')
+    const adminActor = await actorOf(db, admin.id)
+    const memberActor = await actorOf(db, member.id)
+    await setKhQueueLimit(deps, adminActor, { maxActiveQueues: 1 })
+    await joinKhQueue(deps, memberActor, { queueKey: 'fu_si' })
+    await expect(
+      joinKhQueue(deps, memberActor, { queueKey: 'summons' }),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+  })
   it('registers the five new operations on the shared api', () => {
     const routes = createRoutes(deps)
     for (const operation of [

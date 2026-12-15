@@ -635,13 +635,17 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
     'kh/eligible-members': ({ actor, body }) =>
       listKhEligibleMembers(deps, actor, body),
     'kh/add': ({ actor, body }) => addKhQueueMember(deps, actor, body),
-    'kh/marks': ({ actor }) => listKhQueueMarks(deps, actor),
+    'kh/marks': ({ actor }) => listKhQueueMarks(deps, actor, true),
+    'kh/marks-v2': ({ actor }) => listKhQueueMarks(deps, actor),
     'kh/set-mark': ({ actor, body }) => setKhQueueMark(deps, actor, body),
     'kh/history-columns': ({ actor, body }) =>
       khRewardHistoryColumns(deps, actor, body),
-    'kh/settings': ({ actor }) => getKhQueueSettings(deps, actor),
+    'kh/settings': ({ actor }) => getKhQueueSettings(deps, actor, true),
+    'kh/settings-v2': ({ actor }) => getKhQueueSettings(deps, actor),
     'kh/history': ({ actor, body }) => khRewardHistory(deps, actor, body),
-    'kh/set-limit': ({ actor, body }) => setKhQueueLimit(deps, actor, body),
+    'kh/set-limit': ({ actor, body }) =>
+      setKhQueueLimit(deps, actor, body, true),
+    'kh/set-limit-v2': ({ actor, body }) => setKhQueueLimit(deps, actor, body),
     'kh/join': ({ actor, body }) => joinKhQueue(deps, actor, body),
     'kh/leave': ({ actor, body }) => leaveKhQueue(deps, actor, body),
     'kh/set-repeat': ({ actor, body }) => setKhQueueRepeat(deps, actor, body),

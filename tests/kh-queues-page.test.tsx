@@ -36,7 +36,7 @@ describe('KhQueuesPage', () => {
       if (route === 'kh/queues') {
         return Promise.resolve(queues)
       }
-      if (route === 'kh/settings') {
+      if (route === 'kh/settings-v2') {
         return Promise.resolve({
           maxActiveQueues: 2,
           limitedQueueKeys: [...KH_QUEUE_IDS],
@@ -67,12 +67,45 @@ describe('KhQueuesPage', () => {
     expect(screen.getByText('Занято ячеек: 0 из 2')).toBeInTheDocument()
   })
 
+  it('shows buyouts separately to ordinary members', async () => {
+    mocks.callApi.mockImplementation((route) => {
+      if (route === 'kh/queues') {
+        return Promise.resolve(queues)
+      }
+      if (route === 'kh/settings-v2') {
+        return Promise.resolve({
+          maxActiveQueues: 2,
+          limitedQueueKeys: [...KH_QUEUE_IDS],
+          activeQueueCount: 0,
+        })
+      }
+      return Promise.resolve({ ok: true })
+    })
+    await renderApp({ role: 'member', path: '/kh' })
+    expect(
+      await screen.findByRole('tab', { name: 'Выкуп' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Встать в очередь «чешуя выкуп:»' }),
+    ).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('tab', { name: 'Выкуп' }))
+    expect(
+      screen.getByRole('button', { name: 'Встать в очередь «чешуя выкуп:»' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Встать в очередь «высший выкуп»' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Встать в очередь «призывы»' }),
+    ).not.toBeInTheDocument()
+  })
+
   it('shows a compact message instead of a blocking error for a full limit', async () => {
     mocks.callApi.mockImplementation((route) => {
       if (route === 'kh/queues') {
         return Promise.resolve(queues)
       }
-      if (route === 'kh/settings') {
+      if (route === 'kh/settings-v2') {
         return Promise.resolve({
           maxActiveQueues: 1,
           limitedQueueKeys: [...KH_QUEUE_IDS],
@@ -101,7 +134,7 @@ describe('KhQueuesPage', () => {
       screen.queryByRole('heading', { name: 'Не удалось обновить очередь' }),
     ).not.toBeInTheDocument()
     expect(mocks.callApi).toHaveBeenCalledWith('kh/queues', {})
-    expect(mocks.callApi).toHaveBeenCalledWith('kh/settings')
+    expect(mocks.callApi).toHaveBeenCalledWith('kh/settings-v2')
   })
 
   it('allows an officer with the permission to configure queue columns without opening history', async () => {
@@ -109,7 +142,7 @@ describe('KhQueuesPage', () => {
       if (route === 'kh/queues') {
         return Promise.resolve(queues)
       }
-      if (route === 'kh/settings') {
+      if (route === 'kh/settings-v2') {
         return Promise.resolve({
           maxActiveQueues: 2,
           limitedQueueKeys: [...KH_QUEUE_IDS],
@@ -137,7 +170,7 @@ describe('KhQueuesPage', () => {
 
     await waitFor(() =>
       expect(mocks.callApi).toHaveBeenCalledWith(
-        'kh/set-limit',
+        'kh/set-limit-v2',
         expect.objectContaining({
           limitedQueueKeys: KH_QUEUE_IDS.filter(
             (queueKey) => queueKey !== 'pet',
@@ -154,7 +187,7 @@ describe('KhQueuesPage', () => {
       if (route === 'kh/queues') {
         return Promise.resolve(queues)
       }
-      if (route === 'kh/settings') {
+      if (route === 'kh/settings-v2') {
         return Promise.resolve({
           maxActiveQueues: 14,
           limitedQueueKeys: [...KH_QUEUE_IDS],
@@ -167,7 +200,7 @@ describe('KhQueuesPage', () => {
           nextCursor: null,
         })
       }
-      if (route === 'kh/marks') {
+      if (route === 'kh/marks-v2') {
         return Promise.resolve({ items: [] })
       }
       return Promise.resolve({ entryId: '51', ok: true })
@@ -193,7 +226,7 @@ describe('KhQueuesPage', () => {
 
     await userEvent.click(screen.getByRole('tab', { name: 'Отметки' }))
     expect(await screen.findByText('Отметок пока нет')).toBeInTheDocument()
-    expect(mocks.callApi).toHaveBeenCalledWith('kh/marks')
+    expect(mocks.callApi).toHaveBeenCalledWith('kh/marks-v2')
   })
 
   it('does not expose staff queue tools to a member', async () => {
@@ -201,7 +234,7 @@ describe('KhQueuesPage', () => {
       if (route === 'kh/queues') {
         return Promise.resolve(queues)
       }
-      if (route === 'kh/settings') {
+      if (route === 'kh/settings-v2') {
         return Promise.resolve({
           maxActiveQueues: 14,
           limitedQueueKeys: [...KH_QUEUE_IDS],

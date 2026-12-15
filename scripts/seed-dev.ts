@@ -507,7 +507,7 @@ await sql`insert into app.kh_queue_settings
   values (true, 14, array[
     'summons', 'kh_hands', 'scale_buyout', 'highest_buyout', 'highest',
     'meteorites', 'uf_passes', 'essence', 'scale', 'dobi_stones', 's_cards',
-    'kh_passes', 'disc', 'pet'
+    'kh_passes', 'disc', 'pet', 'fu_si'
   ]::text[])`
 
 const importedQueueNicknames = {
@@ -607,6 +607,12 @@ await insert('kh_queue_entries', [
         },
         {
           queue_key: 'pet',
+          user_id: demoMember.id,
+          game_nickname: demoMember.nickname,
+          auto_rejoin: false,
+        },
+        {
+          queue_key: 'fu_si',
           user_id: demoMember.id,
           game_nickname: demoMember.nickname,
           auto_rejoin: false,

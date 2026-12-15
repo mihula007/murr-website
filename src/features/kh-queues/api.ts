@@ -192,7 +192,7 @@ export function useAddKhQueueMember() {
 export function useKhMarks() {
   return useQuery({
     queryKey: ['kh', 'marks'],
-    queryFn: () => callApi<KhQueueMarksResponse>('kh/marks'),
+    queryFn: () => callApi<KhQueueMarksResponse>('kh/marks-v2'),
   })
 }
 
@@ -219,7 +219,7 @@ export function useSetKhMark() {
 export function useKhQueueSettings() {
   return useQuery({
     queryKey: ['kh', 'settings'],
-    queryFn: () => callApi<KhQueueSettingsResponse>('kh/settings'),
+    queryFn: () => callApi<KhQueueSettingsResponse>('kh/settings-v2'),
   })
 }
 
@@ -241,7 +241,7 @@ function useKhSettingsMutation(route: string) {
       // Keep the browser's natural scroll anchor instead of forcing the old
       // position back after the refreshed rows have shifted.
       const scrollPosition =
-        route === 'kh/set-limit' ? undefined : captureWindowScrollPosition()
+        route === 'kh/set-limit-v2' ? undefined : captureWindowScrollPosition()
       await queryClient.cancelQueries({ queryKey: ['kh', 'settings'] })
       await queryClient.cancelQueries({ queryKey: ['kh', 'queues'] })
       const previousSettings = queryClient.getQueryData<KhSettings>([
@@ -254,7 +254,7 @@ function useKhSettingsMutation(route: string) {
       ])
       if (
         previousSettings &&
-        route === 'kh/set-limit' &&
+        route === 'kh/set-limit-v2' &&
         typeof input.maxActiveQueues === 'number'
       ) {
         queryClient.setQueryData<KhSettings>(['kh', 'settings'], {
@@ -322,7 +322,7 @@ function useKhSettingsMutation(route: string) {
     },
     onSuccess: async (data, input) => {
       if (
-        route === 'kh/set-limit' &&
+        route === 'kh/set-limit-v2' &&
         typeof input.maxActiveQueues === 'number'
       ) {
         queryClient.setQueryData<KhSettings>(['kh', 'settings'], (current) =>
@@ -343,14 +343,14 @@ function useKhSettingsMutation(route: string) {
       ])
     },
     onSettled: (_data, _error, _input, context) =>
-      route === 'kh/set-limit'
+      route === 'kh/set-limit-v2'
         ? undefined
         : restoreWindowScrollPosition(context?.scrollPosition),
   })
 }
 
 export function useSetKhQueueLimit() {
-  return useKhSettingsMutation('kh/set-limit')
+  return useKhSettingsMutation('kh/set-limit-v2')
 }
 
 export function useSetKhQueueRepeat() {

@@ -16,8 +16,8 @@ values (
 select is(
   (select cardinality(limited_queue_keys)::int
     from app.kh_queue_settings where id = true),
-  14,
-  'все 14 очередей изначально учитываются в общем лимите'
+  15,
+  'все 15 очередей изначально учитываются в общем лимите'
 );
 
 select throws_ok(

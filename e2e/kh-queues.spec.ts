@@ -108,6 +108,12 @@ test('участник записывается в очередь, а масте
     memberPage.getByRole('tab', { name: 'История выдачи' }),
   ).toHaveCount(0)
   await expect(memberPage.getByRole('tab', { name: 'Отметки' })).toHaveCount(0)
+  await memberPage.getByRole('tab', { name: 'Выкуп' }).click()
+  await expect(
+    memberPage.getByRole('button', { name: /^чешуя выкуп:/ }),
+  ).toBeVisible()
+  expect(await hasHorizontalScroll(memberPage)).toBe(false)
+  await memberPage.getByRole('tab', { name: 'Очередь' }).click()
   await memberPage.getByRole('button', { name: /^призывы/ }).click()
   const summonsJoin = memberPage.getByRole('button', {
     name: 'Встать в очередь «призывы»',
@@ -142,12 +148,22 @@ test('участник записывается в очередь, а масте
   expect(await hasHorizontalScroll(memberPage)).toBe(false)
 
   const adminPage = await signedIn(browser, admin.email, 1280)
+  await expect(adminPage.locator('img[src="/kh-rewards/15.png"]')).toBeVisible()
+  await adminPage.getByRole('tab', { name: 'Выкуп' }).click()
+  await expect(
+    adminPage
+      .getByRole('region', { name: 'История выкупа' })
+      .getByLabel('С даты'),
+  ).toBeVisible()
+  await adminPage.getByRole('tab', { name: 'Очередь' }).click()
   await expect(
     adminPage.getByRole('tab', { name: 'История выдачи' }),
   ).toBeVisible()
   await adminPage.getByRole('tab', { name: 'История выдачи' }).click()
   await expect(adminPage.getByLabel('С даты')).toBeVisible()
-  const adminToday = await adminPage.getByLabel('По дату').inputValue()
+  const adminToday = new Date(Date.now() + 3 * 3_600_000)
+    .toISOString()
+    .slice(0, 10)
   await adminPage.getByRole('tab', { name: 'Очередь' }).click()
   await adminPage
     .getByRole('button', { name: 'Добавить участника в очередь «призывы»' })
@@ -203,10 +219,11 @@ test('участник записывается в очередь, а масте
   )
 
   await adminPage.getByRole('tab', { name: 'История выдачи' }).click()
+  await adminPage.getByLabel('По дату').fill(adminToday)
   await adminPage.getByLabel('С даты').fill(adminToday)
   await expect(
     adminPage.locator('section[aria-labelledby^="kh-history-column-"]'),
-  ).toHaveCount(14)
+  ).toHaveCount(13)
   const todaySummons = adminPage
     .getByRole('list', { name: 'История КХ: призывы' })
     .getByRole('listitem')
@@ -228,9 +245,11 @@ test('участник записывается в очередь, а масте
   await expect(yesterdayHands.first()).toBeVisible()
   await expect(yesterdayHands.first()).toHaveText(member.nickname)
 
-  await adminPage.getByRole('tab', { name: 'Очередь' }).click()
+  await adminPage.getByRole('tab', { name: 'Выкуп' }).click()
   await addToQueue(adminPage, 'высший выкуп', manuallyAdded.nickname)
+  await adminPage.getByRole('tab', { name: 'Очередь' }).click()
   await addToQueue(adminPage, 'пет', manuallyAdded.nickname)
+  await adminPage.getByRole('tab', { name: 'Выкуп' }).click()
   await addMark(
     adminPage,
     'высший выкуп',
@@ -238,6 +257,7 @@ test('участник записывается в очередь, а масте
     'Общая отметка',
     'all',
   )
+  await adminPage.getByRole('tab', { name: 'Очередь' }).click()
   await expect(
     adminPage.getByRole('button', {
       name: `Снять отметку «Общая отметка»: ${manuallyAdded.nickname} в очереди «пет»`,
@@ -299,12 +319,13 @@ test('участник записывается в очередь, а масте
   await expect(nicknameMarks.filter({ hasText: 'диск' })).toHaveCount(0)
   await expect(nicknameMarks.filter({ hasText: 'призывы' })).toHaveCount(1)
 
-  await adminPage.getByRole('tab', { name: 'Очередь' }).click()
+  await adminPage.getByRole('tab', { name: 'Выкуп' }).click()
   await adminPage
     .getByRole('button', {
       name: `Удалить ${manuallyAdded.nickname} из очереди «высший выкуп»`,
     })
     .click()
+  await adminPage.getByRole('tab', { name: 'Очередь' }).click()
   await adminPage
     .getByRole('button', {
       name: `Удалить ${manuallyAdded.nickname} из очереди «пет»`,
@@ -318,7 +339,7 @@ test('участник записывается в очередь, а масте
   await adminPage.getByRole('tab', { name: 'Отметки' }).click()
   await expect(markedProfile).toHaveCount(2)
   await expect(markedProfile.first()).toContainText('Сейчас ни в одной очереди')
-  await adminPage.getByRole('tab', { name: 'Очередь' }).click()
+  await adminPage.getByRole('tab', { name: 'Выкуп' }).click()
   await addToQueue(adminPage, 'высший выкуп', manuallyAdded.nickname)
   await expect(
     adminPage.getByRole('button', {
@@ -330,6 +351,7 @@ test('участник записывается в очередь, а масте
       name: `Удалить ${manuallyAdded.nickname} из очереди «высший выкуп»`,
     })
     .click()
+  await adminPage.getByRole('tab', { name: 'Очередь' }).click()
   expect(await hasHorizontalScroll(adminPage)).toBe(false)
 
   const adminRemovedMember = await createMember('member')
@@ -338,6 +360,7 @@ test('участник записывается в очередь, а масте
     adminRemovedMember.email,
     375,
   )
+  await adminRemovedMemberPage.getByRole('tab', { name: 'Выкуп' }).click()
   await adminRemovedMemberPage
     .getByRole('button', { name: /^высший выкуп/ })
     .click()
@@ -345,6 +368,7 @@ test('участник записывается в очередь, а масте
     .getByRole('button', { name: 'Встать в очередь «высший выкуп»' })
     .click()
   await adminPage.reload()
+  await adminPage.getByRole('tab', { name: 'Выкуп' }).click()
   const adminRemove = adminPage.getByRole('button', {
     name: `Удалить ${adminRemovedMember.nickname} из очереди «высший выкуп»`,
   })
@@ -420,6 +444,10 @@ test('участник записывается в очередь, а масте
     ).toBeVisible()
   }
   const today = await masterPage.getByLabel('По дату').inputValue()
+  const actualToday = new Date(Date.now() + 3 * 3_600_000)
+    .toISOString()
+    .slice(0, 10)
+  await masterPage.getByLabel('По дату').fill(actualToday)
   await masterPage.getByLabel('С даты').fill(today)
   const mobileHistoryColumns = masterPage.locator(
     'button[aria-controls^="kh-history-mobile-"]',
@@ -427,7 +455,7 @@ test('участник записывается в очередь, а масте
   await expect(
     masterPage.getByRole('button', { name: 'призывы' }),
   ).toBeVisible()
-  await expect(mobileHistoryColumns).toHaveCount(14)
+  await expect(mobileHistoryColumns).toHaveCount(13)
   await masterPage.getByRole('button', { name: 'призывы' }).click()
   const mobileSummonsHistory = masterPage.getByRole('list', {
     name: 'История КХ: призывы',
@@ -441,12 +469,14 @@ test('участник записывается в очередь, а масте
 
   const queuedMember = await createMember('member')
   const queuedMemberPage = await signedIn(browser, queuedMember.email, 375)
+  await queuedMemberPage.getByRole('tab', { name: 'Выкуп' }).click()
   await queuedMemberPage.getByRole('button', { name: /^чешуя выкуп:/ }).click()
   await queuedMemberPage
     .getByRole('button', { name: 'Встать в очередь «чешуя выкуп:»' })
     .click()
   await masterPage.getByRole('tab', { name: 'Очередь' }).click()
   await masterPage.reload()
+  await masterPage.getByRole('tab', { name: 'Выкуп' }).click()
   await masterPage.getByRole('button', { name: /^чешуя выкуп:/ }).click()
   await expect(
     masterPage.getByRole('button', {

@@ -30,6 +30,7 @@ type QueueCell = {
 }
 
 type KhQueueBoardProps = {
+  queueKeys?: readonly KhQueueId[]
   queues: KhQueueBoardData
   accessRole: AccessRole
   userId?: string
@@ -58,6 +59,7 @@ type KhQueueBoardProps = {
 }
 
 export function KhQueueBoard({
+  queueKeys = KH_QUEUE_IDS,
   queues,
   accessRole,
   userId,
@@ -69,7 +71,7 @@ export function KhQueueBoard({
   onAddMember = () => undefined,
   onToggleMark = () => undefined,
   onRepeat = () => undefined,
-  maxActiveQueues = 14,
+  maxActiveQueues = 15,
   activeQueueCount = 0,
   limitedQueueKeys = [...KH_QUEUE_IDS],
   canManageLimit = false,
@@ -356,7 +358,7 @@ export function KhQueueBoard({
           : ''}
       </p>
       <div className="space-y-2 lg:hidden">
-        {KH_QUEUE_IDS.map((queueKey) => {
+        {queueKeys.map((queueKey) => {
           const imageNumber = KH_QUEUE_IDS.indexOf(queueKey) + 1
           const isExpanded = expandedQueue === queueKey
           const queue = queues[queueKey]
@@ -469,8 +471,10 @@ export function KhQueueBoard({
         })}
       </div>
 
-      <div className="hidden lg:grid grid-cols-[repeat(14,minmax(0,1fr))] items-stretch gap-2">
-        {KH_QUEUE_IDS.map(renderColumn)}
+      <div
+        className={`hidden items-stretch gap-2 lg:grid ${queueKeys.length === 2 ? 'grid-cols-2' : queueKeys.length === 13 ? 'grid-cols-[repeat(13,minmax(0,1fr))]' : 'grid-cols-[repeat(15,minmax(0,1fr))]'}`}
+      >
+        {queueKeys.map(renderColumn)}
       </div>
     </section>
   )

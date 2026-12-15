@@ -441,7 +441,7 @@ describe('КХ queue actions', () => {
       defaultOptions: { queries: { retry: false } },
     })
     mocks.callApi.mockImplementation((route) =>
-      Promise.resolve(route === 'kh/marks' ? { items: [] } : { ok: true }),
+      Promise.resolve(route === 'kh/marks-v2' ? { items: [] } : { ok: true }),
     )
     client.setQueryData(['kh', 'queues'], { pages: [], pageParams: [] })
     client.setQueryData(settingsKey, { maxActiveQueues: 14 })
@@ -462,7 +462,7 @@ describe('КХ queue actions', () => {
     )
     await waitFor(() =>
       expect(
-        mocks.callApi.mock.calls.filter(([route]) => route === 'kh/marks'),
+        mocks.callApi.mock.calls.filter(([route]) => route === 'kh/marks-v2'),
       ).toHaveLength(2),
     )
     await userEvent.click(screen.getByRole('button', { name: 'Отметить' }))
@@ -475,7 +475,7 @@ describe('КХ queue actions', () => {
     expect(client.getQueryState(['kh', 'queues'])?.isInvalidated).toBe(true)
     expect(client.getQueryState(settingsKey)?.isInvalidated).toBe(true)
     expect(
-      mocks.callApi.mock.calls.filter(([route]) => route === 'kh/marks'),
+      mocks.callApi.mock.calls.filter(([route]) => route === 'kh/marks-v2'),
     ).toHaveLength(3)
     client.clear()
   })

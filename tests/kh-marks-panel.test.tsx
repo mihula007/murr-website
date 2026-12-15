@@ -69,7 +69,7 @@ describe('KhMarksPanel', () => {
 
   it('removes a saved mark from the list even without an active queue', async () => {
     mocks.callApi.mockImplementation((route) => {
-      if (route === 'kh/marks') {
+      if (route === 'kh/marks-v2') {
         return Promise.resolve({
           items: [
             {

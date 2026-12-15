@@ -16,6 +16,7 @@ export const KH_QUEUE_IDS = [
   'kh_passes',
   'disc',
   'pet',
+  'fu_si',
 ] as const
 
 export type KhQueueId = (typeof KH_QUEUE_IDS)[number]
@@ -35,7 +36,16 @@ export const KH_QUEUE_LABELS: Record<KhQueueId, string> = {
   kh_passes: 'проходки кх',
   disc: 'диск',
   pet: 'пет',
+  fu_si: 'Фу Си',
 }
+
+export const KH_BUYOUT_IDS: readonly KhQueueId[] = [
+  'scale_buyout',
+  'highest_buyout',
+]
+export const KH_REGULAR_IDS = KH_QUEUE_IDS.filter(
+  (key) => !KH_BUYOUT_IDS.includes(key),
+)
 
 export const khQueueKeySchema = z.enum(KH_QUEUE_IDS)
 
@@ -176,7 +186,7 @@ export const khQueueProfileMarkSchema = z.object({
   title: khQueueMarkTitleSchema,
   scope: khQueueMarkScopeSchema,
   queueKey: khQueueKeySchema.nullable(),
-  activeQueueKeys: z.array(khQueueKeySchema).max(14),
+  activeQueueKeys: z.array(khQueueKeySchema).max(15),
 })
 
 export const khQueueEntryMarkSchema = z.object({
@@ -198,11 +208,11 @@ export const khQueueMarksResponseSchema = z.object({
 })
 
 export const khQueueLimitSchema = z.object({
-  maxActiveQueues: z.number().int().min(1).max(14),
+  maxActiveQueues: z.number().int().min(1).max(15),
   limitedQueueKeys: z
     .array(khQueueKeySchema)
     .min(1)
-    .max(14)
+    .max(15)
     .refine(
       (queueKeys) => new Set(queueKeys).size === queueKeys.length,
       'duplicate',
@@ -211,9 +221,9 @@ export const khQueueLimitSchema = z.object({
 })
 
 export const khQueueSettingsResponseSchema = z.object({
-  maxActiveQueues: z.number().int().min(1).max(14),
-  limitedQueueKeys: z.array(khQueueKeySchema).min(1).max(14),
-  activeQueueCount: z.number().int().min(0).max(14),
+  maxActiveQueues: z.number().int().min(1).max(15),
+  limitedQueueKeys: z.array(khQueueKeySchema).min(1).max(15),
+  activeQueueCount: z.number().int().min(0).max(15),
 })
 
 export const khQueueRepeatSchema = khQueueEntryActionSchema.extend({

@@ -8,7 +8,12 @@ import { PageHeader } from '@/components/states/page-header'
 import { pagingOf } from '@/components/virtual-list'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useSession } from '@/features/auth/session'
-import type { KhQueueEntry, KhQueueId } from '@contracts/kh'
+import {
+  KH_BUYOUT_IDS,
+  KH_REGULAR_IDS,
+  type KhQueueEntry,
+  type KhQueueId,
+} from '@contracts/kh'
 import {
   useIssueKhReward,
   useJoinKhQueue,
@@ -65,8 +70,9 @@ export function KhQueuesPage() {
   const paging = pagingOf(queues)
   const data = queues.data as KhQueueBoardData
   const settingData = settings.data
-  const queueBoard = (
+  const queueBoard = (queueKeys: readonly KhQueueId[]) => (
     <KhQueueBoard
+      queueKeys={queueKeys}
       queues={data}
       accessRole={role}
       {...(session.session ? { userId: session.session.user.id } : {})}
@@ -158,7 +164,6 @@ export function KhQueuesPage() {
   )
   return (
     <div className="[overflow-anchor:none] space-y-7">
-      {canViewHistory ? null : hero()}
       {joinFailedUnexpectedly ||
       leave.isError ||
       issue.isError ||
@@ -177,28 +182,45 @@ export function KhQueuesPage() {
           onRetry={paging.onLoadMore}
         />
       ) : null}
-      {canViewHistory ? (
-        <Tabs value={tab} onValueChange={setTab}>
-          {hero(
-            <div className="min-w-0 border-t border-border-accent/60 pt-3">
-              <TabsList aria-label="Раздел КХ" className="max-w-full border-0">
-                <TabsTrigger value="queues">Очередь</TabsTrigger>
+      <Tabs value={tab} onValueChange={setTab}>
+        {hero(
+          <div className="min-w-0 border-t border-border-accent/60 pt-3">
+            <TabsList
+              aria-label="Раздел КХ"
+              className="max-w-full flex-wrap overflow-visible border-0"
+            >
+              <TabsTrigger value="queues">Очередь</TabsTrigger>
+              <TabsTrigger value="buyout">Выкуп</TabsTrigger>
+              {canViewHistory ? (
                 <TabsTrigger value="history">История выдачи</TabsTrigger>
+              ) : null}
+              {canViewHistory ? (
                 <TabsTrigger value="marks">Отметки</TabsTrigger>
-              </TabsList>
-            </div>,
-          )}
-          <TabsContent value="queues">{queueBoard}</TabsContent>
+              ) : null}
+            </TabsList>
+          </div>,
+        )}
+        <TabsContent value="queues">{queueBoard(KH_REGULAR_IDS)}</TabsContent>
+        <TabsContent value="buyout">
+          {queueBoard(KH_BUYOUT_IDS)}
+          {canViewHistory ? (
+            <section aria-label="История выкупа" className="mt-6">
+              <h2 className="text-xl font-bold">История выкупа</h2>
+              <KhHistoryPanel queueKeys={KH_BUYOUT_IDS} />
+            </section>
+          ) : null}
+        </TabsContent>
+        {canViewHistory ? (
           <TabsContent value="history">
-            <KhHistoryPanel />
+            <KhHistoryPanel queueKeys={KH_REGULAR_IDS} />
           </TabsContent>
+        ) : null}
+        {canViewHistory ? (
           <TabsContent value="marks">
             <KhMarksPanel />
           </TabsContent>
-        </Tabs>
-      ) : (
-        queueBoard
-      )}
+        ) : null}
+      </Tabs>
       {canViewHistory && addingQueue ? (
         <KhAddMemberDialog
           key={addingQueue}

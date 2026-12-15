@@ -103,18 +103,27 @@ afterEach(() => {
 })
 
 describe('KhHistoryPanel', () => {
-  it('starts with a 30-day period and passes selected Moscow dates to the query', async () => {
+  it('only shows history for the selected group of rewards', () => {
+    const data = emptyHistory()
+    data.summons.items = [row('1', 'summons', 'ОбычныйНик')]
+    data.scale_buyout.items = [row('2', 'scale_buyout', 'ВыкупНик')]
+    mockHistory.mockReturnValue(result(data))
+    render(<KhHistoryPanel queueKeys={['scale_buyout', 'highest_buyout']} />)
+    expect(screen.getByText('ВыкупНик')).toBeInTheDocument()
+    expect(screen.queryByText('ОбычныйНик')).not.toBeInTheDocument()
+  })
+  it('starts with the previous complete Moscow week and allows date changes', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(new Date('2026-11-26T12:00:00.000Z'))
     mockHistory.mockReturnValue(result(emptyHistory()))
     render(<KhHistoryPanel />)
-    expect(screen.getByLabelText('С даты')).toHaveValue('2026-10-27')
-    expect(screen.getByLabelText('По дату')).toHaveValue('2026-11-26')
+    expect(screen.getByLabelText('С даты')).toHaveValue('2026-11-16')
+    expect(screen.getByLabelText('По дату')).toHaveValue('2026-11-22')
 
     fireEvent.change(screen.getByLabelText('С даты'), {
       target: { value: '2026-11-01' },
     })
-    expect(mockHistory).toHaveBeenLastCalledWith('2026-11-01', '2026-11-26')
+    expect(mockHistory).toHaveBeenLastCalledWith('2026-11-01', '2026-11-22')
   })
 
   it('sets the four quick ranges using Moscow calendar dates', () => {

@@ -66,16 +66,14 @@ function historyPeriodRange(period: HistoryPeriod, moscowToday: string) {
   }
 }
 
-export function KhHistoryPanel() {
+export function KhHistoryPanel({
+  queueKeys = KH_QUEUE_IDS,
+}: {
+  queueKeys?: readonly KhQueueId[]
+}) {
   const [defaultPeriod] = useState(() => {
     const moscowToday = utcToMoscow(new Date()).date
-    const to = new Date(`${moscowToday}T12:00:00.000Z`)
-    const from = new Date(to)
-    from.setUTCDate(from.getUTCDate() - 30)
-    return {
-      dateFrom: from.toISOString().slice(0, 10),
-      dateTo: to.toISOString().slice(0, 10),
-    }
+    return historyPeriodRange('last-week', moscowToday)
   })
   const [dateFrom, setDateFrom] = useState(defaultPeriod.dateFrom)
   const [dateTo, setDateTo] = useState(defaultPeriod.dateTo)
@@ -84,7 +82,7 @@ export function KhHistoryPanel() {
   const paging = pagingOf(history)
   const historyByQueue = history.data
   const hasItems = historyByQueue
-    ? KH_QUEUE_IDS.some((queueKey) => historyByQueue[queueKey].items.length > 0)
+    ? queueKeys.some((queueKey) => historyByQueue[queueKey].items.length > 0)
     : false
   const invalidDateRange = dateFrom > dateTo
 
@@ -189,7 +187,8 @@ export function KhHistoryPanel() {
       {historyByQueue && hasItems ? (
         <>
           <div className="space-y-2 lg:hidden">
-            {KH_QUEUE_IDS.map((queueKey, index) => {
+            {queueKeys.map((queueKey) => {
+              const index = KH_QUEUE_IDS.indexOf(queueKey)
               const label = KH_QUEUE_LABELS[queueKey]
               const queue = historyByQueue[queueKey]
               const isExpanded = expandedQueue === queueKey
@@ -244,8 +243,10 @@ export function KhHistoryPanel() {
             })}
           </div>
 
-          <div className="hidden items-stretch gap-2 lg:grid lg:grid-cols-[repeat(14,minmax(0,1fr))]">
-            {KH_QUEUE_IDS.map((queueKey, index) => (
+          <div
+            className={`hidden items-stretch gap-2 lg:grid ${queueKeys.length === 2 ? 'lg:grid-cols-2' : queueKeys.length === 13 ? 'lg:grid-cols-[repeat(13,minmax(0,1fr))]' : 'lg:grid-cols-[repeat(15,minmax(0,1fr))]'}`}
+          >
+            {queueKeys.map((queueKey) => (
               <section
                 key={queueKey}
                 aria-labelledby={`kh-history-column-${queueKey}`}
@@ -257,7 +258,7 @@ export function KhHistoryPanel() {
                 >
                   <span className="pointer-events-none absolute inset-x-2 top-0 h-px bg-primary/70 shadow-sm" />
                   <img
-                    src={`/kh-rewards/${index + 1}.png`}
+                    src={`/kh-rewards/${KH_QUEUE_IDS.indexOf(queueKey) + 1}.png`}
                     alt=""
                     className="size-12 shrink-0 object-contain drop-shadow-md"
                   />

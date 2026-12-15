@@ -149,7 +149,11 @@ export async function addKhQueueMember(
   })
 }
 
-export async function listKhQueueMarks(deps: AppDeps, actor: Actor) {
+export async function listKhQueueMarks(
+  deps: AppDeps,
+  actor: Actor,
+  legacy = false,
+) {
   requireRole(actor, ['master', 'admin'])
   const profiles = await khQueueRepository.markedProfiles(deps.db)
   const userIds = profiles.flatMap((profile) =>
@@ -171,7 +175,7 @@ export async function listKhQueueMarks(deps: AppDeps, actor: Actor) {
   return khQueueMarksResponseSchema.parse({
     items: [
       ...profiles.flatMap((profile) => {
-        if (!profile.user_id) {
+        if (!profile.user_id || (legacy && profile.queue_key === 'fu_si')) {
           return []
         }
         const activeQueues = queuesByUser.get(profile.user_id) ?? new Set()
@@ -187,20 +191,23 @@ export async function listKhQueueMarks(deps: AppDeps, actor: Actor) {
                 ? ('all' as const)
                 : ('queue' as const),
             queueKey: profile.queue_key as KhQueueId | null,
-            activeQueueKeys: KH_QUEUE_IDS.filter((queueKey) =>
-              activeQueues.has(queueKey),
+            activeQueueKeys: KH_QUEUE_IDS.filter(
+              (queueKey) =>
+                activeQueues.has(queueKey) && (!legacy || queueKey !== 'fu_si'),
             ),
           },
         ]
       }),
-      ...nicknameEntries.map((entry) => ({
-        kind: 'entry' as const,
-        markId: String(entry.mark_id),
-        entryId: String(entry.entry_id),
-        queueKey: entry.queue_key as KhQueueId,
-        gameNickname: entry.game_nickname,
-        title: entry.title,
-      })),
+      ...nicknameEntries
+        .filter((entry) => !legacy || entry.queue_key !== 'fu_si')
+        .map((entry) => ({
+          kind: 'entry' as const,
+          markId: String(entry.mark_id),
+          entryId: String(entry.entry_id),
+          queueKey: entry.queue_key as KhQueueId,
+          gameNickname: entry.game_nickname,
+          title: entry.title,
+        })),
     ],
   })
 }
@@ -264,7 +271,30 @@ export async function setKhQueueMark(
   })
 }
 
-export async function getKhQueueSettings(deps: AppDeps, actor: Actor) {
+function compatibleSettings<
+  T extends { maxActiveQueues: number; limitedQueueKeys: KhQueueId[] },
+>(settings: T, legacy: boolean): T {
+  if (!legacy) {
+    return settings
+  }
+  const limitedQueueKeys = settings.limitedQueueKeys.filter(
+    (key) => key !== 'fu_si',
+  )
+  return {
+    ...settings,
+    limitedQueueKeys,
+    maxActiveQueues: Math.min(
+      settings.maxActiveQueues,
+      limitedQueueKeys.length,
+    ),
+  }
+}
+
+export async function getKhQueueSettings(
+  deps: AppDeps,
+  actor: Actor,
+  legacy = false,
+) {
   const user = requireRole(actor, READ_ROLES)
   const settings = await khQueueRepository.settings(deps.db)
   const activeQueueCount =
@@ -275,19 +305,29 @@ export async function getKhQueueSettings(deps: AppDeps, actor: Actor) {
           user.userId,
           settings.limitedQueueKeys,
         )
-  return { ...settings, activeQueueCount }
+  return compatibleSettings({ ...settings, activeQueueCount }, legacy)
 }
 
 export async function setKhQueueLimit(
   deps: AppDeps,
   actor: Actor,
   body: unknown,
+  legacy = false,
 ) {
   const user = await requireOfficerPermission(deps, actor, 'kh.configure_limit')
   const input = parseBody(khQueueLimitSchema, body)
   return withTransaction(deps.db, async (tx) => {
     const current = await khQueueRepository.lockSettings(tx, 'update')
-    const limitedQueueKeys = input.limitedQueueKeys ?? current.limitedQueueKeys
+    const limitedQueueKeys = input.limitedQueueKeys
+      ? [
+          ...input.limitedQueueKeys,
+          ...(legacy &&
+          current.limitedQueueKeys.includes('fu_si') &&
+          !input.limitedQueueKeys.includes('fu_si')
+            ? ['fu_si' as const]
+            : []),
+        ]
+      : current.limitedQueueKeys
     const maxActiveQueues = Math.min(
       input.maxActiveQueues,
       limitedQueueKeys.length,
@@ -301,7 +341,10 @@ export async function setKhQueueLimit(
             user.userId,
             limitedQueueKeys,
           )
-    return { maxActiveQueues, limitedQueueKeys, activeQueueCount }
+    return compatibleSettings(
+      { maxActiveQueues, limitedQueueKeys, activeQueueCount },
+      legacy,
+    )
   })
 }
 

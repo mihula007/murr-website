@@ -4,11 +4,11 @@ import { focusFirstInvalid } from '@/components/form/focus-first-invalid'
 import { Button } from '@/components/ui/button'
 import { Select } from '@/components/ui/select'
 
-const capSchema = z.object({ value: z.number().int().min(1).max(14) })
+const capSchema = z.object({ value: z.number().int().min(1).max(15) })
 
 export function KhManagementPanel({
   value,
-  maxAllowed = 14,
+  maxAllowed = 15,
   onSave,
 }: {
   value: number
