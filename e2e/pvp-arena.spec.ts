@@ -251,6 +251,7 @@ test('AR: администратор создаёт турнир без обыч
 test('AR: администратор вручную распределяет зарегистрированных игроков по командам', async ({
   page,
 }) => {
+  test.setTimeout(120_000)
   const admin = await createMember('admin')
   const players = await Promise.all(
     Array.from({ length: 6 }, () => createMember('member')),

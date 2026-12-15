@@ -6,6 +6,7 @@ import {
   createMember,
   expectSignedIn,
   signInUi,
+  sql,
 } from './supabase'
 
 test.skip(
@@ -29,13 +30,23 @@ test('E2E-12: участник находит себя в основных сп�
     createMember('officer'),
     createMember('member'),
   ])
+  // Keep both fixture rows inside the bounded attendance rating.
+  for (const person of [current, other]) {
+    person.nickname = `a${person.nickname}`
+    await sql(
+      (db) => db`
+      update app.profiles set game_nickname = ${person.nickname}
+      where id = ${person.id}
+    `,
+    )
+  }
   const title = `E2E подсветка ${Date.now()}`
   const created = await callApi(
     'events/create',
     await accessToken(current.email),
     {
       title,
-      type: 'pve',
+      type: 'pvp',
       date: moscowDate(),
       time: '20:00',
       description: 'Проверка подсветки участника',
