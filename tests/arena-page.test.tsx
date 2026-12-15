@@ -19,6 +19,8 @@ import { callApi } from '@/lib/supabase/api'
 import { AccessProvider, type AccessRole } from '@/app/access'
 import { ArenaPage } from '@/features/arena/arena-page'
 import { arenaCreateFormSchema } from '@/features/arena/tournament-create-form'
+import { AppError } from '@/lib/errors'
+import { Toaster } from '@/components/ui/toaster'
 
 vi.mock('@/lib/supabase/api', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -34,17 +36,18 @@ function renderArena(
   format: '3x3' | '6x6',
   role: AccessRole = 'admin',
   officerPermissions: 'pvp.manage'[] = [],
+  tournamentId?: string,
 ) {
   const rootRoute = createRootRoute({ component: Outlet })
   const threeRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/arena/3x3',
-    component: () => <ArenaPage format="3x3" />,
+    component: () => <ArenaPage format="3x3" tournamentId={tournamentId} />,
   })
   const sixRoute = createRoute({
     getParentRoute: () => rootRoute,
     path: '/arena/6x6',
-    component: () => <ArenaPage format="6x6" />,
+    component: () => <ArenaPage format="6x6" tournamentId={tournamentId} />,
   })
   const hallRoute = createRoute({
     getParentRoute: () => rootRoute,
@@ -59,6 +62,7 @@ function renderArena(
     <QueryClientProvider client={new QueryClient()}>
       <AccessProvider role={role} officerPermissions={officerPermissions}>
         <RouterProvider router={router} />
+        <Toaster />
       </AccessProvider>
     </QueryClientProvider>,
   )
@@ -109,8 +113,135 @@ beforeEach(() => {
   )
 })
 
+describe('Arena registration broadcast', () => {
+  const tournament = {
+    id: '00000000-0000-4000-8000-000000000057',
+    title: 'Кубок рассылки',
+    format: '3x3',
+    state: 'registration',
+    starts_at: '2099-01-10T17:00:00.000Z',
+    registration_closes_at: '2099-01-09T17:00:00.000Z',
+    team_limit: 16,
+    participant_limit: 48,
+    registration_count: 0,
+    registration_open: true,
+    registration_available: true,
+    current_user_registered: true,
+    current_user_can_cancel_registration: true,
+    settings: { description: 'Описание кубка' },
+  }
+  let count: number
+  let sendError: boolean
+  let sentChannels: string[]
+  beforeEach(() => {
+    count = 3
+    sendError = false
+    sentChannels = []
+    api.mockImplementation(async (route, body) => {
+      if (route === 'pvp/tournaments') {
+        return { items: [tournament], nextCursor: null }
+      }
+      if (route === 'pvp/tournament') {
+        return tournament
+      }
+      if (route === 'pvp/broadcast-preview') {
+        return {
+          channels: {
+            telegram: { configured: true, count },
+            max: { configured: true, count: count ? 2 : 0 },
+            vk: { configured: false, count: 0 },
+          },
+        }
+      }
+      if (route === 'pvp/broadcast-send') {
+        if (sendError) {
+          throw new AppError('network')
+        }
+        sentChannels = (body as { channels: string[] }).channels
+        return { recipients: 3, sent: 2, failed: 1 }
+      }
+      return { items: [], nextCursor: null }
+    })
+  })
+
+  it('preselects configured channels, confirms the chosen recipients and reports partial delivery', async () => {
+    renderArena('3x3')
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Сделать рассылку' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Анонс регистрации',
+    })
+    const telegram = await within(dialog).findByRole('checkbox', {
+      name: /Telegram/,
+    })
+    expect(telegram).toBeChecked()
+    expect(within(dialog).getByRole('checkbox', { name: /MAX/ })).toBeChecked()
+    expect(
+      within(dialog).getByRole('checkbox', { name: /ВКонтакте/ }),
+    ).toBeDisabled()
+    expect(dialog).toHaveTextContent('Telegram: 3')
+    expect(dialog).toHaveTextContent('MAX: 2')
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: /MAX/ }))
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Отправить анонс' }),
+    )
+    await waitFor(() => expect(dialog).not.toBeInTheDocument())
+    expect(sentChannels).toEqual(['telegram'])
+    expect(
+      await screen.findByText(/Отправлено: 2\. Не доставлено: 1/),
+    ).toBeVisible()
+  })
+
+  it('does not send when no recipients remain in selected channels', async () => {
+    count = 0
+    renderArena('3x3')
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Сделать рассылку' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Анонс регистрации',
+    })
+    expect(await within(dialog).findByText(/Нет получателей/)).toBeVisible()
+    expect(
+      within(dialog).getByRole('button', { name: 'Отправить анонс' }),
+    ).toBeDisabled()
+  })
+
+  it('keeps the confirmation open after a send failure', async () => {
+    sendError = true
+    renderArena('3x3')
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Сделать рассылку' }),
+    )
+    const dialog = await screen.findByRole('dialog', {
+      name: 'Анонс регистрации',
+    })
+    await within(dialog).findByRole('checkbox', { name: /Telegram/ })
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Отправить анонс' }),
+    )
+    expect(await within(dialog).findByRole('alert')).toBeVisible()
+    expect(dialog).toBeVisible()
+  })
+
+  it('opens the linked tournament with entries titled above the list, outside tabs', async () => {
+    renderArena('3x3', 'admin', [], tournament.id)
+    expect(await screen.findByLabelText('Карточка турнира')).toBeVisible()
+    expect(screen.getByText('Описание кубка')).toBeVisible()
+    expect(screen.getByText('Заявки на участие в турнире')).toBeVisible()
+    expect(
+      screen.queryByRole('tab', { name: /Заявки/ }),
+    ).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Закрыть' }))
+    expect(
+      await screen.findByRole('button', { name: /^Открыть турнир:/ }),
+    ).toBeVisible()
+  })
+})
+
 describe('Murr Arena overview', () => {
-  it('renders numbered entries with class, stats and MPI inside a 15-row scroll area', async () => {
+  it('renders numbered entries with class, stats and MPI inside a 10-row scroll area', async () => {
     api.mockImplementation(async (route) => {
       if (route === 'pvp/tournaments') {
         return {
@@ -163,14 +294,14 @@ describe('Murr Arena overview', () => {
     const list = await screen.findByRole('region', {
       name: 'Прокручиваемый список: Заявки участников турнира',
     })
-    expect(list).toHaveAttribute('data-viewport-rows', '15')
+    expect(list).toHaveAttribute('data-viewport-rows', '10')
     expect(list).toHaveStyle({
-      '--virtual-height': 'calc(15 * 36px + 14 * 8px + 24px)',
+      '--virtual-height': 'calc(10 * 36px + 9 * 8px + 24px)',
     })
     expect(list.querySelector('[data-sticky-list-header]')).toHaveClass(
       'sticky',
     )
-    expect(list.querySelectorAll('ul > li')).toHaveLength(15)
+    expect(list.querySelectorAll('ul > li')).toHaveLength(10)
     const nickname = await screen.findByText('Mihula')
     const row = nickname.closest('li')
     expect(row).not.toBeNull()
@@ -728,8 +859,11 @@ describe('Murr Arena overview', () => {
       screen.queryByRole('button', { name: /^Открыть турнир:/ }),
     ).not.toBeInTheDocument()
     expect(screen.queryByText('Мест участников')).not.toBeInTheDocument()
-    expect(screen.getAllByRole('tab')).toHaveLength(3)
-    expect(screen.getByRole('region', { name: 'Заявки' })).toBeVisible()
+    expect(screen.getAllByRole('tab')).toHaveLength(2)
+    expect(
+      screen.getByRole('region', { name: 'Заявки участников турнира' }),
+    ).toBeVisible()
+    expect(screen.getByText('Заявки на участие в турнире')).toBeVisible()
     expect(
       screen.getByText(/обычное событие клана для турнира не создаётся/i),
     ).toBeVisible()
@@ -917,7 +1051,7 @@ describe('Murr Arena overview', () => {
     expect(
       screen.getByRole('button', { name: 'Уменьшить счёт: Команда A' }),
     ).toBeEnabled()
-    expect(screen.getAllByRole('tab')).toHaveLength(3)
+    expect(screen.getAllByRole('tab')).toHaveLength(2)
     expect(screen.getByRole('tab', { name: /Матчи/ })).toHaveAttribute(
       'aria-selected',
       'true',

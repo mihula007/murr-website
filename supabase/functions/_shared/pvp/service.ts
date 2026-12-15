@@ -602,6 +602,7 @@ export async function registerPvpPlayer(
   deps: AppDeps,
   actor: Actor,
   body: unknown,
+  beforeChange?: (tx: Executor) => Promise<void>,
 ) {
   const participant = requireRole(actor, INTERNAL_ROLES)
   const input = parseBody(pvpRegistrationSchema, body)
@@ -613,6 +614,7 @@ export async function registerPvpPlayer(
     if (!tournament) {
       throw new ApiError('not_found')
     }
+    await beforeChange?.(tx)
     if (
       tournament.state !== 'registration' ||
       deps.now() >= new Date(tournament.registration_closes_at)
@@ -717,6 +719,7 @@ export async function cancelPvpRegistration(
   deps: AppDeps,
   actor: Actor,
   body: unknown,
+  beforeChange?: (tx: Executor) => Promise<void>,
 ) {
   const participant = requireRole(actor, INTERNAL_ROLES)
   const tournamentId = parseTournamentId(body)
@@ -725,6 +728,7 @@ export async function cancelPvpRegistration(
     if (!tournament) {
       throw new ApiError('not_found')
     }
+    await beforeChange?.(tx)
     if (
       tournament.state !== 'registration' ||
       deps.now() >= new Date(tournament.registration_closes_at)

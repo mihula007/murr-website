@@ -1,4 +1,8 @@
 import { EVENT_ANSWERS, type EventAnswer } from '../contracts/events.ts'
+import {
+  parseArenaCallback,
+  type ArenaCallbackAction,
+} from '../contracts/pvp-broadcast.ts'
 
 /**
  * Данные кнопок анонса события (TGM-18, TGM-19): `a:<eventId>:<y|m|n>` —
@@ -11,6 +15,7 @@ export type CallbackAction =
   | { kind: 'change'; eventId: string }
   | { kind: 'vote-answer'; optionId: string }
   | { kind: 'vote-change' }
+  | ArenaCallbackAction
 
 const ANSWER_CODES: Record<EventAnswer, string> = {
   yes: 'y',
@@ -41,6 +46,10 @@ export function voteChangeData() {
 }
 
 export function parseCallbackData(data: string): CallbackAction | null {
+  const arena = parseArenaCallback(data)
+  if (arena) {
+    return arena
+  }
   if (data === 'vc') {
     return { kind: 'vote-change' }
   }

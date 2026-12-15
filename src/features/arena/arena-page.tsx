@@ -35,6 +35,7 @@ import {
   type PvpTournamentListItem,
 } from './api'
 import { TournamentCreateForm } from './tournament-create-form'
+import { TournamentBroadcast } from './tournament-broadcast'
 import { ConfirmActionDialog } from '@/components/confirm-action-dialog'
 import {
   ScrollableVirtualList,
@@ -179,6 +180,9 @@ function TournamentCard({
               ? 'Отменить регистрацию'
               : 'Регистрация'}
           </Button>
+          {canManage && tournament.registration_open ? (
+            <TournamentBroadcast tournamentId={tournament.id} />
+          ) : null}
           {canManage ? (
             <Button
               type="button"
@@ -319,7 +323,7 @@ function TournamentDetails({
       ? 'teams'
       : ['scheduled', 'running', 'completed'].includes(tournament.state)
         ? 'matches'
-        : 'entries'
+        : 'teams'
   const selectedTab = activeTab ?? defaultTab
   const registrationCount = Number.isFinite(tournament.registration_count)
     ? tournament.registration_count
@@ -348,8 +352,11 @@ function TournamentDetails({
   }
   return (
     <Panel className="grid min-w-0 gap-4 p-4" aria-label="Карточка турнира">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="relative flex flex-wrap items-center justify-between gap-2">
         <h2 className="m-0 text-2xl">{tournament.title}</h2>
+        <h3 className="m-0 text-center text-xl font-semibold leading-tight sm:text-2xl lg:absolute lg:left-[68%] lg:-translate-x-1/2">
+          Заявки на участие в турнире
+        </h3>
         <div className="flex flex-wrap gap-2">
           {tournament.state === 'draft' && canManage ? (
             <Button
@@ -365,73 +372,101 @@ function TournamentDetails({
           </Button>
         </div>
       </div>
-      <p className="m-0 text-sm text-muted-foreground">
-        {stateLabels[tournament.state]} · формат{' '}
-        {tournament.format.replace('x', '×')}
-      </p>
-      <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="grid content-start gap-1 rounded-xl border border-border bg-background/30 p-3">
-          <dt className="text-xs text-muted-foreground">Начало турнира</dt>
-          <dd className="m-0">{formatDate(tournament.starts_at)}</dd>
+      <div className="grid min-w-0 gap-4 xl:grid-cols-[minmax(19rem,0.8fr)_minmax(0,1.5fr)]">
+        <div className="grid content-start gap-3">
+          <dl className="grid grid-cols-2 gap-2">
+            <div className="grid content-start gap-1 rounded-xl border border-border bg-background/30 p-3">
+              <dt className="text-xs text-muted-foreground">Начало турнира</dt>
+              <dd className="m-0">{formatDate(tournament.starts_at)}</dd>
+            </div>
+            <div className="grid content-start gap-1 rounded-xl border border-border bg-background/30 p-3">
+              <dt className="text-xs text-muted-foreground">
+                Конец регистрации
+              </dt>
+              <dd className="m-0">
+                {formatDate(tournament.registration_closes_at)}
+              </dd>
+            </div>
+            <div className="grid content-start gap-1 rounded-xl border border-border bg-background/30 p-3">
+              <dt className="text-xs text-muted-foreground">Лимит команд</dt>
+              <dd className="m-0">{tournament.team_limit}</dd>
+            </div>
+            {typeof settings.location === 'string' && settings.location ? (
+              <div className="grid content-start gap-1 rounded-xl border border-border bg-background/30 p-3">
+                <dt className="text-xs text-muted-foreground">
+                  Место проведения
+                </dt>
+                <dd className="m-0">{settings.location}</dd>
+              </div>
+            ) : null}
+          </dl>
+          <section className="grid gap-2" aria-label="Регистрация участников">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm">Регистрация участников</span>
+              <strong>
+                {registrationCount} / {tournament.participant_limit}
+              </strong>
+            </div>
+            <progress
+              className="h-2 w-full accent-primary"
+              aria-label="Регистрация участников"
+              value={Math.min(registrationCount, tournament.participant_limit)}
+              max={tournament.participant_limit}
+            />
+          </section>
+          <p className="m-0 text-sm text-muted-foreground">
+            Команда регистрируется внутри Murr Arena. Обычное событие клана для
+            турнира не создаётся.
+          </p>
+          <section
+            className="grid content-start gap-1"
+            aria-label="Описание турнира"
+          >
+            <span className="text-xs text-muted-foreground">
+              Описание турнира
+            </span>
+            <p className="m-0 whitespace-pre-wrap">
+              {typeof settings.description === 'string' && settings.description
+                ? settings.description
+                : 'Описание не добавлено.'}
+            </p>
+          </section>
         </div>
-        <div className="grid content-start gap-1 rounded-xl border border-border bg-background/30 p-3">
-          <dt className="text-xs text-muted-foreground">Конец регистрации</dt>
-          <dd className="m-0">
-            {formatDate(tournament.registration_closes_at)}
-          </dd>
-        </div>
-        <div className="grid content-start gap-1 rounded-xl border border-border bg-background/30 p-3">
-          <dt className="text-xs text-muted-foreground">Лимит команд</dt>
-          <dd className="m-0">{tournament.team_limit}</dd>
-        </div>
-        {typeof settings.location === 'string' && settings.location ? (
-          <div className="grid content-start gap-1 rounded-xl border border-border bg-background/30 p-3">
-            <dt className="text-xs text-muted-foreground">Место проведения</dt>
-            <dd className="m-0">{settings.location}</dd>
+        <section
+          className="grid min-w-0 content-start gap-2 rounded-xl border border-border p-3"
+          aria-label="Заявки участников турнира"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">Участники</span>
+            <strong className="text-xs">
+              {registrationCount} / {tournament.participant_limit}
+            </strong>
           </div>
-        ) : null}
-      </dl>
-      <section className="grid gap-2" aria-label="Регистрация участников">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-sm">Регистрация участников</span>
-          <strong>
-            {registrationCount} / {tournament.participant_limit}
-          </strong>
-        </div>
-        <progress
-          className="h-2 w-full accent-primary"
-          aria-label="Регистрация участников"
-          value={Math.min(registrationCount, tournament.participant_limit)}
-          max={tournament.participant_limit}
-        />
-      </section>
-      <p className="m-0 text-sm text-muted-foreground">
-        Команда регистрируется внутри Murr Arena. Обычное событие клана для
-        турнира не создаётся.
-      </p>
-      {typeof settings.description === 'string' && settings.description ? (
-        <section className="grid gap-1" aria-label="Описание турнира">
-          <span className="text-xs text-muted-foreground">
-            Описание турнира
-          </span>
-          <p className="m-0 whitespace-pre-wrap">{settings.description}</p>
+          {entries.isPending ? (
+            <span className="text-sm text-muted-foreground">Загрузка…</span>
+          ) : null}
+          {entries.isError ? (
+            <span role="alert" className="text-sm text-destructive">
+              Не удалось загрузить список заявок.
+            </span>
+          ) : null}
+          {entries.isSuccess && entriesRows.length === 0 ? (
+            <span className="text-sm text-muted-foreground">Пока пусто</span>
+          ) : null}
+          {entriesRows.length > 0 ? (
+            <TournamentEntriesList
+              rows={entriesRows}
+              paging={pagingOf(entries)}
+            />
+          ) : null}
         </section>
-      ) : null}
+      </div>
       <Tabs
         value={selectedTab}
         onValueChange={setActiveTab}
         className="min-w-0"
       >
         <TabsList aria-label="Раздел турнира" className="mb-1">
-          <TabsTrigger
-            value="entries"
-            className="inline-flex items-center gap-2"
-          >
-            Заявки{' '}
-            <span className="rounded bg-secondary px-1.5 text-xs">
-              {registrationCount}
-            </span>
-          </TabsTrigger>
           <TabsTrigger value="teams" className="inline-flex items-center gap-2">
             Команды{' '}
             <span className="rounded bg-secondary px-1.5 text-xs">
@@ -448,28 +483,6 @@ function TournamentDetails({
             </span>
           </TabsTrigger>
         </TabsList>
-        <TabsContent value="entries" className="min-w-0">
-          <section
-            className="grid content-start gap-2 rounded-xl border border-border p-3"
-            aria-label="Заявки"
-          >
-            {entries.isPending ? <span>Загрузка…</span> : null}
-            {entries.isError ? (
-              <span role="alert" className="text-sm text-destructive">
-                Не удалось загрузить. Обновите карточку турнира.
-              </span>
-            ) : null}
-            {entries.isSuccess && entriesRows.length === 0 ? (
-              <span className="text-sm text-muted-foreground">Пока пусто</span>
-            ) : null}
-            {entriesRows.length > 0 ? (
-              <TournamentEntriesList
-                rows={entriesRows}
-                paging={pagingOf(entries)}
-              />
-            ) : null}
-          </section>
-        </TabsContent>
         <TabsContent value="teams" className="min-w-0">
           {['team_formation', 'scheduled', 'running', 'completed'].includes(
             tournament.state,
@@ -539,6 +552,9 @@ function TournamentDetails({
       </Tabs>
       {canManage ? (
         <div className="flex flex-wrap gap-2">
+          {tournament.state === 'registration' ? (
+            <TournamentBroadcast tournamentId={id} />
+          ) : null}
           {tournament.state === 'draft' ? (
             <Button
               type="button"
@@ -638,8 +654,8 @@ function TournamentEntriesList({
       getKey={(item) => item.entry.id}
       label="Заявки участников турнира"
       estimateSize={36}
-      viewportRows={15}
-      viewportHeight="calc(15 * 36px + 14 * 8px + 24px)"
+      viewportRows={10}
+      viewportHeight="calc(10 * 36px + 9 * 8px + 24px)"
       paging={paging}
       showLoadMore={false}
       gridClassName="grid-cols-1"
@@ -662,12 +678,15 @@ function TournamentEntriesList({
           <ArenaClassIcon className={entry.character_class} compact />
           <span className="truncate font-medium">{entry.character_name}</span>
           {stats.map(({ key, label }) => (
-            <span key={key} className="min-w-0 truncate text-center">
+            <span
+              key={key}
+              className="min-w-0 text-center leading-tight [overflow-wrap:anywhere]"
+            >
               <span className="sr-only">{label}: </span>
               {entry[key] == null ? '—' : entry[key]}
             </span>
           ))}
-          <strong className="truncate text-right">
+          <strong className="min-w-0 text-right leading-tight [overflow-wrap:anywhere]">
             {entry.mpi == null
               ? '—'
               : new Intl.NumberFormat('ru-RU', {
@@ -1362,6 +1381,31 @@ function MatchPanel({
       )
     },
   )
+  const advancingRounds = bracketRounds.filter(
+    ([, matches]) => matches[0]?.stage !== 'third_place',
+  )
+  const thirdPlaceMatches =
+    bracketRounds.find(
+      ([, matches]) => matches[0]?.stage === 'third_place',
+    )?.[1] ?? []
+  const firstAdvancingRound = advancingRounds[0]?.[1] ?? []
+  const bracketRows = Math.max(2, firstAdvancingRound.length * 2)
+  const bracketLayoutClasses: Record<number, string> = {
+    2: 'md:grid-rows-[repeat(2,minmax(0,1fr))] md:min-h-40',
+    4: 'md:grid-rows-[repeat(4,minmax(0,1fr))] md:min-h-80',
+    8: 'md:grid-rows-[repeat(8,minmax(0,1fr))] md:min-h-160',
+    16: 'md:grid-rows-[repeat(16,minmax(0,1fr))] md:min-h-320',
+    32: 'md:grid-rows-[repeat(32,minmax(0,1fr))] md:min-h-640',
+    64: 'md:grid-rows-[repeat(64,minmax(0,1fr))] md:min-h-1280',
+  }
+  const matchSpanClasses: Record<number, string> = {
+    2: 'md:row-span-[2]',
+    4: 'md:row-span-[4]',
+    8: 'md:row-span-[8]',
+    16: 'md:row-span-[16]',
+    32: 'md:row-span-[32]',
+    64: 'md:row-span-[64]',
+  }
   const allMatchesFinished =
     rows.length > 0 &&
     !hasNextPage &&
@@ -1432,99 +1476,150 @@ function MatchPanel({
           </span>
         </div>
       ) : null}
-      <div className="grid gap-4 md:grid-flow-col md:auto-cols-[minmax(18rem,1fr)] md:items-stretch md:overflow-x-auto md:pb-2">
-        {bracketRounds.map(([key, stageMatches], roundIndex) => (
-          <section
-            key={key}
-            className={`relative grid content-start gap-3 rounded-lg border border-border p-3 md:min-w-72 ${roundIndex > 0 ? 'md:before:absolute md:before:left-0 md:before:top-1/4 md:before:h-1/2 md:before:border-l md:before:border-primary/40' : ''}`}
-          >
-            <h4 className="m-0 text-center text-sm text-primary">
-              {stageMatches[0]?.stage === 'elimination' ||
-              stageMatches[0]?.stage === 'playoff'
-                ? Number(stageMatches[0]?.round_no) === finalRound
-                  ? 'Финал'
-                  : finalRound - Number(stageMatches[0]?.round_no) === 1
-                    ? 'Полуфиналы'
-                    : `1/${2 ** (finalRound - Number(stageMatches[0]?.round_no))} финала`
-                : stageMatches[0]?.stage === 'third_place'
-                  ? 'Матч за 3 место'
+      <div className="grid gap-4 md:grid-flow-col md:auto-cols-[minmax(18rem,20rem)] md:items-stretch md:gap-16 md:overflow-x-auto md:pb-2">
+        {advancingRounds.map(([key, stageMatches], progressionIndex) => {
+          const roundSpan = 2 ** (progressionIndex + 1)
+          return (
+            <section
+              key={key}
+              className="relative grid content-start gap-3 md:min-w-72"
+            >
+              <h4 className="m-0 text-center text-sm text-primary">
+                {stageMatches[0]?.stage === 'elimination' ||
+                stageMatches[0]?.stage === 'playoff'
+                  ? Number(stageMatches[0]?.round_no) === finalRound
+                    ? 'Финал'
+                    : finalRound - Number(stageMatches[0]?.round_no) === 1
+                      ? 'Полуфиналы'
+                      : `1/${2 ** (finalRound - Number(stageMatches[0]?.round_no))} финала`
                   : `${String(stageMatches[0]?.stage ?? key)} · раунд ${String(stageMatches[0]?.round_no ?? '')}`}
-            </h4>
-            <ol className="m-0 grid flex-1 list-none content-around gap-4 p-0">
-              {stageMatches.map((match) => {
-                const isFinalMatch =
-                  ['elimination', 'playoff'].includes(String(match.stage)) &&
-                  Number(match.round_no) === finalRound
-                const finalBlockedByThirdPlace =
-                  isFinalMatch &&
-                  Boolean(thirdPlaceMatch) &&
-                  !thirdPlaceFinished
-                return (
-                  <li
-                    key={String(match.id)}
-                    className={`relative grid gap-2 rounded-lg border border-border bg-secondary/30 p-3 ${roundIndex < bracketRounds.length - 1 ? 'md:after:absolute md:after:right-[-1rem] md:after:top-1/2 md:after:w-4 md:after:border-t md:after:border-primary/40' : ''}`}
-                  >
-                    <strong>
-                      {teamName.get(String(match.team_a_id)) ?? 'Команда A'} —{' '}
-                      {teamName.get(String(match.team_b_id)) ?? 'Команда B'}
-                    </strong>
-                    <span className="text-sm text-muted-foreground">
-                      Матч {String(match.match_no)} ·{' '}
-                      {matchStatusLabels[String(match.status)] ??
-                        String(match.status)}{' '}
-                      · BO
-                      {String(match.best_of)}
-                    </span>
-                    {match.team_a_id && match.team_b_id ? (
-                      <MatchScoreControls
-                        tournamentId={tournamentId}
-                        match={match}
-                        teamNameA={
-                          teamName.get(String(match.team_a_id)) ?? 'Команда A'
-                        }
-                        teamNameB={
-                          teamName.get(String(match.team_b_id)) ?? 'Команда B'
-                        }
-                        canManage={canManage}
-                        undoBlocked={Boolean(
-                          (match.status === 'approved' &&
-                            (rows.some(
-                              (next) =>
-                                next.stage === match.stage &&
-                                Number(next.round_no) ===
-                                  Number(match.round_no) + 1 &&
-                                Number(next.match_no) ===
-                                  Math.ceil(Number(match.match_no) / 2) &&
-                                (next.status !== 'scheduled' ||
-                                  next.started_at),
-                            ) ||
-                              rows.some(
-                                (next) =>
-                                  ['elimination', 'playoff'].includes(
-                                    String(match.stage),
-                                  ) &&
-                                  next.stage === 'third_place' &&
-                                  Number(next.round_no) ===
-                                    Number(match.round_no) + 1 &&
-                                  (next.status !== 'scheduled' ||
-                                    next.started_at),
-                              ))) ||
-                          (match.stage === 'third_place' && finalMatchStarted),
+              </h4>
+              <ol
+                className={`m-0 grid flex-1 list-none gap-4 p-0 md:grid-flow-row md:gap-y-0 ${bracketLayoutClasses[bracketRows] ?? bracketLayoutClasses[64]}`}
+              >
+                {stageMatches.map((match) => {
+                  const isFinalMatch =
+                    ['elimination', 'playoff'].includes(String(match.stage)) &&
+                    Number(match.round_no) === finalRound
+                  const finalBlockedByThirdPlace =
+                    isFinalMatch &&
+                    Boolean(thirdPlaceMatch) &&
+                    !thirdPlaceFinished
+                  const hasSources = progressionIndex > 0
+                  const matchSpan = roundSpan
+                  return (
+                    <li
+                      key={String(match.id)}
+                      className={`relative flex min-w-0 items-center ${matchSpanClasses[matchSpan] ?? matchSpanClasses[64]} ${progressionIndex < advancingRounds.length - 1 ? 'md:after:absolute md:after:right-[-2rem] md:after:top-1/2 md:after:w-8 md:after:border-t-2 md:after:border-primary/70' : ''} ${hasSources ? 'md:before:absolute md:before:left-[-2rem] md:before:top-1/4 md:before:bottom-1/4 md:before:border-l-2 md:before:border-primary/70' : ''}`}
+                    >
+                      {hasSources ? (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-[-2rem] top-1/2 hidden w-8 border-t-2 border-primary/70 md:block"
+                        />
+                      ) : null}
+                      <div className="grid w-full gap-2 rounded-lg border border-border bg-secondary/30 p-3">
+                        <span className="text-sm text-muted-foreground">
+                          Матч {String(match.match_no)} ·{' '}
+                          {matchStatusLabels[String(match.status)] ??
+                            String(match.status)}{' '}
+                          · BO
+                          {String(match.best_of)}
+                        </span>
+                        {match.team_a_id && match.team_b_id ? (
+                          <MatchScoreControls
+                            tournamentId={tournamentId}
+                            match={match}
+                            teamNameA={
+                              teamName.get(String(match.team_a_id)) ??
+                              'Команда A'
+                            }
+                            teamNameB={
+                              teamName.get(String(match.team_b_id)) ??
+                              'Команда B'
+                            }
+                            canManage={canManage}
+                            undoBlocked={Boolean(
+                              (match.status === 'approved' &&
+                                (rows.some(
+                                  (next) =>
+                                    next.stage === match.stage &&
+                                    Number(next.round_no) ===
+                                      Number(match.round_no) + 1 &&
+                                    Number(next.match_no) ===
+                                      Math.ceil(Number(match.match_no) / 2) &&
+                                    (next.status !== 'scheduled' ||
+                                      next.started_at),
+                                ) ||
+                                  rows.some(
+                                    (next) =>
+                                      ['elimination', 'playoff'].includes(
+                                        String(match.stage),
+                                      ) &&
+                                      next.stage === 'third_place' &&
+                                      Number(next.round_no) ===
+                                        Number(match.round_no) + 1 &&
+                                      (next.status !== 'scheduled' ||
+                                        next.started_at),
+                                  ))) ||
+                              (match.stage === 'third_place' &&
+                                finalMatchStarted),
+                            )}
+                            scoreBlocked={finalBlockedByThirdPlace}
+                          />
+                        ) : (
+                          <p className="m-0 text-sm text-muted-foreground">
+                            Ожидание команды
+                          </p>
                         )}
-                        scoreBlocked={finalBlockedByThirdPlace}
-                      />
-                    ) : (
-                      <p className="m-0 text-sm text-muted-foreground">
-                        Ожидание команды
-                      </p>
-                    )}
-                  </li>
-                )
-              })}
-            </ol>
-          </section>
-        ))}
+                      </div>
+                    </li>
+                  )
+                })}
+              </ol>
+            </section>
+          )
+        })}
       </div>
+      {thirdPlaceMatches.length > 0 ? (
+        <section className="grid content-start gap-3 rounded-lg border border-border p-3 md:max-w-xl">
+          <h4 className="m-0 text-center text-sm text-primary">
+            Матч за 3 место · проигравшие полуфиналов
+          </h4>
+          {thirdPlaceMatches.map((match) => (
+            <div
+              key={String(match.id)}
+              className="grid gap-2 rounded-lg border border-border bg-secondary/30 p-3"
+            >
+              <span className="text-sm text-muted-foreground">
+                Матч {String(match.match_no)} ·{' '}
+                {matchStatusLabels[String(match.status)] ??
+                  String(match.status)}{' '}
+                · BO{String(match.best_of)}
+              </span>
+              {match.team_a_id && match.team_b_id ? (
+                <MatchScoreControls
+                  tournamentId={tournamentId}
+                  match={match}
+                  teamNameA={
+                    teamName.get(String(match.team_a_id)) ?? 'Команда A'
+                  }
+                  teamNameB={
+                    teamName.get(String(match.team_b_id)) ?? 'Команда B'
+                  }
+                  canManage={canManage}
+                  undoBlocked={finalMatchStarted}
+                  scoreBlocked={false}
+                />
+              ) : (
+                <p className="m-0 text-sm text-muted-foreground">
+                  Ожидание команд
+                </p>
+              )}
+            </div>
+          ))}
+        </section>
+      ) : null}
       {rows.length === 0 ? (
         <p className="m-0 text-sm text-muted-foreground">
           Расписание ещё не создано.
@@ -1666,11 +1761,6 @@ function MatchScoreControls({
           </div>
         </div>
       ))}
-      {undoBlocked ? (
-        <span className="text-xs text-muted-foreground">
-          Нельзя отменить: следующий матч уже начался.
-        </span>
-      ) : null}
       {scoreBlocked ? (
         <span className="text-xs text-muted-foreground">
           Сначала проведите матч за 3 место.
@@ -1680,19 +1770,35 @@ function MatchScoreControls({
   )
 }
 
-export function ArenaPage({ format }: { format: '3x3' | '6x6' }) {
+export function ArenaPage({
+  format,
+  tournamentId,
+}: {
+  format: '3x3' | '6x6'
+  tournamentId?: string | undefined
+}) {
   return (
     <ArenaSectionLayout active={format}>
       <ArenaAdminAccess
         sectionId={format === '3x3' ? 'arena-3x3' : 'arena-6x6'}
       >
-        <ArenaPageContent format={format} />
+        <ArenaPageContent
+          key={`${format}:${tournamentId ?? ''}`}
+          format={format}
+          tournamentId={tournamentId}
+        />
       </ArenaAdminAccess>
     </ArenaSectionLayout>
   )
 }
 
-function ArenaPageContent({ format }: { format: '3x3' | '6x6' }) {
+function ArenaPageContent({
+  format,
+  tournamentId,
+}: {
+  format: '3x3' | '6x6'
+  tournamentId?: string | undefined
+}) {
   const { role, hasOfficerPermission } = useAccess()
   const query = useArenaTournaments(format, [
     'draft',
@@ -1703,7 +1809,9 @@ function ArenaPageContent({ format }: { format: '3x3' | '6x6' }) {
     'running',
   ])
   const archive = useArenaTournaments(format, ['completed', 'cancelled'])
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(
+    tournamentId ?? null,
+  )
   const [createOpen, setCreateOpen] = useState(false)
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [createDirty, setCreateDirty] = useState(false)

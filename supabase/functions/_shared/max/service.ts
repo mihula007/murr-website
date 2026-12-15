@@ -317,6 +317,12 @@ async function pressButton(
     return refuse(MAX_CALLBACK_TEXTS.stale)
   }
   const resolvedTarget = { ...target, chatId: target.chatId ?? link.chatId }
+  if (action.kind === 'arena') {
+    const { pressArenaButton } = await import('../pvp/broadcast-service.ts')
+    return refuse(
+      await pressArenaButton(deps, 'max', link.userId, resolvedTarget, action),
+    )
+  }
   if (action.kind === 'vote-answer' || action.kind === 'vote-change') {
     return pressVoteButton(deps, max, link.userId, resolvedTarget, action)
   }

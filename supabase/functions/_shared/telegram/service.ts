@@ -281,6 +281,10 @@ async function pressButton(
   if (!link) {
     return CALLBACK_TEXTS.notLinked
   }
+  if (action.kind === 'arena') {
+    const { pressArenaButton } = await import('../pvp/broadcast-service.ts')
+    return pressArenaButton(deps, 'telegram', link.userId, target, action)
+  }
   if (action.kind === 'vote-answer' || action.kind === 'vote-change') {
     return pressVoteButton(deps, telegram, link.userId, target, action)
   }

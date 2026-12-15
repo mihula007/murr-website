@@ -44,6 +44,10 @@ import {
   broadcastRecipients,
 } from './broadcasts/service.ts'
 import {
+  previewPvpBroadcast,
+  sendPvpBroadcast,
+} from './pvp/broadcast-service.ts'
+import {
   bearerToken,
   createTokenVerifier,
   type TokenVerifier,
@@ -529,6 +533,10 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
     'pvp/register': ({ actor, body }) => registerPvpPlayer(deps, actor, body),
     'pvp/cancel-registration': ({ actor, body }) =>
       cancelPvpRegistration(deps, actor, body),
+    'pvp/broadcast-preview': ({ actor, body }) =>
+      previewPvpBroadcast(deps, actor, body),
+    'pvp/broadcast-send': ({ actor, body }) =>
+      sendPvpBroadcast(deps, actor, body),
     'pvp/registration-remove': ({ actor, body }) =>
       removePvpRegistration(deps, actor, body),
     'pvp/team-create': ({ actor, body }) => createPvpTeam(deps, actor, body),

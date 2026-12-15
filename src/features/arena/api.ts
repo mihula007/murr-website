@@ -5,6 +5,11 @@ import {
   useQueryClient,
 } from '@tanstack/react-query'
 import type { PvpFormat, PvpTournamentState } from '@contracts/pvp'
+import type {
+  ChannelRecipients,
+  SendableChannel,
+  SendAnnouncementResponse,
+} from '@contracts/broadcasts'
 import { callApi } from '@/lib/supabase/api'
 import { errorMessage, type AppError } from '@/lib/errors'
 import { toast } from '@/components/ui/toaster'
@@ -45,6 +50,36 @@ export type PvpTournamentEntry = {
   bd: number | null
   mpi: number | null
   mpi_formula_version: string
+}
+
+export type ArenaBroadcastPreview = {
+  channels: Record<SendableChannel, ChannelRecipients>
+}
+
+export function useArenaBroadcastPreview(tournamentId: string) {
+  return useQuery({
+    queryKey: ['arena', 'broadcast-preview', tournamentId],
+    queryFn: () =>
+      callApi<ArenaBroadcastPreview>('pvp/broadcast-preview', { tournamentId }),
+    staleTime: 0,
+  })
+}
+
+export function useArenaBroadcastSend(tournamentId: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (channels: SendableChannel[]) =>
+      callApi<SendAnnouncementResponse>('pvp/broadcast-send', {
+        tournamentId,
+        channels,
+      }),
+    onSuccess: async (result) => {
+      toast(`Отправлено: ${result.sent}. Не доставлено: ${result.failed}`)
+      await queryClient.invalidateQueries({
+        queryKey: ['arena', 'broadcast-preview', tournamentId],
+      })
+    },
+  })
 }
 
 export type PvpResponsibleManager = {

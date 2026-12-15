@@ -2035,6 +2035,70 @@ export type Database = {
           },
         ]
       }
+      pvp_broadcast_messages: {
+        Row: {
+          body: string
+          channel: string
+          chat_id: number
+          choosing: boolean
+          decided: boolean
+          id: string
+          media: string | null
+          message_id: string
+          recipient_id: number
+          revision: number
+          subject: string
+          tournament_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          body: string
+          channel: string
+          chat_id: number
+          choosing?: boolean
+          decided?: boolean
+          id?: string
+          media?: string | null
+          message_id: string
+          recipient_id: number
+          revision?: number
+          subject: string
+          tournament_id: string
+          user_id: string
+        }
+        Update: {
+          body?: string
+          channel?: string
+          chat_id?: number
+          choosing?: boolean
+          decided?: boolean
+          id?: string
+          media?: string | null
+          message_id?: string
+          recipient_id?: number
+          revision?: number
+          subject?: string
+          tournament_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'pvp_broadcast_messages_tournament_id_fkey'
+            columns: ['tournament_id']
+            isOneToOne: false
+            referencedRelation: 'pvp_tournaments'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'pvp_broadcast_messages_user_id_fkey'
+            columns: ['user_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       pvp_disputes: {
         Row: {
           created_at: string

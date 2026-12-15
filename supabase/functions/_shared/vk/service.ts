@@ -332,6 +332,12 @@ async function pressButton(
   if (!link) {
     return refuse(VK_CALLBACK_TEXTS.notLinked)
   }
+  if (action.kind === 'arena') {
+    const { pressArenaButton } = await import('../pvp/broadcast-service.ts')
+    return refuse(
+      await pressArenaButton(deps, 'vk', link.userId, target, action),
+    )
+  }
   if (action.kind === 'vote-answer' || action.kind === 'vote-change') {
     return pressVoteButton(deps, vk, link.userId, target, action)
   }

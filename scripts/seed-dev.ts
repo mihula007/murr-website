@@ -736,17 +736,17 @@ await insert(
 // вкладки «Подписки» офицером и администратором.
 await insert(
   'vk_links',
-  clan.slice(1, 4).map((u, index) => ({
+  [clan[0]!, ...clan.slice(1, 4)].map((u, index) => ({
     user_id: u.id,
     vk_user_id: 9_100_000_000 + index,
     chat_id: 9_100_000_000 + index,
     display_name: u.nickname,
-    blocked_at: index === 1 ? iso(NOW - DAY) : null,
+    blocked_at: index === 2 ? iso(NOW - DAY) : null,
   })),
 )
 await insert(
   'max_links',
-  clan.slice(2, 5).map((u, index) => ({
+  [clan[0]!, ...clan.slice(2, 5)].map((u, index) => ({
     user_id: u.id,
     max_user_id: 9_200_000_000 + index,
     chat_id: 9_200_000_000 + index,
@@ -1487,9 +1487,36 @@ if (arenaOfficer && arenaAdmin && arenaMembers.length >= 24) {
       format, title, state, team_limit, participant_limit, reserve_slots,
       starts_at, registration_closes_at, created_by, settings
     ) values (
-      '3x3', 'Открытый кубок Murr 3×3 · сетка', 'registration', 8, 24, 0,
+      '3x3', 'Открытый кубок Murr 3×3 · сетка', 'registration', 10, 30, 0,
       ${iso(NOW + 7 * DAY)}, ${iso(NOW + 6 * DAY)}, ${arenaOfficer.id},
-      ${sql.json({ description: '24 локальные заявки для проверки состава, нескольких раундов и турнирной сетки 3×3.', location: 'Зал Arena' })}
+      ${sql.json({
+        description:
+          'Приглашаем на турнир Murr! 24 участника уже записаны, осталось 6 мест. Проверьте рассылку, регистрацию и отмену участия.',
+        location: 'Зал Arena',
+        rewards: [
+          {
+            place: 1,
+            description: '',
+            kind: 'currency',
+            quantity: 300000000,
+            distribution: 'team',
+          },
+          {
+            place: 2,
+            description: '',
+            kind: 'currency',
+            quantity: 150000000,
+            distribution: 'team',
+          },
+          {
+            place: 3,
+            description: '',
+            kind: 'currency',
+            quantity: 50000000,
+            distribution: 'team',
+          },
+        ],
+      })}
     ) returning id
   `
   const [openSixTournament] = await sql<{ id: string }[]>`
