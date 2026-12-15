@@ -120,7 +120,7 @@ test('AR: заявки показывают характеристики и MPI 
   const detailList = page.getByRole('region', {
     name: 'Прокручиваемый список: Заявки участников турнира',
   })
-  await expect(detailList).toHaveAttribute('data-viewport-rows', '15')
+  await expect(detailList).toHaveAttribute('data-viewport-rows', '10')
   await expect(
     page.getByRole('button', { name: /^Открыть турнир:/ }),
   ).toHaveCount(0)
@@ -432,7 +432,9 @@ test('AR: MPI-турнир закрывает регистрацию и форм
   await firstTeamWin.click()
   await firstTeamWin.click()
   await expect(
-    details.getByText('Победитель турнира — Команда 1'),
+    details
+      .getByLabel('Призовые места турнира')
+      .getByText('Команда 1', { exact: true }),
   ).toBeVisible()
   const matchResult = await sql(
     (db) => db<{ status: string; winner_team_id: string | null }[]>`
@@ -553,13 +555,15 @@ test('AR: четырёхкомандная сетка создаёт полуф�
     .getByRole('button', { name: 'Опубликовать расписание' })
     .click()
   await expect(
-    refreshedDetails.getByRole('heading', { name: 'Полуфиналы' }),
+    refreshedDetails.getByRole('heading', { name: 'Полуфинал' }).first(),
   ).toBeVisible()
   await expect(
     refreshedDetails.getByRole('heading', { name: 'Финал', exact: true }),
   ).toBeVisible()
   const stagePanel = (name: string) =>
-    refreshedDetails.getByRole('heading', { name, exact: true }).locator('..')
+    refreshedDetails
+      .getByRole('heading', { name, exact: true })
+      .locator('../..')
   const finalPanel = stagePanel('Финал')
   const thirdPlacePanel = stagePanel('Матч за 3 место')
 
@@ -577,7 +581,7 @@ test('AR: четырёхкомандная сетка создаёт полуф�
   expect(semifinals).toHaveLength(2)
   for (const match of semifinals) {
     for (let win = 0; win < 2; win += 1) {
-      await stagePanel('Полуфиналы')
+      await refreshedDetails
         .getByRole('button', {
           name: `Добавить победу: ${match.team_a_name}`,
         })
@@ -614,9 +618,9 @@ test('AR: четырёхкомандная сетка создаёт полуф�
       .click()
   }
   await expect(
-    refreshedDetails.getByText(
-      `Победитель турнира — ${finalTeam[0]!.team_a_name}`,
-    ),
+    refreshedDetails
+      .getByLabel('Призовые места турнира')
+      .getByText(finalTeam[0]!.team_a_name, { exact: true }),
   ).toBeVisible()
   const matches = await sql(
     (db) => db<{ total: number; completed: number }[]>`

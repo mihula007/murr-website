@@ -354,7 +354,7 @@ function TournamentDetails({
     <Panel className="grid min-w-0 gap-4 p-4" aria-label="Карточка турнира">
       <div className="relative flex flex-wrap items-center justify-between gap-2">
         <h2 className="m-0 text-2xl">{tournament.title}</h2>
-        <h3 className="m-0 text-center text-xl font-semibold leading-tight sm:text-2xl lg:absolute lg:left-[68%] lg:-translate-x-1/2">
+        <h3 className="pointer-events-none m-0 text-center text-xl font-semibold leading-tight sm:text-2xl lg:absolute lg:left-[62%] lg:max-w-[20%] lg:-translate-x-1/2 xl:left-[65%] xl:max-w-[24%] 2xl:left-[68%] 2xl:max-w-[32rem]">
           Заявки на участие в турнире
         </h3>
         <div className="flex flex-wrap gap-2">
@@ -1501,9 +1501,9 @@ function MatchPanel({
                   )}
                   {isFinalRound && thirdPlaceMatches.length > 0 ? (
                     <div className="grid gap-1 md:absolute md:inset-x-0 md:top-0 md:z-10">
-                      <strong className="text-center text-sm text-primary">
+                      <h4 className="m-0 text-center text-sm text-primary">
                         Матч за 3 место
-                      </strong>
+                      </h4>
                       {thirdPlaceMatches.map((match) => (
                         <div
                           key={String(match.id)}
@@ -1567,9 +1567,9 @@ function MatchPanel({
                           ) : null}
                           <div className="relative grid w-full gap-1">
                             {isFinalMatch || isSemifinalRound ? (
-                              <strong className="text-center text-sm text-primary md:absolute md:inset-x-0 md:bottom-full md:mb-1">
+                              <h4 className="m-0 text-center text-sm text-primary md:absolute md:inset-x-0 md:bottom-full md:mb-1">
                                 {isFinalMatch ? 'Финал' : 'Полуфинал'}
-                              </strong>
+                              </h4>
                             ) : null}
                             <div className="grid gap-2 rounded-lg border border-border bg-secondary/30 p-3">
                               <span className="text-sm text-muted-foreground">
