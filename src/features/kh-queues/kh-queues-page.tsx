@@ -212,8 +212,10 @@ export function KhQueuesPage() {
             {queueBoard(KH_BUYOUT_IDS)}
             {canViewHistory ? (
               <section aria-label="История выкупа" className="min-w-0">
-                <h2 className="text-xl font-bold">История выкупа</h2>
-                <KhHistoryPanel queueKeys={KH_BUYOUT_IDS} />
+                <h2 className="text-sm leading-5 text-muted-foreground">
+                  История выкупа
+                </h2>
+                <KhHistoryPanel queueKeys={KH_BUYOUT_IDS} compact />
               </section>
             ) : null}
           </div>
