@@ -244,7 +244,7 @@ export function KhHistoryPanel({
           </div>
 
           <div
-            className={`hidden items-stretch gap-2 lg:grid ${queueKeys.length === 2 ? 'lg:grid-cols-2' : queueKeys.length === 13 ? 'lg:grid-cols-[repeat(13,minmax(0,1fr))]' : 'lg:grid-cols-[repeat(15,minmax(0,1fr))]'}`}
+            className={`hidden items-stretch gap-2 lg:grid ${queueKeys.length === 2 ? 'lg:grid-cols-[repeat(2,minmax(0,12rem))]' : queueKeys.length === 13 ? 'lg:grid-cols-[repeat(13,minmax(0,1fr))]' : 'lg:grid-cols-[repeat(15,minmax(0,1fr))]'}`}
           >
             {queueKeys.map((queueKey) => (
               <section
