@@ -202,13 +202,21 @@ export function KhQueuesPage() {
         )}
         <TabsContent value="queues">{queueBoard(KH_REGULAR_IDS)}</TabsContent>
         <TabsContent value="buyout">
-          {queueBoard(KH_BUYOUT_IDS)}
-          {canViewHistory ? (
-            <section aria-label="История выкупа" className="mt-6">
-              <h2 className="text-xl font-bold">История выкупа</h2>
-              <KhHistoryPanel queueKeys={KH_BUYOUT_IDS} />
-            </section>
-          ) : null}
+          <div
+            className={
+              canViewHistory
+                ? 'grid min-w-0 items-start gap-4 lg:grid-cols-2'
+                : undefined
+            }
+          >
+            {queueBoard(KH_BUYOUT_IDS)}
+            {canViewHistory ? (
+              <section aria-label="История выкупа" className="min-w-0">
+                <h2 className="text-xl font-bold">История выкупа</h2>
+                <KhHistoryPanel queueKeys={KH_BUYOUT_IDS} />
+              </section>
+            ) : null}
+          </div>
         </TabsContent>
         {canViewHistory ? (
           <TabsContent value="history">
