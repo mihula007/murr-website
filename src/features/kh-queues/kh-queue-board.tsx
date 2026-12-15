@@ -472,7 +472,7 @@ export function KhQueueBoard({
       </div>
 
       <div
-        className={`hidden items-stretch gap-2 lg:grid ${queueKeys.length === 2 ? 'grid-cols-2' : queueKeys.length === 13 ? 'grid-cols-[repeat(13,minmax(0,1fr))]' : 'grid-cols-[repeat(15,minmax(0,1fr))]'}`}
+        className={`hidden items-stretch gap-2 lg:grid ${queueKeys.length === 2 ? 'grid-cols-[repeat(2,minmax(0,12rem))]' : queueKeys.length === 13 ? 'grid-cols-[repeat(13,minmax(0,1fr))]' : 'grid-cols-[repeat(15,minmax(0,1fr))]'}`}
       >
         {queueKeys.map(renderColumn)}
       </div>

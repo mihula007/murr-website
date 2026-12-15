@@ -205,7 +205,7 @@ export function KhQueuesPage() {
           <div
             className={
               canViewHistory
-                ? 'grid min-w-0 items-start gap-4 lg:grid-cols-2'
+                ? 'grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)]'
                 : undefined
             }
           >
