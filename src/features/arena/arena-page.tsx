@@ -1479,21 +1479,71 @@ function MatchPanel({
       <div className="grid gap-4 md:grid-flow-col md:auto-cols-[minmax(18rem,20rem)] md:items-stretch md:gap-16 md:overflow-x-auto md:pb-2">
         {advancingRounds.map(([key, stageMatches], progressionIndex) => {
           const roundSpan = 2 ** (progressionIndex + 1)
+          const firstMatch = stageMatches[0]
+          const isFinalRound =
+            ['elimination', 'playoff'].includes(String(firstMatch?.stage)) &&
+            Number(firstMatch?.round_no) === finalRound
+          const isSemifinalRound =
+            ['elimination', 'playoff'].includes(String(firstMatch?.stage)) &&
+            finalRound - Number(firstMatch?.round_no) === 1
+          const roundTitle =
+            firstMatch?.stage === 'elimination' ||
+            firstMatch?.stage === 'playoff'
+              ? isFinalRound
+                ? 'Финал'
+                : isSemifinalRound
+                  ? 'Полуфиналы'
+                  : `1/${2 ** (finalRound - Number(firstMatch?.round_no))} финала`
+              : `${String(firstMatch?.stage ?? key)} · раунд ${String(firstMatch?.round_no ?? '')}`
           return (
             <section
               key={key}
               className="relative grid content-start gap-3 md:min-w-72"
             >
-              <h4 className="m-0 text-center text-sm text-primary">
-                {stageMatches[0]?.stage === 'elimination' ||
-                stageMatches[0]?.stage === 'playoff'
-                  ? Number(stageMatches[0]?.round_no) === finalRound
-                    ? 'Финал'
-                    : finalRound - Number(stageMatches[0]?.round_no) === 1
-                      ? 'Полуфиналы'
-                      : `1/${2 ** (finalRound - Number(stageMatches[0]?.round_no))} финала`
-                  : `${String(stageMatches[0]?.stage ?? key)} · раунд ${String(stageMatches[0]?.round_no ?? '')}`}
-              </h4>
+              {!isFinalRound && !isSemifinalRound ? (
+                <h4 className="m-0 text-center text-sm text-primary">
+                  {roundTitle}
+                </h4>
+              ) : null}
+              {isFinalRound && thirdPlaceMatches.length > 0 ? (
+                <div className="grid gap-1 md:absolute md:inset-x-0 md:top-0 md:z-10">
+                  <strong className="text-center text-sm text-primary">
+                    Матч за 3 место
+                  </strong>
+                  {thirdPlaceMatches.map((match) => (
+                    <div
+                      key={String(match.id)}
+                      className="grid gap-2 rounded-lg border border-border bg-secondary/30 p-3"
+                    >
+                      <span className="text-sm text-muted-foreground">
+                        Матч {String(match.match_no)} ·{' '}
+                        {matchStatusLabels[String(match.status)] ??
+                          String(match.status)}{' '}
+                        · BO{String(match.best_of)}
+                      </span>
+                      {match.team_a_id && match.team_b_id ? (
+                        <MatchScoreControls
+                          tournamentId={tournamentId}
+                          match={match}
+                          teamNameA={
+                            teamName.get(String(match.team_a_id)) ?? 'Команда A'
+                          }
+                          teamNameB={
+                            teamName.get(String(match.team_b_id)) ?? 'Команда B'
+                          }
+                          canManage={canManage}
+                          undoBlocked={finalMatchStarted}
+                          scoreBlocked={false}
+                        />
+                      ) : (
+                        <p className="m-0 text-sm text-muted-foreground">
+                          Ожидание команд
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
               <ol
                 className={`m-0 grid flex-1 list-none gap-4 p-0 md:grid-flow-row md:gap-y-0 ${bracketLayoutClasses[bracketRows] ?? bracketLayoutClasses[64]}`}
               >
@@ -1518,60 +1568,67 @@ function MatchPanel({
                           className="absolute left-[-2rem] top-1/2 hidden w-8 border-t-2 border-primary/70 md:block"
                         />
                       ) : null}
-                      <div className="grid w-full gap-2 rounded-lg border border-border bg-secondary/30 p-3">
-                        <span className="text-sm text-muted-foreground">
-                          Матч {String(match.match_no)} ·{' '}
-                          {matchStatusLabels[String(match.status)] ??
-                            String(match.status)}{' '}
-                          · BO
-                          {String(match.best_of)}
-                        </span>
-                        {match.team_a_id && match.team_b_id ? (
-                          <MatchScoreControls
-                            tournamentId={tournamentId}
-                            match={match}
-                            teamNameA={
-                              teamName.get(String(match.team_a_id)) ??
-                              'Команда A'
-                            }
-                            teamNameB={
-                              teamName.get(String(match.team_b_id)) ??
-                              'Команда B'
-                            }
-                            canManage={canManage}
-                            undoBlocked={Boolean(
-                              (match.status === 'approved' &&
-                                (rows.some(
-                                  (next) =>
-                                    next.stage === match.stage &&
-                                    Number(next.round_no) ===
-                                      Number(match.round_no) + 1 &&
-                                    Number(next.match_no) ===
-                                      Math.ceil(Number(match.match_no) / 2) &&
-                                    (next.status !== 'scheduled' ||
-                                      next.started_at),
-                                ) ||
-                                  rows.some(
+                      <div className="grid w-full gap-1">
+                        {isFinalMatch || isSemifinalRound ? (
+                          <strong className="text-center text-sm text-primary">
+                            {isFinalMatch ? 'Финал' : 'Полуфинал'}
+                          </strong>
+                        ) : null}
+                        <div className="grid gap-2 rounded-lg border border-border bg-secondary/30 p-3">
+                          <span className="text-sm text-muted-foreground">
+                            Матч {String(match.match_no)} ·{' '}
+                            {matchStatusLabels[String(match.status)] ??
+                              String(match.status)}{' '}
+                            · BO
+                            {String(match.best_of)}
+                          </span>
+                          {match.team_a_id && match.team_b_id ? (
+                            <MatchScoreControls
+                              tournamentId={tournamentId}
+                              match={match}
+                              teamNameA={
+                                teamName.get(String(match.team_a_id)) ??
+                                'Команда A'
+                              }
+                              teamNameB={
+                                teamName.get(String(match.team_b_id)) ??
+                                'Команда B'
+                              }
+                              canManage={canManage}
+                              undoBlocked={Boolean(
+                                (match.status === 'approved' &&
+                                  (rows.some(
                                     (next) =>
-                                      ['elimination', 'playoff'].includes(
-                                        String(match.stage),
-                                      ) &&
-                                      next.stage === 'third_place' &&
+                                      next.stage === match.stage &&
                                       Number(next.round_no) ===
                                         Number(match.round_no) + 1 &&
+                                      Number(next.match_no) ===
+                                        Math.ceil(Number(match.match_no) / 2) &&
                                       (next.status !== 'scheduled' ||
                                         next.started_at),
-                                  ))) ||
-                              (match.stage === 'third_place' &&
-                                finalMatchStarted),
-                            )}
-                            scoreBlocked={finalBlockedByThirdPlace}
-                          />
-                        ) : (
-                          <p className="m-0 text-sm text-muted-foreground">
-                            Ожидание команды
-                          </p>
-                        )}
+                                  ) ||
+                                    rows.some(
+                                      (next) =>
+                                        ['elimination', 'playoff'].includes(
+                                          String(match.stage),
+                                        ) &&
+                                        next.stage === 'third_place' &&
+                                        Number(next.round_no) ===
+                                          Number(match.round_no) + 1 &&
+                                        (next.status !== 'scheduled' ||
+                                          next.started_at),
+                                    ))) ||
+                                (match.stage === 'third_place' &&
+                                  finalMatchStarted),
+                              )}
+                              scoreBlocked={finalBlockedByThirdPlace}
+                            />
+                          ) : (
+                            <p className="m-0 text-sm text-muted-foreground">
+                              Ожидание команды
+                            </p>
+                          )}
+                        </div>
                       </div>
                     </li>
                   )
@@ -1581,45 +1638,6 @@ function MatchPanel({
           )
         })}
       </div>
-      {thirdPlaceMatches.length > 0 ? (
-        <section className="grid content-start gap-3 rounded-lg border border-border p-3 md:max-w-xl">
-          <h4 className="m-0 text-center text-sm text-primary">
-            Матч за 3 место · проигравшие полуфиналов
-          </h4>
-          {thirdPlaceMatches.map((match) => (
-            <div
-              key={String(match.id)}
-              className="grid gap-2 rounded-lg border border-border bg-secondary/30 p-3"
-            >
-              <span className="text-sm text-muted-foreground">
-                Матч {String(match.match_no)} ·{' '}
-                {matchStatusLabels[String(match.status)] ??
-                  String(match.status)}{' '}
-                · BO{String(match.best_of)}
-              </span>
-              {match.team_a_id && match.team_b_id ? (
-                <MatchScoreControls
-                  tournamentId={tournamentId}
-                  match={match}
-                  teamNameA={
-                    teamName.get(String(match.team_a_id)) ?? 'Команда A'
-                  }
-                  teamNameB={
-                    teamName.get(String(match.team_b_id)) ?? 'Команда B'
-                  }
-                  canManage={canManage}
-                  undoBlocked={finalMatchStarted}
-                  scoreBlocked={false}
-                />
-              ) : (
-                <p className="m-0 text-sm text-muted-foreground">
-                  Ожидание команд
-                </p>
-              )}
-            </div>
-          ))}
-        </section>
-      ) : null}
       {rows.length === 0 ? (
         <p className="m-0 text-sm text-muted-foreground">
           Расписание ещё не создано.
