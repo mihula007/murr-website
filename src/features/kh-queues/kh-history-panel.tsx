@@ -134,13 +134,18 @@ export function KhHistoryPanel({
       >
         <fieldset className="space-y-2 border-0 p-0">
           <legend className="text-sm font-medium">Быстрый выбор периода</legend>
-          <div className="flex flex-wrap gap-2">
+          <div
+            className={compact ? 'grid min-w-0 gap-2' : 'flex flex-wrap gap-2'}
+          >
             {HISTORY_PERIODS.map((period) => (
               <Button
                 key={period.key}
                 type="button"
                 variant="outline"
                 size="sm"
+                className={
+                  compact ? 'h-11 w-full min-w-0 whitespace-normal' : undefined
+                }
                 onClick={() => {
                   const range = historyPeriodRange(
                     period.key,
