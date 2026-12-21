@@ -77,10 +77,14 @@ describe('контроль доступа к маршрутам', () => {
               await screen.findByRole('heading', {
                 name: 'Нет доступа',
               })
-            } else if (role === 'admin') {
-              await screen.findAllByText(section.label)
             } else {
-              await screen.findByText('Раздел в разработке')
+              const heading =
+                section.id === 'arena-hall'
+                  ? 'Зал славы'
+                  : section.id === 'arena-3x3'
+                    ? 'Турниры 3×3'
+                    : 'Турниры 6×6'
+              await screen.findByRole('heading', { name: heading })
             }
           }
           view.unmount()

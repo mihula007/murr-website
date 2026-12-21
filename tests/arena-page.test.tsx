@@ -364,14 +364,25 @@ describe('Murr Arena overview', () => {
     ['member', '6x6'],
     ['officer', '6x6'],
     ['master', '6x6'],
-  ] as const)('shows a placeholder to %s on %s', async (role, format) => {
-    renderArena(format, role)
-    expect(await screen.findByText('Раздел в разработке')).toBeVisible()
-    expect(api).not.toHaveBeenCalledWith(
-      'pvp/tournament-create',
-      expect.anything(),
-    )
-  })
+  ] as const)(
+    '%s can view tournaments on %s without organizer access',
+    async (role, format) => {
+      renderArena(format, role)
+      expect(
+        await screen.findByRole('heading', {
+          name: new RegExp(format.replace('x', '×')),
+        }),
+      ).toBeVisible()
+      expect(api).toHaveBeenCalledWith(
+        'pvp/tournaments',
+        expect.objectContaining({ format }),
+      )
+      expect(api).not.toHaveBeenCalledWith(
+        'pvp/tournament-create',
+        expect.anything(),
+      )
+    },
+  )
 
   it.each([
     ['3x3', '3×3'],
@@ -1849,7 +1860,9 @@ describe('Murr Arena overview', () => {
 
   it('does not show organizer controls to members', async () => {
     renderArena('6x6', 'member')
-    expect(await screen.findByText('Раздел в разработке')).toBeVisible()
+    expect(
+      await screen.findByRole('heading', { name: /Турниры 6×6/ }),
+    ).toBeVisible()
     expect(screen.queryByText('Организатору')).not.toBeInTheDocument()
   })
 })

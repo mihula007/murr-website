@@ -16,7 +16,7 @@ async function chooseNextMonthDate(
   await dialog.getByRole('button', { name: 'Выбрать' }).click()
 }
 
-test('AR: член клана видит заглушки во всех разделах Murr Arena', async ({
+test('AR: член клана открывает рабочие страницы Murr Arena', async ({
   page,
 }) => {
   const member = await createMember('member')
@@ -24,11 +24,13 @@ test('AR: член клана видит заглушки во всех разд
   await signInUi(page, member.email)
   await expectSignedIn(page)
 
-  for (const path of ['/arena/3x3', '/arena/6x6', '/arena/hall']) {
+  for (const [path, heading] of [
+    ['/arena/3x3', 'Турниры 3×3'],
+    ['/arena/6x6', 'Турниры 6×6'],
+    ['/arena/hall', 'Зал славы'],
+  ]) {
     await page.goto(`./#${path}`)
-    await expect(
-      page.getByRole('heading', { name: 'Раздел в разработке' }),
-    ).toBeVisible()
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible()
   }
 
   await page.setViewportSize({ width: 320, height: 800 })
@@ -138,7 +140,7 @@ test('AR: заявки показывают характеристики и MPI 
   await expect(detailList).toBeVisible()
 })
 
-test('AR: офицер даже с pvp.manage видит заглушку до открытия раздела', async ({
+test('AR: офицер с pvp.manage видит рабочую страницу и управление турниром', async ({
   page,
 }) => {
   const officer = await createMember('officer', {
@@ -149,12 +151,10 @@ test('AR: офицер даже с pvp.manage видит заглушку до �
   await expectSignedIn(page)
   await page.goto('./#/arena/3x3')
 
-  await expect(
-    page.getByRole('heading', { name: 'Раздел в разработке' }),
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Турниры 3×3' })).toBeVisible()
   await expect(
     page.getByRole('button', { name: /создать турнир/i }),
-  ).toHaveCount(0)
+  ).toBeVisible()
 })
 
 test('AR: администратор создаёт турнир без обычного ивента клана', async ({

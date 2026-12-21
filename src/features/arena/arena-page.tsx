@@ -19,7 +19,6 @@ import { errorMessage, type AppError } from '@/lib/errors'
 import { callApi } from '@/lib/supabase/api'
 import { useUnsavedChangesGuard } from '@/hooks/use-unsaved-changes-guard'
 import { useSession } from '@/features/auth/session'
-import { ArenaAdminAccess } from './arena-admin-access'
 import { ArenaSectionLayout } from './arena-section-layout'
 import arenaTrophy from '@/assets/arena/trophy.png'
 import {
@@ -1918,15 +1917,11 @@ export function ArenaPage({
 }) {
   return (
     <ArenaSectionLayout active={format}>
-      <ArenaAdminAccess
-        sectionId={format === '3x3' ? 'arena-3x3' : 'arena-6x6'}
-      >
-        <ArenaPageContent
-          key={`${format}:${tournamentId ?? ''}`}
-          format={format}
-          tournamentId={tournamentId}
-        />
-      </ArenaAdminAccess>
+      <ArenaPageContent
+        key={`${format}:${tournamentId ?? ''}`}
+        format={format}
+        tournamentId={tournamentId}
+      />
     </ArenaSectionLayout>
   )
 }

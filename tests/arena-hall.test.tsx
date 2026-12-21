@@ -81,12 +81,17 @@ beforeEach(() => {
 
 describe('Murr Arena Hall of Fame', () => {
   it.each(['member', 'officer', 'master'] as const)(
-    'shows a placeholder to %s without requesting results',
+    'loads results for %s without organizer access',
     async (role) => {
       await renderHall(role)
 
-      expect(screen.getByText('Раздел в разработке')).toBeVisible()
-      expect(api).not.toHaveBeenCalled()
+      expect(
+        await screen.findByRole('heading', { name: 'Зал славы' }),
+      ).toBeVisible()
+      expect(api).toHaveBeenCalledWith(
+        'pvp/hall-of-fame',
+        expect.objectContaining({ format: 'all' }),
+      )
     },
   )
 
