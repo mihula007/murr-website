@@ -289,6 +289,9 @@ test('AR: администратор вручную распределяет з�
   expect(tournament).toHaveLength(1)
   const tournamentId = tournament[0]!.id
   await details.getByRole('button', { name: 'Открыть регистрацию' }).click()
+  await expect(
+    details.getByRole('button', { name: 'Закрыть регистрацию' }),
+  ).toBeVisible()
   await sql(
     (db) => db`
     insert into app.pvp_registrations (tournament_id, profile_id, character_name, character_class, consented_at)
@@ -303,6 +306,7 @@ test('AR: администратор вручную распределяет з�
     `,
   )
   await details.getByRole('button', { name: 'Закрыть регистрацию' }).click()
+  await expect(details.getByText('Распределение игроков вручную')).toBeVisible()
   // The details panel fetched entries before the direct SQL fixture insert.
   // Reload so the manual assignment panel receives the newly inserted players.
   await page.reload()
@@ -311,6 +315,13 @@ test('AR: администратор вручную распределяет з�
   await expect(
     refreshedDetails.getByText('Распределение игроков вручную'),
   ).toBeVisible()
+  for (const player of players) {
+    await expect(
+      refreshedDetails.getByRole('combobox', {
+        name: `Команда игрока ${player.id}`,
+      }),
+    ).toBeVisible()
+  }
 
   for (let index = 0; index < players.length; index += 1) {
     const team = index < 3 ? 'Команда 1' : 'Команда 2'
