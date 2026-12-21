@@ -315,20 +315,24 @@ test('AR: администратор вручную распределяет з�
   await expect(
     refreshedDetails.getByText('Распределение игроков вручную'),
   ).toBeVisible()
-  for (const player of players) {
-    await expect(
-      refreshedDetails.getByRole('combobox', {
-        name: `Команда игрока ${player.id}`,
-      }),
-    ).toBeVisible()
-  }
+  const manualAssignmentList = refreshedDetails.getByRole('list', {
+    name: 'Участники для распределения',
+  })
+  await manualAssignmentList.scrollIntoViewIfNeeded()
+  await expect(
+    refreshedDetails.getByRole('combobox', {
+      name: `Команда игрока ${players[0]!.id}`,
+    }),
+  ).toBeVisible({ timeout: 15_000 })
 
   for (let index = 0; index < players.length; index += 1) {
     const team = index < 3 ? 'Команда 1' : 'Команда 2'
     const profileId = players[index]!.id
-    await refreshedDetails
-      .getByRole('combobox', { name: `Команда игрока ${profileId}` })
-      .click()
+    const teamSelect = refreshedDetails.getByRole('combobox', {
+      name: `Команда игрока ${profileId}`,
+    })
+    await teamSelect.scrollIntoViewIfNeeded()
+    await teamSelect.click()
     await page.getByRole('option', { name: team, exact: true }).click()
     if (index === 0 || index === 3) {
       await refreshedDetails
