@@ -245,10 +245,8 @@ export type PvpHallOfFameEntry = {
 export function usePvpAction<TBody extends object, TResult = { ok: boolean }>(
   operation: string,
   tournamentId?: string,
-  options: { waitForRefresh?: boolean } = {},
 ) {
   const queryClient = useQueryClient()
-  const waitForRefresh = options.waitForRefresh ?? true
   return useMutation({
     mutationFn: (body: TBody) => callApi<TResult>(operation, body),
     onSuccess: async (_result, body) => {
@@ -293,12 +291,7 @@ export function usePvpAction<TBody extends object, TResult = { ok: boolean }>(
           queryClient.invalidateQueries({ queryKey: arenaKeys.all }),
         )
       }
-      const refresh = Promise.all(refreshes)
-      if (waitForRefresh) {
-        await refresh
-      } else {
-        void refresh.catch(() => undefined)
-      }
+      await Promise.all(refreshes)
     },
     onError: (error) => toast(errorMessage((error as AppError).code)),
   })

@@ -275,6 +275,9 @@ test('AR-58: организатор редактирует лимиты откр
   await page.getByRole('button', { name: `Открыть турнир: ${title}` }).click()
   const details = page.getByLabel('Карточка турнира').last()
   await details.getByRole('button', { name: 'Открыть регистрацию' }).click()
+  await expect(
+    details.getByRole('button', { name: 'Закрыть регистрацию' }),
+  ).toBeVisible()
   await details.getByRole('button', { name: 'Закрыть', exact: true }).click()
 
   const listCard = page

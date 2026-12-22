@@ -323,6 +323,13 @@ function TournamentDetails({
       </Panel>
     )
   }
+  if (initialEditing && !query.isFetchedAfterMount) {
+    return (
+      <Panel>
+        <LoadingState label="Обновляем карточку турнира…" />
+      </Panel>
+    )
+  }
   const tournament = query.data
   const defaultTab =
     tournament.state === 'team_formation' || tournament.state === 'drafting'
