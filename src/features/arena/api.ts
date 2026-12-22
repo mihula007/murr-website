@@ -245,51 +245,59 @@ export type PvpHallOfFameEntry = {
 export function usePvpAction<TBody extends object, TResult = { ok: boolean }>(
   operation: string,
   tournamentId?: string,
+  options: { waitForRefresh?: boolean } = {},
 ) {
   const queryClient = useQueryClient()
+  const waitForRefresh = options.waitForRefresh ?? true
   return useMutation({
     mutationFn: (body: TBody) => callApi<TResult>(operation, body),
     onSuccess: async (_result, body) => {
       toast('Изменения сохранены')
-      if (tournamentId) {
-        await Promise.all([
-          queryClient.invalidateQueries({
-            queryKey: arenaKeys.tournament(tournamentId),
-          }),
-          queryClient.invalidateQueries({
-            queryKey: ['arena', 'tournaments', '3x3'],
-          }),
-          queryClient.invalidateQueries({
-            queryKey: ['arena', 'tournaments', '6x6'],
-          }),
-          queryClient.invalidateQueries({
-            queryKey: arenaKeys.entries(tournamentId),
-          }),
-          queryClient.invalidateQueries({
-            queryKey: arenaKeys.teams(tournamentId),
-          }),
-          queryClient.invalidateQueries({
-            queryKey: arenaKeys.matches(tournamentId),
-          }),
-          queryClient.invalidateQueries({
-            queryKey: arenaKeys.rewards(tournamentId),
-          }),
-          ...(typeof body === 'object' &&
-          body !== null &&
-          'matchId' in body &&
-          typeof body.matchId === 'string'
-            ? [
-                queryClient.invalidateQueries({
-                  queryKey: arenaKeys.match(body.matchId),
-                }),
-              ]
-            : []),
-        ])
-        if (operation === 'pvp/tournament-complete') {
-          await queryClient.invalidateQueries({ queryKey: arenaKeys.all })
-        }
+      const refreshes = tournamentId
+        ? [
+            queryClient.invalidateQueries({
+              queryKey: arenaKeys.tournament(tournamentId),
+            }),
+            queryClient.invalidateQueries({
+              queryKey: ['arena', 'tournaments', '3x3'],
+            }),
+            queryClient.invalidateQueries({
+              queryKey: ['arena', 'tournaments', '6x6'],
+            }),
+            queryClient.invalidateQueries({
+              queryKey: arenaKeys.entries(tournamentId),
+            }),
+            queryClient.invalidateQueries({
+              queryKey: arenaKeys.teams(tournamentId),
+            }),
+            queryClient.invalidateQueries({
+              queryKey: arenaKeys.matches(tournamentId),
+            }),
+            queryClient.invalidateQueries({
+              queryKey: arenaKeys.rewards(tournamentId),
+            }),
+            ...(typeof body === 'object' &&
+            body !== null &&
+            'matchId' in body &&
+            typeof body.matchId === 'string'
+              ? [
+                  queryClient.invalidateQueries({
+                    queryKey: arenaKeys.match(body.matchId),
+                  }),
+                ]
+              : []),
+          ]
+        : [queryClient.invalidateQueries({ queryKey: arenaKeys.all })]
+      if (tournamentId && operation === 'pvp/tournament-complete') {
+        refreshes.push(
+          queryClient.invalidateQueries({ queryKey: arenaKeys.all }),
+        )
+      }
+      const refresh = Promise.all(refreshes)
+      if (waitForRefresh) {
+        await refresh
       } else {
-        await queryClient.invalidateQueries({ queryKey: arenaKeys.all })
+        void refresh.catch(() => undefined)
       }
     },
     onError: (error) => toast(errorMessage((error as AppError).code)),

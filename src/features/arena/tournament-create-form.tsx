@@ -150,6 +150,7 @@ export function TournamentCreateForm({
   const update = usePvpAction<Record<string, unknown>, PvpTournament>(
     'pvp/tournament-update',
     tournament?.id,
+    { waitForRefresh: false },
   )
   const clearServerFieldError = (name: string) => {
     setServerFieldErrors((current) => {
