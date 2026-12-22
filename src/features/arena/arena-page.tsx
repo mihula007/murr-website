@@ -285,7 +285,7 @@ function TournamentDetails({
   onClose: () => void
   initialEditing?: boolean
 }) {
-  const query = useArenaTournament(id)
+  const query = useArenaTournament(id, initialEditing)
   const [editing, setEditing] = useState(initialEditing)
   const [activeTab, setActiveTab] = useState<string | null>(null)
   const entries = useArenaEntries(id)

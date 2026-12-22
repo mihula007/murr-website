@@ -119,11 +119,12 @@ export function useArenaTournaments(
   })
 }
 
-export function useArenaTournament(id: string) {
+export function useArenaTournament(id: string, alwaysRefetchOnMount = false) {
   return useQuery({
     queryKey: arenaKeys.tournament(id),
     queryFn: () =>
       callApi<PvpTournamentDetails>('pvp/tournament', { tournamentId: id }),
+    ...(alwaysRefetchOnMount ? { refetchOnMount: 'always' as const } : {}),
   })
 }
 
