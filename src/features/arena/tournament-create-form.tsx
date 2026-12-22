@@ -137,6 +137,9 @@ export function TournamentCreateForm({
   tournament?: PvpTournament
 }) {
   const [serverError, setServerError] = useState<string | null>(null)
+  const [serverFieldErrors, setServerFieldErrors] = useState<
+    Record<string, string>
+  >({})
   const { nickname } = useAccess()
   const responsibleManagers = useArenaResponsibleManagers()
   const [cancelOpen, setCancelOpen] = useState(false)
@@ -148,6 +151,16 @@ export function TournamentCreateForm({
     'pvp/tournament-update',
     tournament?.id,
   )
+  const clearServerFieldError = (name: string) => {
+    setServerFieldErrors((current) => {
+      if (!current[name]) {
+        return current
+      }
+      const next = { ...current }
+      delete next[name]
+      return next
+    })
+  }
   const existingSettings =
     typeof tournament?.settings === 'object' &&
     tournament.settings !== null &&
@@ -279,6 +292,7 @@ export function TournamentCreateForm({
     },
     onSubmit: async ({ value }) => {
       setServerError(null)
+      setServerFieldErrors({})
       if ((!isEditing || rewardDirty) && !rewardPlanResult.success) {
         setStep(1)
         setRewardError(
@@ -323,6 +337,19 @@ export function TournamentCreateForm({
         setRewardDirty(false)
         onCreated()
       } catch (error) {
+        if (
+          error instanceof AppError &&
+          error.code === 'validation_failed' &&
+          Object.entries(error.fields).some(
+            ([field, code]) =>
+              (field === 'participantLimit' || field === 'teamLimit') &&
+              /^(below_registrations|below_teams):\d+$/.test(code),
+          )
+        ) {
+          setServerFieldErrors(error.fields)
+          setStep(1)
+          return
+        }
         if (
           error instanceof AppError &&
           error.code === 'validation_failed' &&
@@ -718,7 +745,7 @@ export function TournamentCreateForm({
                   </div>
                   <p className="m-0 text-xs text-muted-foreground">
                     {isEditing
-                      ? 'После публикации эти данные изменить будет нельзя.'
+                      ? 'Эти настройки можно менять в черновике и пока регистрация открыта.'
                       : 'Регистрация будет открыта организатором отдельно после создания турнира.'}
                   </p>
                 </div>
@@ -728,120 +755,134 @@ export function TournamentCreateForm({
                 <div className="grid content-start gap-4">
                   <div className="grid gap-4 border-t border-border/70 pt-4 sm:grid-cols-2">
                     <form.Field name="teamLimit">
-                      {(field) => (
-                        <div className="grid content-start gap-2">
-                          <label
-                            className="text-sm font-semibold"
-                            htmlFor="arena-team-limit"
+                      {(field) => {
+                        const error = fieldError(
+                          field.state.meta,
+                          form.state.submissionAttempts > 0,
+                          serverFieldErrors.teamLimit,
+                        )
+                        return (
+                          <FormField
+                            id="arena-team-limit"
+                            label="Максимум команд"
+                            hint="Лимит команд турнира"
+                            error={error}
                           >
-                            Максимум команд
-                          </label>
-                          <div className="flex items-center gap-2">
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="icon"
-                              className="size-9 shrink-0 rounded-full"
-                              aria-label="Уменьшить максимум команд"
-                              disabled={field.state.value <= 2}
-                              onClick={() =>
-                                field.handleChange(
-                                  Math.max(2, field.state.value - 1),
-                                )
-                              }
-                            >
-                              <Minus size={16} aria-hidden="true" />
-                            </Button>
-                            <Input
-                              id="arena-team-limit"
-                              type="number"
-                              min={2}
-                              max={100}
-                              className="[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none text-center"
-                              value={field.state.value}
-                              onChange={(event) =>
-                                field.handleChange(Number(event.target.value))
-                              }
-                            />
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="icon"
-                              className="size-9 shrink-0 rounded-full"
-                              aria-label="Увеличить максимум команд"
-                              disabled={field.state.value >= 100}
-                              onClick={() =>
-                                field.handleChange(
-                                  Math.min(100, field.state.value + 1),
-                                )
-                              }
-                            >
-                              <Plus size={16} aria-hidden="true" />
-                            </Button>
-                          </div>
-                          <p className="m-0 text-xs text-muted-foreground">
-                            Лимит команд турнира
-                          </p>
-                        </div>
-                      )}
+                            <div className="flex items-center gap-2">
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="icon"
+                                className="size-9 shrink-0 rounded-full"
+                                aria-label="Уменьшить максимум команд"
+                                disabled={field.state.value <= 2}
+                                onClick={() => {
+                                  clearServerFieldError('teamLimit')
+                                  field.handleChange(
+                                    Math.max(2, field.state.value - 1),
+                                  )
+                                }}
+                              >
+                                <Minus size={16} aria-hidden="true" />
+                              </Button>
+                              <Input
+                                {...fieldAria('arena-team-limit', error)}
+                                type="number"
+                                min={2}
+                                max={100}
+                                className="[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none text-center"
+                                value={field.state.value}
+                                onBlur={field.handleBlur}
+                                onChange={(event) => {
+                                  clearServerFieldError('teamLimit')
+                                  field.handleChange(Number(event.target.value))
+                                }}
+                              />
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="icon"
+                                className="size-9 shrink-0 rounded-full"
+                                aria-label="Увеличить максимум команд"
+                                disabled={field.state.value >= 100}
+                                onClick={() => {
+                                  clearServerFieldError('teamLimit')
+                                  field.handleChange(
+                                    Math.min(100, field.state.value + 1),
+                                  )
+                                }}
+                              >
+                                <Plus size={16} aria-hidden="true" />
+                              </Button>
+                            </div>
+                          </FormField>
+                        )
+                      }}
                     </form.Field>
                     <form.Field name="participantLimit">
-                      {(field) => (
-                        <div className="grid content-start gap-2">
-                          <label
-                            className="text-sm font-semibold"
-                            htmlFor="arena-participant-limit"
+                      {(field) => {
+                        const error = fieldError(
+                          field.state.meta,
+                          form.state.submissionAttempts > 0,
+                          serverFieldErrors.participantLimit,
+                        )
+                        return (
+                          <FormField
+                            id="arena-participant-limit"
+                            label="Максимум участников"
+                            hint="Общий лимит регистрации"
+                            error={error}
                           >
-                            Максимум участников
-                          </label>
-                          <div className="flex items-center gap-2">
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="icon"
-                              className="size-9 shrink-0 rounded-full"
-                              aria-label="Уменьшить максимум участников"
-                              disabled={field.state.value <= 6}
-                              onClick={() =>
-                                field.handleChange(
-                                  Math.max(6, field.state.value - 1),
-                                )
-                              }
-                            >
-                              <Minus size={16} aria-hidden="true" />
-                            </Button>
-                            <Input
-                              id="arena-participant-limit"
-                              type="number"
-                              min={6}
-                              max={1000}
-                              className="[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none text-center"
-                              value={field.state.value}
-                              onChange={(event) =>
-                                field.handleChange(Number(event.target.value))
-                              }
-                            />
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              size="icon"
-                              className="size-9 shrink-0 rounded-full"
-                              aria-label="Увеличить максимум участников"
-                              disabled={field.state.value >= 1000}
-                              onClick={() =>
-                                field.handleChange(
-                                  Math.min(1000, field.state.value + 1),
-                                )
-                              }
-                            >
-                              <Plus size={16} aria-hidden="true" />
-                            </Button>
-                          </div>
-                          <p className="m-0 text-xs text-muted-foreground">
-                            Общий лимит регистрации
-                          </p>
-                        </div>
-                      )}
+                            <div className="flex items-center gap-2">
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="icon"
+                                className="size-9 shrink-0 rounded-full"
+                                aria-label="Уменьшить максимум участников"
+                                disabled={field.state.value <= 6}
+                                onClick={() => {
+                                  clearServerFieldError('participantLimit')
+                                  field.handleChange(
+                                    Math.max(6, field.state.value - 1),
+                                  )
+                                }}
+                              >
+                                <Minus size={16} aria-hidden="true" />
+                              </Button>
+                              <Input
+                                {...fieldAria('arena-participant-limit', error)}
+                                type="number"
+                                min={6}
+                                max={1000}
+                                className="[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none text-center"
+                                value={field.state.value}
+                                onBlur={field.handleBlur}
+                                onChange={(event) => {
+                                  clearServerFieldError('participantLimit')
+                                  field.handleChange(Number(event.target.value))
+                                }}
+                              />
+                              <Button
+                                type="button"
+                                variant="secondary"
+                                size="icon"
+                                className="size-9 shrink-0 rounded-full"
+                                aria-label="Увеличить максимум участников"
+                                disabled={field.state.value >= 1000}
+                                onClick={() => {
+                                  clearServerFieldError('participantLimit')
+                                  field.handleChange(
+                                    Math.min(1000, field.state.value + 1),
+                                  )
+                                }}
+                              >
+                                <Plus size={16} aria-hidden="true" />
+                              </Button>
+                            </div>
+                          </FormField>
+                        )
+                      }}
                     </form.Field>
                   </div>
                   <section
@@ -1191,7 +1232,7 @@ export function TournamentCreateForm({
                   </section>
                   <div className="rounded-lg border border-border/70 p-3 text-sm text-muted-foreground">
                     {isEditing
-                      ? 'Изменения вступят в силу после сохранения черновика.'
+                      ? 'Изменения вступят в силу после сохранения.'
                       : 'После создания организатор откроет регистрацию отдельной кнопкой.'}
                   </div>
                 </div>

@@ -240,6 +240,29 @@ describe('Arena registration broadcast', () => {
   })
 })
 
+function editableTournament(state: 'draft' | 'registration' = 'registration') {
+  return {
+    id: '00000000-0000-4000-8000-000000000057',
+    title: 'Кубок исправлений',
+    format: '3x3',
+    state,
+    version: 1,
+    created_by: '00000000-0000-4000-8000-000000000001',
+    starts_at: '2099-01-10T17:00:00.000Z',
+    registration_closes_at: '2099-01-09T17:00:00.000Z',
+    team_limit: 16,
+    participant_limit: 48,
+    registration_count: 3,
+    reserve_slots: 0,
+    registration_open: state === 'registration',
+    registration_available: false,
+    current_user_registered: false,
+    current_user_can_cancel_registration: false,
+    has_started_match: false,
+    settings: { description: 'Описание', location: 'Город свободы' },
+  }
+}
+
 describe('Murr Arena overview', () => {
   it('renders numbered entries with class, stats and MPI inside a 10-row scroll area', async () => {
     api.mockImplementation(async (route) => {
@@ -1506,6 +1529,140 @@ describe('Murr Arena overview', () => {
     expect(api).toHaveBeenCalledWith(
       'pvp/tournament-update',
       expect.not.objectContaining({ rewards: expect.anything() }),
+    )
+  })
+
+  it('opens an active tournament directly in the edit form from its card', async () => {
+    const tournament = editableTournament('registration')
+    api.mockImplementation(async (route) => {
+      if (route === 'pvp/tournaments') {
+        return { items: [tournament], nextCursor: null }
+      }
+      if (route === 'pvp/tournament') {
+        return tournament
+      }
+      return { items: [], nextCursor: null }
+    })
+
+    renderArena('3x3', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Редактировать' }),
+    )
+
+    expect(
+      await screen.findByRole('form', { name: 'Редактирование турнира' }),
+    ).toBeVisible()
+    expect(screen.getByLabelText('Название турнира')).toHaveValue(
+      'Кубок исправлений',
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Участники и награды/ }))
+    expect(screen.getByLabelText('Максимум команд')).toHaveValue(16)
+    expect(screen.getByLabelText('Максимум участников')).toHaveValue(48)
+  })
+
+  it('does not offer tournament editing after registration closes', async () => {
+    const tournament = {
+      ...editableTournament('registration'),
+      registration_closes_at: '2020-01-09T17:00:00.000Z',
+      registration_open: false,
+    }
+    api.mockImplementation(async (route) => {
+      if (route === 'pvp/tournaments') {
+        return { items: [tournament], nextCursor: null }
+      }
+      if (route === 'pvp/tournament') {
+        return tournament
+      }
+      return { items: [], nextCursor: null }
+    })
+
+    renderArena('3x3', 'admin')
+    await screen.findByRole('button', { name: /^Открыть турнир:/ })
+    expect(
+      screen.queryByRole('button', { name: 'Редактировать' }),
+    ).not.toBeInTheDocument()
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Открыть турнир:/ }),
+    )
+    await screen.findByRole('heading', { name: 'Кубок исправлений', level: 2 })
+    expect(
+      screen.queryByRole('button', { name: 'Редактировать турнир' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('rechecks registration state before opening an edit form from stale card data', async () => {
+    const listTournament = editableTournament('registration')
+    const detailTournament = {
+      ...listTournament,
+      registration_closes_at: '2020-01-09T17:00:00.000Z',
+      registration_open: false,
+    }
+    api.mockImplementation(async (route) => {
+      if (route === 'pvp/tournaments') {
+        return { items: [listTournament], nextCursor: null }
+      }
+      if (route === 'pvp/tournament') {
+        return detailTournament
+      }
+      return { items: [], nextCursor: null }
+    })
+
+    renderArena('3x3', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Редактировать' }),
+    )
+
+    await screen.findByRole('heading', { name: 'Кубок исправлений', level: 2 })
+    expect(
+      screen.queryByRole('form', { name: 'Редактирование турнира' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Редактировать турнир' }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('shows registration limit rejection beside the participant and team fields', async () => {
+    const tournament = editableTournament('registration')
+    api.mockImplementation(async (route) => {
+      if (route === 'pvp/tournaments' || route === 'pvp/tournament-teams') {
+        return { items: [tournament], nextCursor: null }
+      }
+      if (route === 'pvp/tournament') {
+        return tournament
+      }
+      if (route === 'pvp/tournament-update') {
+        throw new AppError('validation_failed', {
+          participantLimit: 'below_registrations:3',
+          teamLimit: 'below_teams:2',
+        })
+      }
+      return { items: [], nextCursor: null }
+    })
+
+    renderArena('3x3', 'admin')
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Редактировать' }),
+    )
+    await screen.findByRole('form', { name: 'Редактирование турнира' })
+    fireEvent.click(screen.getByRole('button', { name: /Участники и награды/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Далее' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Сохранить изменения' }))
+
+    expect(
+      await screen.findByText(
+        'Зарегистрировано участников: 3. Укажите лимит не ниже этого числа.',
+      ),
+    ).toBeVisible()
+    expect(
+      screen.getByText('Создано команд: 2. Укажите лимит не ниже этого числа.'),
+    ).toBeVisible()
+    expect(screen.getByLabelText('Максимум участников')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    )
+    expect(screen.getByLabelText('Максимум команд')).toHaveAttribute(
+      'aria-invalid',
+      'true',
     )
   })
 

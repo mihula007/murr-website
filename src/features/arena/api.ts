@@ -26,6 +26,7 @@ export type PvpTournamentListItem = PvpTournament & {
 }
 export type PvpTournamentDetails = PvpTournament & {
   registration_count: number
+  registration_open: boolean
   current_user_registered: boolean
   current_user_can_cancel_registration: boolean
   has_started_match: boolean

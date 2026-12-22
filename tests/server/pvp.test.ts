@@ -5,7 +5,7 @@ import {
   commitPvpBalance,
   createPvpTeam,
   createPvpTournament,
-  updateDraftPvpTournament,
+  updatePvpTournament,
   freezePvpMpiSnapshot,
   startPvpDraft,
   pausePvpDraft,
@@ -102,6 +102,25 @@ function callPvp(
   const route = routes[operation]
   expect(route, `${operation} is registered`).toBeTypeOf('function')
   return route!({ actor, body, headers: new Headers() })
+}
+
+function tournamentUpdateBody(
+  tournamentId: string,
+  expectedVersion: number,
+  overrides: Record<string, unknown> = {},
+) {
+  return {
+    tournamentId,
+    expectedVersion,
+    title: 'Исправленный турнир',
+    description: 'Новое описание',
+    location: 'Новая площадка',
+    teamLimit: 16,
+    participantLimit: 50,
+    startsAt: '2027-01-02T18:00:00.000Z',
+    registrationClosesAt: '2027-01-02T17:00:00.000Z',
+    ...overrides,
+  }
 }
 
 describe('Murr Arena tournament details and deletion', () => {
@@ -247,6 +266,7 @@ describe('Murr Arena tournament details and deletion', () => {
       current_user_registered: false,
       current_user_can_cancel_registration: false,
       has_started_match: false,
+      registration_open: true,
       registration_count: 0,
     })
 
@@ -261,6 +281,7 @@ describe('Murr Arena tournament details and deletion', () => {
       current_user_registered: true,
       current_user_can_cancel_registration: true,
       has_started_match: false,
+      registration_open: true,
       registration_count: 1,
     })
   })
@@ -477,7 +498,7 @@ describe('Murr Arena tournament lifecycle', () => {
       }),
     ).rejects.toMatchObject({ code: 'validation_failed' })
 
-    const updated = await updateDraftPvpTournament(deps, organizer, {
+    const updated = await updatePvpTournament(deps, organizer, {
       tournamentId: manualDraft.id,
       expectedVersion: manualDraft.version,
       title: manualDraft.title,
@@ -521,7 +542,7 @@ describe('Murr Arena tournament lifecycle', () => {
     })
     expect(draft.settings).toMatchObject({ rewards: firstPlan })
 
-    const updated = await updateDraftPvpTournament(deps, organizer, {
+    const updated = await updatePvpTournament(deps, organizer, {
       tournamentId: draft.id,
       expectedVersion: draft.version,
       title: draft.title,
@@ -535,7 +556,7 @@ describe('Murr Arena tournament lifecycle', () => {
     })
     expect(updated.settings).toMatchObject({ rewards: secondPlan })
 
-    const legacyUpdate = await updateDraftPvpTournament(deps, organizer, {
+    const legacyUpdate = await updatePvpTournament(deps, organizer, {
       tournamentId: draft.id,
       expectedVersion: updated.version,
       title: draft.title,
@@ -548,7 +569,7 @@ describe('Murr Arena tournament lifecycle', () => {
     })
     expect(legacyUpdate.settings).toMatchObject({ rewards: secondPlan })
 
-    const cleared = await updateDraftPvpTournament(deps, organizer, {
+    const cleared = await updatePvpTournament(deps, organizer, {
       tournamentId: draft.id,
       expectedVersion: legacyUpdate.version,
       title: draft.title,
@@ -563,11 +584,11 @@ describe('Murr Arena tournament lifecycle', () => {
     expect(cleared.settings).toMatchObject({ rewards: [] })
   })
 
-  it('allows an organizer to edit every draft field but not a published tournament', async () => {
+  it('allows an organizer to edit every draft field', async () => {
     const organizerUser = await createProfiledUser(db, 'admin')
     const organizer = await actorOf(db, organizerUser.id)
     const draft = await createPvpTournament(deps, organizer, tournament)
-    const updated = await updateDraftPvpTournament(deps, organizer, {
+    const updated = await updatePvpTournament(deps, organizer, {
       tournamentId: draft.id,
       expectedVersion: draft.version,
       title: 'Обновлённый турнир',
@@ -585,20 +606,309 @@ describe('Murr Arena tournament lifecycle', () => {
       description: 'Новое описание',
       location: 'Город свободы',
     })
-    await publishPvpTournament(deps, organizer, { tournamentId: draft.id })
-    await expect(
-      updateDraftPvpTournament(deps, organizer, {
-        tournamentId: draft.id,
-        expectedVersion: updated.version,
-        title: 'Позднее изменение',
-        description: '',
-        location: '',
+    expect(updated.state).toBe('draft')
+  })
+
+  it('allows an organizer to edit every setting during open registration and records an audit without notices', async () => {
+    const organizerUser = await createProfiledUser(db, 'admin')
+    const responsible = await createProfiledUser(db, 'master')
+    const organizer = await actorOf(db, organizerUser.id)
+    const rewardPlan = [
+      {
+        place: 1,
+        description: 'Победителям',
+        kind: 'currency' as const,
+        quantity: 250_000,
+        distribution: 'team' as const,
+      },
+    ]
+    const draft = await createPvpTournament(deps, organizer, {
+      ...tournament,
+      rewards: rewardPlan,
+    })
+    const opened = await publishPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+    })
+    const noticesBefore = await db
+      .selectFrom('app.user_notifications')
+      .select('id')
+      .execute()
+    const nextRewards = [
+      {
+        place: 2,
+        description: 'Серебро',
+        kind: 'item' as const,
+        quantity: 2,
+        distribution: 'per_player' as const,
+      },
+    ]
+
+    await callPvp(
+      'pvp/tournament-update',
+      organizer,
+      tournamentUpdateBody(draft.id, opened.version, {
+        title: 'Изменённый турнир',
         teamLimit: 12,
         participantLimit: 36,
-        startsAt: '2027-01-02T18:00:00.000Z',
-        registrationClosesAt: '2027-01-02T17:00:00.000Z',
+        teamFormation: 'manual',
+        responsibleProfileId: responsible.id,
+        rewards: nextRewards,
       }),
+    )
+
+    const updated = await db
+      .selectFrom('app.pvp_tournaments')
+      .selectAll()
+      .where('id', '=', draft.id)
+      .executeTakeFirstOrThrow()
+    expect(updated).toMatchObject({
+      title: 'Изменённый турнир',
+      state: 'registration',
+      team_limit: 12,
+      participant_limit: 36,
+      settings: {
+        description: 'Новое описание',
+        location: 'Новая площадка',
+        teamFormation: 'manual',
+        responsibleProfileId: responsible.id,
+        rewards: nextRewards,
+      },
+    })
+    expect(new Date(updated.starts_at).toISOString()).toBe(
+      '2027-01-02T18:00:00.000Z',
+    )
+    expect(new Date(updated.registration_closes_at).toISOString()).toBe(
+      '2027-01-02T17:00:00.000Z',
+    )
+    expect(
+      await db
+        .selectFrom('app.pvp_audit')
+        .select('id')
+        .where('tournament_id', '=', draft.id)
+        .where('action', '=', 'updated')
+        .execute(),
+    ).toHaveLength(1)
+    expect(
+      await db.selectFrom('app.user_notifications').select('id').execute(),
+    ).toHaveLength(noticesBefore.length)
+  })
+
+  it('rejects a participant limit below current registrations without changing data', async () => {
+    const organizerUser = await createProfiledUser(db, 'admin')
+    const organizer = await actorOf(db, organizerUser.id)
+    const players = await Promise.all(
+      Array.from({ length: 7 }, () => createProfiledUser(db, 'member')),
+    )
+    const draft = await createPvpTournament(deps, organizer, {
+      ...tournament,
+      participantLimit: 8,
+    })
+    const opened = await publishPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+    })
+    for (const player of players) {
+      await registerPvpPlayer(deps, await actorOf(db, player.id), {
+        tournamentId: draft.id,
+        consent: true,
+      })
+    }
+
+    await expect(
+      callPvp(
+        'pvp/tournament-update',
+        organizer,
+        tournamentUpdateBody(draft.id, opened.version, {
+          title: 'Не должно сохраниться',
+          participantLimit: 6,
+        }),
+      ),
+    ).rejects.toMatchObject({
+      code: 'validation_failed',
+      fields: { participantLimit: 'below_registrations:7' },
+    })
+    expect(
+      await db
+        .selectFrom('app.pvp_tournaments')
+        .select(['title', 'participant_limit', 'version'])
+        .where('id', '=', draft.id)
+        .executeTakeFirstOrThrow(),
+    ).toMatchObject({
+      title: draft.title,
+      participant_limit: 8,
+      version: opened.version,
+    })
+  })
+
+  it('rejects a team limit below existing teams without changing data', async () => {
+    const organizerUser = await createProfiledUser(db, 'admin')
+    const organizer = await actorOf(db, organizerUser.id)
+    const players = await Promise.all(
+      Array.from({ length: 3 }, () => createProfiledUser(db, 'member')),
+    )
+    const draft = await createPvpTournament(deps, organizer, {
+      ...tournament,
+      teamLimit: 3,
+      participantLimit: 12,
+    })
+    const opened = await publishPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+    })
+    for (const player of players) {
+      const actor = await actorOf(db, player.id)
+      await registerPvpPlayer(deps, actor, {
+        tournamentId: draft.id,
+        consent: true,
+      })
+      await createPvpTeam(deps, actor, {
+        tournamentId: draft.id,
+        name: `Команда ${player.id}`,
+      })
+    }
+
+    await expect(
+      callPvp(
+        'pvp/tournament-update',
+        organizer,
+        tournamentUpdateBody(draft.id, opened.version, {
+          title: 'Не должно сохраниться',
+          teamLimit: 2,
+        }),
+      ),
+    ).rejects.toMatchObject({
+      code: 'validation_failed',
+      fields: { teamLimit: 'below_teams:3' },
+    })
+    expect(
+      await db
+        .selectFrom('app.pvp_tournaments')
+        .select(['title', 'team_limit', 'version'])
+        .where('id', '=', draft.id)
+        .executeTakeFirstOrThrow(),
+    ).toMatchObject({
+      title: draft.title,
+      team_limit: 3,
+      version: opened.version,
+    })
+  })
+
+  it('preserves teams when the formation method changes during open registration', async () => {
+    const organizerUser = await createProfiledUser(db, 'admin')
+    const organizer = await actorOf(db, organizerUser.id)
+    const captainUser = await createProfiledUser(db, 'member')
+    const captain = await actorOf(db, captainUser.id)
+    const draft = await createPvpTournament(deps, organizer, tournament)
+    const opened = await publishPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+    })
+    await registerPvpPlayer(deps, captain, {
+      tournamentId: draft.id,
+      consent: true,
+    })
+    const team = await createPvpTeam(deps, captain, {
+      tournamentId: draft.id,
+      name: 'Сохранённая команда',
+    })
+
+    await callPvp(
+      'pvp/tournament-update',
+      organizer,
+      tournamentUpdateBody(draft.id, opened.version, {
+        teamFormation: 'manual',
+      }),
+    )
+
+    expect(
+      await db
+        .selectFrom('app.pvp_teams')
+        .select(['id', 'name'])
+        .where('tournament_id', '=', draft.id)
+        .execute(),
+    ).toEqual([{ id: team.id, name: 'Сохранённая команда' }])
+    expect(
+      (
+        await db
+          .selectFrom('app.pvp_tournaments')
+          .select('settings')
+          .where('id', '=', draft.id)
+          .executeTakeFirstOrThrow()
+      ).settings,
+    ).toMatchObject({ teamFormation: 'manual' })
+  })
+
+  it('rejects an expired registration or stale tournament version', async () => {
+    const organizerUser = await createProfiledUser(db, 'admin')
+    const organizer = await actorOf(db, organizerUser.id)
+    const draft = await createPvpTournament(deps, organizer, tournament)
+    const opened = await publishPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+    })
+    const body = tournamentUpdateBody(draft.id, opened.version)
+
+    now = new Date('2027-01-01T13:00:00.000Z')
+    await expect(
+      callPvp('pvp/tournament-update', organizer, body),
     ).rejects.toMatchObject({ code: 'state_conflict' })
+
+    now = new Date('2027-01-01T10:00:00.000Z')
+    await expect(
+      callPvp(
+        'pvp/tournament-update',
+        organizer,
+        tournamentUpdateBody(draft.id, opened.version - 1),
+      ),
+    ).rejects.toMatchObject({ code: 'state_conflict' })
+  })
+
+  it('serializes a concurrent registration and participant limit update', async () => {
+    const organizerUser = await createProfiledUser(db, 'admin')
+    const organizer = await actorOf(db, organizerUser.id)
+    const players = await Promise.all(
+      Array.from({ length: 7 }, () => createProfiledUser(db, 'member')),
+    )
+    const draft = await createPvpTournament(deps, organizer, {
+      ...tournament,
+      participantLimit: 7,
+    })
+    const opened = await publishPvpTournament(deps, organizer, {
+      tournamentId: draft.id,
+    })
+    for (const player of players.slice(0, 6)) {
+      await registerPvpPlayer(deps, await actorOf(db, player.id), {
+        tournamentId: draft.id,
+        consent: true,
+      })
+    }
+
+    const results = await Promise.allSettled([
+      registerPvpPlayer(deps, await actorOf(db, players[6]!.id), {
+        tournamentId: draft.id,
+        consent: true,
+      }),
+      callPvp(
+        'pvp/tournament-update',
+        organizer,
+        tournamentUpdateBody(draft.id, opened.version, {
+          participantLimit: 6,
+        }),
+      ),
+    ])
+    const current = await db
+      .selectFrom('app.pvp_tournaments')
+      .select('participant_limit')
+      .where('id', '=', draft.id)
+      .executeTakeFirstOrThrow()
+    const registrationCount = await db
+      .selectFrom('app.pvp_registrations')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .where('tournament_id', '=', draft.id)
+      .executeTakeFirstOrThrow()
+
+    expect(
+      results.filter((result) => result.status === 'rejected'),
+    ).toHaveLength(1)
+    expect(Number(registrationCount.count)).toBeLessThanOrEqual(
+      current.participant_limit,
+    )
   })
 
   it('stores deduplicated bell notices and delivers to active linked channels independently', async () => {

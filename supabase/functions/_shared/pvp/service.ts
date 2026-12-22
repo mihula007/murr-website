@@ -262,14 +262,16 @@ export async function getPvpTournament(
     pvpRepository.hasStartedMatch(deps.db, tournamentId),
     pvpRepository.countRegistrations(deps.db, tournamentId),
   ])
+  const registrationOpen =
+    tournament.state === 'registration' &&
+    deps.now() < new Date(tournament.registration_closes_at)
   return {
     ...tournament,
     registration_count: Number(registrationCount.count),
+    registration_open: registrationOpen,
     current_user_registered: Boolean(registration),
     current_user_can_cancel_registration:
-      Boolean(registration) &&
-      tournament.state === 'registration' &&
-      deps.now() < new Date(tournament.registration_closes_at),
+      Boolean(registration) && registrationOpen,
     has_started_match: Boolean(startedMatch),
   }
 }
@@ -371,24 +373,15 @@ export async function createPvpTournament(
   })
 }
 
-export async function updateDraftPvpTournament(
+export async function updatePvpTournament(
   deps: AppDeps,
   actor: Actor,
   body: unknown,
 ) {
   const organizer = await requireOrganizer(deps, actor)
   const input = parseBody(pvpTournamentUpdateSchema, body)
-  const now = deps.now()
   const startsAt = new Date(input.startsAt)
   const registrationClosesAt = new Date(input.registrationClosesAt)
-  if (
-    !Number.isFinite(startsAt.getTime()) ||
-    !Number.isFinite(registrationClosesAt.getTime()) ||
-    startsAt <= now ||
-    registrationClosesAt <= now
-  ) {
-    throw new ApiError('validation_failed', { startsAt: 'must_be_future' })
-  }
   if (input.responsibleProfileId !== undefined) {
     await validateResponsibleProfile(deps, input.responsibleProfileId)
   }
@@ -401,11 +394,40 @@ export async function updateDraftPvpTournament(
     if (!tournament) {
       throw new ApiError('not_found')
     }
+    const now = deps.now()
     if (
-      tournament.state !== 'draft' ||
-      tournament.version !== input.expectedVersion
+      (tournament.state !== 'draft' && tournament.state !== 'registration') ||
+      tournament.version !== input.expectedVersion ||
+      (tournament.state === 'registration' &&
+        now >= new Date(tournament.registration_closes_at))
     ) {
       throw new ApiError('state_conflict')
+    }
+    if (
+      !Number.isFinite(startsAt.getTime()) ||
+      !Number.isFinite(registrationClosesAt.getTime()) ||
+      startsAt <= now ||
+      registrationClosesAt <= now
+    ) {
+      throw new ApiError('validation_failed', { startsAt: 'must_be_future' })
+    }
+    if (tournament.state === 'registration') {
+      const registrationCount = Number(
+        (await pvpRepository.countRegistrations(tx, tournament.id)).count,
+      )
+      const teamCount = Number(
+        (await pvpRepository.countTournamentTeams(tx, tournament.id)).count,
+      )
+      const limitErrors: Record<string, string> = {}
+      if (input.participantLimit < registrationCount) {
+        limitErrors.participantLimit = `below_registrations:${registrationCount}`
+      }
+      if (input.teamLimit < teamCount) {
+        limitErrors.teamLimit = `below_teams:${teamCount}`
+      }
+      if (Object.keys(limitErrors).length > 0) {
+        throw new ApiError('validation_failed', limitErrors)
+      }
     }
     const oldSettings =
       typeof tournament.settings === 'object' &&
@@ -419,9 +441,10 @@ export async function updateDraftPvpTournament(
       typeof oldSettings.responsibleProfileId === 'string'
         ? oldSettings.responsibleProfileId
         : tournament.created_by
-    const updated = await pvpRepository.updateDraftTournament(tx, {
+    const updated = await pvpRepository.updateTournament(tx, {
       tournamentId: tournament.id,
       expectedVersion: input.expectedVersion,
+      state: tournament.state,
       title: input.title,
       teamLimit: input.teamLimit,
       participantLimit: input.participantLimit,

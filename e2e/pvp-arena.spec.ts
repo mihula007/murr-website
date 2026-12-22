@@ -248,6 +248,66 @@ test('AR: администратор создаёт турнир без обыч
   await expect(page.getByRole('heading', { name: noRewardTitle })).toBeVisible()
 })
 
+test('AR-58: организатор редактирует лимиты открытого турнира из карточки', async ({
+  page,
+}) => {
+  const admin = await createMember('admin')
+  await skipSplash(page)
+  await signInUi(page, admin.email)
+  await expectSignedIn(page)
+  await page.goto('./#/arena/3x3')
+  await page.getByRole('button', { name: /создать турнир/i }).click()
+
+  const title = `Лимиты арены ${randomUUID().slice(0, 8)}`
+  await page.getByLabel('Название турнира').fill(title)
+  await chooseNextMonthDate(page, 'Начало (МСК)', 'Начало турнира', 15)
+  await chooseNextMonthDate(
+    page,
+    'Регистрация до (МСК)',
+    'Окончание регистрации',
+    14,
+  )
+  await page.getByRole('button', { name: 'Далее' }).click()
+  await page.getByLabel('С наградами').uncheck()
+  await page.getByRole('button', { name: 'Далее' }).click()
+  await page.locator('button[form="arena-tournament-form"]').click()
+  await expect(page.getByRole('heading', { name: title })).toBeVisible()
+  await page.getByRole('button', { name: `Открыть турнир: ${title}` }).click()
+  const details = page.getByLabel('Карточка турнира').last()
+  await details.getByRole('button', { name: 'Открыть регистрацию' }).click()
+  await details.getByRole('button', { name: 'Закрыть', exact: true }).click()
+
+  await page.getByRole('button', { name: 'Редактировать' }).click()
+  await expect(
+    page.getByRole('form', { name: 'Редактирование турнира' }),
+  ).toBeVisible()
+  await page.setViewportSize({ width: 320, height: 800 })
+  expect(await hasHorizontalScroll(page)).toBe(false)
+  await page
+    .getByRole('navigation', { name: 'Шаги редактирования турнира' })
+    .getByRole('button', { name: /Участники и награды/ })
+    .click()
+  await page.getByLabel('Максимум команд').fill('18')
+  await page.getByLabel('Максимум участников').fill('64')
+  await page
+    .getByRole('navigation', { name: 'Шаги редактирования турнира' })
+    .getByRole('button', { name: /Проверка/ })
+    .click()
+  await page.getByRole('button', { name: 'Сохранить изменения' }).click()
+  await expect(
+    page.getByRole('button', { name: 'Редактировать турнир' }),
+  ).toBeVisible()
+
+  const saved = await sql(
+    (db) => db<{ team_limit: number; participant_limit: number }[]>`
+      select team_limit, participant_limit
+      from app.pvp_tournaments
+      where title = ${title}
+    `,
+  )
+  expect(saved).toEqual([{ team_limit: 18, participant_limit: 64 }])
+})
+
 test('AR: администратор вручную распределяет зарегистрированных игроков по командам', async ({
   page,
 }) => {

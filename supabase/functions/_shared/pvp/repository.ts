@@ -165,11 +165,12 @@ export const pvpRepository = {
       .executeTakeFirstOrThrow()
   },
 
-  updateDraftTournament(
+  updateTournament(
     tx: Executor,
     values: {
       tournamentId: string
       expectedVersion: number
+      state: Extract<PvpTournamentState, 'draft' | 'registration'>
       title: string
       teamLimit: number
       participantLimit: number
@@ -192,7 +193,7 @@ export const pvpRepository = {
         updated_at: values.updatedAt,
       }))
       .where('id', '=', values.tournamentId)
-      .where('state', '=', 'draft')
+      .where('state', '=', values.state)
       .where('version', '=', values.expectedVersion)
       .returningAll()
       .executeTakeFirst()
@@ -307,6 +308,14 @@ export const pvpRepository = {
   countRegistrations(tx: Executor, tournamentId: string) {
     return tx
       .selectFrom('app.pvp_registrations')
+      .select((eb) => eb.fn.countAll<string>().as('count'))
+      .where('tournament_id', '=', tournamentId)
+      .executeTakeFirstOrThrow()
+  },
+
+  countTournamentTeams(tx: Executor, tournamentId: string) {
+    return tx
+      .selectFrom('app.pvp_teams')
       .select((eb) => eb.fn.countAll<string>().as('count'))
       .where('tournament_id', '=', tournamentId)
       .executeTakeFirstOrThrow()

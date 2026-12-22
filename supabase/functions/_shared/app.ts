@@ -242,7 +242,7 @@ import {
   listPvpTournamentRewards,
   listPvpDraftPool,
   completePvpTournament,
-  updateDraftPvpTournament,
+  updatePvpTournament,
   configurePvpRewards,
   issuePvpReward,
   confirmPvpRewardReceived,
@@ -464,7 +464,7 @@ export function createRoutes(deps: AppDeps): Record<string, Route> {
     'pvp/tournament-delete': ({ actor, body }) =>
       deletePvpTournament(deps, actor, body),
     'pvp/tournament-update': ({ actor, body }) =>
-      updateDraftPvpTournament(deps, actor, body),
+      updatePvpTournament(deps, actor, body),
     'pvp/tournament-publish': ({ actor, body }) =>
       publishPvpTournament(deps, actor, body),
     'pvp/tournament-transition': ({ actor, body }) =>

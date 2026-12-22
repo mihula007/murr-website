@@ -180,6 +180,14 @@ export function errorMessage(code: ClientErrorCode) {
 
 /** Текст ошибки поля по коду из схемы, сервера или Auth. */
 export function fieldMessage(code: string) {
+  const registrations = /^below_registrations:(\d+)$/.exec(code)
+  if (registrations) {
+    return `Зарегистрировано участников: ${registrations[1]}. Укажите лимит не ниже этого числа.`
+  }
+  const teams = /^below_teams:(\d+)$/.exec(code)
+  if (teams) {
+    return `Создано команд: ${teams[1]}. Укажите лимит не ниже этого числа.`
+  }
   return lookup(code) ?? 'Проверьте значение'
 }
 

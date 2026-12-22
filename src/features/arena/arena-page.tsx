@@ -66,11 +66,13 @@ const matchStatusLabels: Record<string, string> = {
 function TournamentCard({
   tournament,
   onOpen,
+  onEdit,
   canManage,
   managers,
 }: {
   tournament: PvpTournamentListItem
   onOpen: (id: string) => void
+  onEdit: (id: string) => void
   canManage: boolean
   managers: Array<{ id: string; nickname: string }>
 }) {
@@ -182,11 +184,14 @@ function TournamentCard({
           {canManage && tournament.registration_open ? (
             <TournamentBroadcast tournamentId={tournament.id} />
           ) : null}
-          {canManage ? (
+          {canManage &&
+          (tournament.state === 'draft' ||
+            (tournament.state === 'registration' &&
+              tournament.registration_open)) ? (
             <Button
               type="button"
               variant="secondary"
-              onClick={() => onOpen(tournament.id)}
+              onClick={() => onEdit(tournament.id)}
             >
               <FilePenLine size={16} aria-hidden="true" /> Редактировать
             </Button>
@@ -274,12 +279,14 @@ function TournamentCard({
 function TournamentDetails({
   id,
   onClose,
+  initialEditing = false,
 }: {
   id: string
   onClose: () => void
+  initialEditing?: boolean
 }) {
   const query = useArenaTournament(id)
-  const [editing, setEditing] = useState(false)
+  const [editing, setEditing] = useState(initialEditing)
   const [activeTab, setActiveTab] = useState<string | null>(null)
   const entries = useArenaEntries(id)
   const entriesRows = entries.data?.pages.flatMap((page) => page.items) ?? []
@@ -337,7 +344,11 @@ function TournamentDetails({
     role === 'admin' ||
     role === 'master' ||
     (role === 'officer' && hasOfficerPermission('pvp.manage'))
-  if (editing) {
+  const canEdit =
+    canManage &&
+    (tournament.state === 'draft' ||
+      (tournament.state === 'registration' && tournament.registration_open))
+  if (editing && canEdit) {
     return (
       <Panel className="grid min-w-0 gap-4 p-4" aria-label="Карточка турнира">
         <h2 className="m-0 text-2xl">Редактирование турнира</h2>
@@ -357,7 +368,7 @@ function TournamentDetails({
           Заявки на участие в турнире
         </h3>
         <div className="flex flex-wrap gap-2">
-          {tournament.state === 'draft' && canManage ? (
+          {canEdit ? (
             <Button
               type="button"
               variant="secondary"
@@ -1946,6 +1957,7 @@ function ArenaPageContent({
   const [selectedId, setSelectedId] = useState<string | null>(
     tournamentId ?? null,
   )
+  const [startEditingId, setStartEditingId] = useState<string | null>(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [createDirty, setCreateDirty] = useState(false)
@@ -2007,7 +2019,11 @@ function ArenaPageContent({
       {selectedId ? (
         <TournamentDetails
           id={selectedId}
-          onClose={() => setSelectedId(null)}
+          initialEditing={startEditingId === selectedId}
+          onClose={() => {
+            setSelectedId(null)
+            setStartEditingId(null)
+          }}
         />
       ) : null}
       {!selectedId && query.isPending ? (
@@ -2032,6 +2048,10 @@ function ArenaPageContent({
               key={item.id}
               tournament={item}
               onOpen={setSelectedId}
+              onEdit={(id) => {
+                setStartEditingId(id)
+                setSelectedId(id)
+              }}
               canManage={canOrganize}
               managers={managers.data?.items ?? []}
             />
@@ -2058,6 +2078,10 @@ function ArenaPageContent({
                   key={item.id}
                   tournament={item}
                   onOpen={setSelectedId}
+                  onEdit={(id) => {
+                    setStartEditingId(id)
+                    setSelectedId(id)
+                  }}
                   canManage={canOrganize}
                   managers={managers.data?.items ?? []}
                 />
