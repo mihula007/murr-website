@@ -277,7 +277,10 @@ test('AR-58: организатор редактирует лимиты откр
   await details.getByRole('button', { name: 'Открыть регистрацию' }).click()
   await details.getByRole('button', { name: 'Закрыть', exact: true }).click()
 
-  await page.getByRole('button', { name: 'Редактировать' }).click()
+  const listCard = page
+    .getByRole('button', { name: `Открыть турнир: ${title}` })
+    .locator('xpath=../../..')
+  await listCard.getByRole('button', { name: 'Редактировать' }).click()
   await expect(
     page.getByRole('form', { name: 'Редактирование турнира' }),
   ).toBeVisible()
