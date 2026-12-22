@@ -296,19 +296,42 @@ test('AR-58: организатор редактирует лимиты откр
     .getByRole('navigation', { name: 'Шаги редактирования турнира' })
     .getByRole('button', { name: /Проверка/ })
     .click()
+  const updateResponsePromise = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().includes('/functions/v1/api/pvp/tournament-update'),
+  )
   await page.getByRole('button', { name: 'Сохранить изменения' }).click()
-  await expect(
-    page.getByRole('button', { name: 'Редактировать турнир' }),
-  ).toBeVisible()
-
+  expect((await updateResponsePromise).status()).toBe(200)
   const saved = await sql(
-    (db) => db<{ team_limit: number; participant_limit: number }[]>`
-      select team_limit, participant_limit
+    (db) => db<
+      {
+        team_limit: number
+        participant_limit: number
+        state: string
+        registration_open: boolean
+      }[]
+    >`
+      select
+        team_limit,
+        participant_limit,
+        state,
+        registration_closes_at > now() as registration_open
       from app.pvp_tournaments
       where title = ${title}
     `,
   )
-  expect(saved).toEqual([{ team_limit: 18, participant_limit: 64 }])
+  expect(saved).toEqual([
+    {
+      team_limit: 18,
+      participant_limit: 64,
+      state: 'registration',
+      registration_open: true,
+    },
+  ])
+  await expect(
+    page.getByRole('button', { name: 'Редактировать турнир' }),
+  ).toBeVisible()
 })
 
 test('AR: администратор вручную распределяет зарегистрированных игроков по командам', async ({
