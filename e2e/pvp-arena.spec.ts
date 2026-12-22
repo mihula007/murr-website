@@ -290,8 +290,8 @@ test('AR-58: организатор редактирует лимиты откр
     .getByRole('navigation', { name: 'Шаги редактирования турнира' })
     .getByRole('button', { name: /Участники и награды/ })
     .click()
-  await page.getByLabel('Максимум команд').fill('18')
-  await page.getByLabel('Максимум участников').fill('64')
+  await page.getByRole('spinbutton', { name: 'Максимум команд' }).fill('18')
+  await page.getByRole('spinbutton', { name: 'Максимум участников' }).fill('64')
   await page
     .getByRole('navigation', { name: 'Шаги редактирования турнира' })
     .getByRole('button', { name: /Проверка/ })
