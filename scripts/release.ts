@@ -1,26 +1,37 @@
 // Шаг 6 процесса сопровождающего (AGENTS.md): «Обычный выпуск» из
-// docs/operations/deploy.md одной командой. Выкладывает только то, что
-// изменилось между origin/public и main:
-//   supabase/migrations/  → db push (сначала --dry-run);
-//   supabase/config.toml  → config diff и config push (+ seed buckets, если
-//                           менялись [storage.buckets.*]);
-//   supabase/functions/   → functions deploy api;
-//   всё                   → git push origin main:public и прогон «Deploy GitHub Pages».
+// docs/operations/deploy.md одной командой. Backend — свой сервер с Supabase
+// (доступ по SSH, scripts/vps.ts), сайт — GitHub Pages. Выкладывает только то,
+// что изменилось между origin/public и main:
+//   supabase/migrations/           → db push через SSH-туннель (сначала --dry-run);
+//   supabase/functions/, shared/   → код функции api и её перезапуск; если она
+//                                    не ответила, возвращается прежний код;
+//   supabase/templates/            → шаблоны писем и перезапуск Auth;
+//   всё                            → git push origin main:public и «Deploy GitHub Pages».
 // Перед выкладкой: main чистая и отправлена, CI для её коммита зелёный
 // (ждёт, если идёт). После: проверка https://pwmurr.ru и функции api.
-// Новые секреты функции скрипт не задаёт: если изменился .env.example,
-// нужен флаг --secrets-checked (секреты проверены по deploy.md, п. 5).
+// Настройки и секреты сервера скрипт не меняет: если изменился .env.example
+// или supabase/config.toml, нужен флаг --settings-checked (deploy.md,
+// «Настройки и секреты сервера»).
 // Запуск:
 //   npm run release              — только план и готовность, ничего не меняет;
 //   npm run release -- --yes     — выкладка (только после «Принять» на шаге 6).
-// Значения .env передаются командам через окружение и не печатаются.
-import { PROJECT_REF, hasEnv, report, run, sleep, tail } from './local-env.ts'
-import { existsSync, readFileSync } from 'node:fs'
+// Секреты передаются командам через окружение и не печатаются.
+import { report, run, sleep, tail, type RunResult } from './local-env.ts'
+import { releasePlan } from './release-plan.ts'
+import {
+  API_PROBE,
+  SERVER_DIR,
+  apiScript,
+  pushMigrations,
+  serverHost,
+  ssh,
+  templatesScript,
+  uploadCommit,
+} from './vps.ts'
 
 const apply = process.argv.includes('--yes')
-const secretsChecked = process.argv.includes('--secrets-checked')
+const settingsChecked = process.argv.includes('--settings-checked')
 const SITE = 'https://pwmurr.ru/'
-const API_PROBE = `https://${PROJECT_REF}.supabase.co/functions/v1/api/catalog/classes`
 const done: string[] = []
 
 function stop(message: string): never {
@@ -38,6 +49,18 @@ function must(command: string, what: string): string {
     stop(`${what} — ошибка:\n${tail(result.out)}`)
   }
   return result.out
+}
+
+/** Миграции; ошибка туннеля или пароля — тоже остановка с отчётом. */
+async function migrate(dryRun: boolean): Promise<RunResult> {
+  try {
+    return await pushMigrations(dryRun)
+  } catch (error) {
+    return {
+      ok: false,
+      out: error instanceof Error ? error.message : String(error),
+    }
+  }
 }
 
 type Run = { databaseId: number; status: string; conclusion: string }
@@ -96,59 +119,38 @@ if (files.length === 0) {
   report.ok('Нечего выкладывать: сайт уже на этом коммите.')
   process.exit(0)
 }
-const configDiff = run(
-  `git diff origin/public ${sha} -- supabase/config.toml`,
-).out
-const plan = {
-  migrations: files.some((file) => file.startsWith('supabase/migrations/')),
-  config: files.includes('supabase/config.toml'),
-  buckets: /storage\.buckets/.test(configDiff),
-  functions: files.some((file) => file.startsWith('supabase/functions/')),
-  envExample: files.includes('.env.example'),
-}
+const plan = releasePlan(files)
+const backend = plan.migrations || plan.api || plan.templates
 const yesNo = (value: boolean) => (value ? 'да' : 'нет')
 console.log(`Файлов изменено: ${files.length}
   миграции базы:        ${yesNo(plan.migrations)}
-  настройки проекта:    ${yesNo(plan.config)}${plan.buckets ? ' (+ хранилища файлов)' : ''}
-  функция api:          ${yesNo(plan.functions)}
+  функция api:          ${yesNo(plan.api)}
+  шаблоны писем:        ${yesNo(plan.templates)}
   сайт (ветка public):  да`)
-if (plan.envExample) {
+if (plan.manual.length > 0) {
   report.note(
-    'Изменился .env.example: если появились новые секреты функции, задать их по deploy.md, п. 5, затем запуск с --secrets-checked.',
+    `Изменились ${plan.manual.join(', ')}: проверить, нужны ли новые настройки или секреты на сервере (deploy.md, «Настройки и секреты сервера»), затем запуск с --settings-checked.`,
   )
 }
 
 // 3. Готовность к выкладке.
 report.step('Готовность')
-const needs: string[] = []
-if (plan.migrations && !hasEnv('SUPABASE_DB_PASSWORD')) {
-  needs.push('SUPABASE_DB_PASSWORD')
-}
-if (plan.config) {
-  for (const name of [
-    'AUTH_SMTP_HOST',
-    'AUTH_SMTP_USER',
-    'AUTH_SMTP_PASS',
-    'AUTH_SMTP_ADMIN_EMAIL',
-    'AUTH_SMTP_SENDER_NAME',
-  ]) {
-    if (!hasEnv(name)) {
-      needs.push(name)
-    }
+if (backend) {
+  if (!serverHost()) {
+    stop('В .env нет VPS_SSH (или значение неверно): нужен доступ к серверу.')
   }
+  const server = ssh(`test -f ${SERVER_DIR}/run.sh`)
+  if (!server.ok) {
+    stop(`Нет доступа к серверу по SSH:\n${tail(server.out)}`)
+  }
+  report.ok('Сервер доступен по SSH')
 }
-if (needs.length > 0) {
-  stop(`Не хватает в .env: ${needs.join(', ')}`)
-}
-const refFile = 'supabase/.temp/project-ref'
-const backend = plan.migrations || plan.config || plan.functions
-if (
-  backend &&
-  !(existsSync(refFile) && readFileSync(refFile, 'utf8').trim() === PROJECT_REF)
-) {
-  stop(
-    `Проект Supabase не привязан: npx supabase link --project-ref ${PROJECT_REF}`,
-  )
+if (plan.migrations) {
+  const dryRun = await migrate(true)
+  if (!dryRun.ok) {
+    stop(`Проверка миграций (--dry-run) не прошла:\n${tail(dryRun.out)}`)
+  }
+  report.ok(`Проверка миграций (--dry-run):\n${tail(dryRun.out)}`)
 }
 const ci = await findRun('ci.yml', sha)
 if (!ci) {
@@ -168,9 +170,9 @@ if (!apply) {
   )
   process.exit(0)
 }
-if (plan.envExample && !secretsChecked) {
+if (plan.manual.length > 0 && !settingsChecked) {
   stop(
-    'Изменился .env.example: проверить секреты функции и запустить с --secrets-checked.',
+    `Изменились ${plan.manual.join(', ')}: проверить настройки сервера и запустить с --settings-checked.`,
   )
 }
 if (ci.status !== 'completed') {
@@ -184,39 +186,35 @@ report.ok('CI зелёный')
 // 4. Выкладка: сначала backend, затем клиент.
 if (plan.migrations) {
   report.step('Миграции базы')
-  if (!run('npx supabase db push --remote --dry-run', { inherit: true }).ok) {
-    stop('Проверка миграций (--dry-run) не прошла.')
+  const result = await migrate(false)
+  if (!result.ok) {
+    stop(`Миграции не применились:\n${tail(result.out)}`)
   }
-  if (!run('npx supabase db push --remote --yes', { inherit: true }).ok) {
-    stop('Миграции не применились.')
-  }
+  report.ok(tail(result.out))
   done.push('миграции базы')
 }
-if (plan.config) {
-  report.step('Настройки проекта')
-  run('npx supabase config diff', { inherit: true })
-  if (!run('npx supabase config push --yes', { inherit: true }).ok) {
-    stop('Настройки не выложены.')
-  }
-  done.push('настройки проекта')
-  if (plan.buckets) {
-    if (
-      !run('npx supabase seed buckets --remote --yes', { inherit: true }).ok
-    ) {
-      stop('Хранилища файлов не созданы.')
-    }
-    done.push('хранилища файлов')
+if (plan.api || plan.templates) {
+  const upload = uploadCommit(sha)
+  if (!upload.ok) {
+    stop(`Файлы не загружены на сервер:\n${tail(upload.out)}`)
   }
 }
-if (plan.functions) {
+if (plan.api) {
   report.step('Функция api')
-  if (
-    !run('npx supabase functions deploy api --use-api --yes', { inherit: true })
-      .ok
-  ) {
-    stop('Функция api не выложена.')
+  const result = ssh('bash -s', apiScript())
+  if (!result.ok) {
+    stop(`Функция api не выложена:\n${tail(result.out)}`)
   }
+  report.ok('Новый код работает')
   done.push('функция api')
+}
+if (plan.templates) {
+  report.step('Шаблоны писем')
+  const result = ssh('bash -s', templatesScript())
+  if (!result.ok) {
+    stop(`Шаблоны писем не выложены:\n${tail(result.out)}`)
+  }
+  done.push('шаблоны писем')
 }
 
 report.step('Сайт')

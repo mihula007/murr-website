@@ -53,4 +53,4 @@
 
 ## Регистрация вебхука
 
-`npm run vk:webhook -- --functions https://<ref>.supabase.co/functions/v1` добавляет сервер Callback API и включает события `message_new`, `message_event`, `message_allow`, `message_deny`. Ключ — из `.env`, не печатается.
+`npm run vk:webhook -- --functions https://api.pwmurr.ru/functions/v1` добавляет сервер Callback API и включает события `message_new`, `message_event`, `message_allow`, `message_deny`. Ключ — из `.env`, не печатается.

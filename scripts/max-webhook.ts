@@ -1,8 +1,8 @@
-// Регистрация вебхука бота MAX на облачную функцию (этап 15).
-// Запуск: npm run max:webhook -- --functions https://<project>.supabase.co/functions/v1
-//         npm run max:webhook -- --delete --functions https://<project>.supabase.co/functions/v1
+// Регистрация вебхука бота MAX на рабочую функцию (этап 15).
+// Запуск: npm run max:webhook -- --functions https://api.pwmurr.ru/functions/v1
+//         npm run max:webhook -- --delete --functions https://api.pwmurr.ru/functions/v1
 //         npm run max:webhook -- --list
-// Токен и секрет — из .env (те же значения, что в Supabase Secrets); не печатаются.
+// Токен и секрет — из .env (те же значения, что в .env.functions сервера); не печатаются.
 import { parseArgs } from 'node:util'
 
 const { values } = parseArgs({
@@ -60,9 +60,7 @@ if (values.list) {
 }
 
 if (!values.functions?.startsWith('https://')) {
-  console.error(
-    'Укажите --functions https://<project>.supabase.co/functions/v1',
-  )
+  console.error('Укажите --functions https://api.pwmurr.ru/functions/v1')
   process.exit(1)
 }
 const hook = `${values.functions.replace(/\/+$/, '')}/api/max/webhook`

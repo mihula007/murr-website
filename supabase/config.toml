@@ -1,5 +1,5 @@
-# Локальная разработка; облачный проект переопределяет значения в блоке
-# [remotes.production] в конце файла (`supabase config push`).
+# Только локальная разработка. Настройки рабочего сервера заданы на нём самом
+# (docs/operations/deploy.md, «Настройки и секреты сервера»).
 project_id = "murr-website"
 
 [api]
@@ -76,7 +76,7 @@ jwt_expiry = 3600
 enable_refresh_token_rotation = true
 refresh_token_reuse_interval = 10
 
-# Локальные лимиты повышены для тестов; облачные настраиваются на этапе 12.
+# Локальные лимиты повышены для тестов; рабочие заданы на сервере.
 [auth.rate_limit]
 email_sent = 1000
 sign_in_sign_ups = 1000
@@ -101,7 +101,7 @@ content_path = "./supabase/templates/recovery.html"
 # Resend SMTP для писем Auth. Локально выключен: письма попадают в Mailpit
 # (http://127.0.0.1:56434). Чтобы проверить Resend локально, заполните
 # переменные AUTH_SMTP_* в .env и поставьте enabled = true, не коммитя это
-# изменение. Облачный SMTP включается в [remotes.production] (этап 12).
+# изменение. Рабочий SMTP задан на сервере.
 [auth.email.smtp]
 enabled = false
 host = "env(AUTH_SMTP_HOST)"
@@ -126,27 +126,3 @@ verify_jwt = false
 
 [analytics]
 enabled = false
-
-# Облачный проект pwmurr (этап 12). Значения выше действуют и в облаке, кроме
-# переопределённых здесь. Секретов в блоке нет: пароль SMTP берётся из env().
-# Перед `npx supabase config push` смотреть `npx supabase config diff`.
-[remotes.production]
-project_id = "fbhndmsmusbqntdymnaz"
-
-[remotes.production.auth]
-site_url = "https://pwmurr.ru"
-additional_redirect_urls = []
-
-[remotes.production.auth.email]
-max_frequency = "60s"
-
-# Облачные значения Supabase по умолчанию вместо повышенных для тестов.
-[remotes.production.auth.rate_limit]
-email_sent = 30
-sign_in_sign_ups = 30
-token_verifications = 30
-
-# Resend (этап 12). Без своего SMTP Free не даёт менять шаблоны писем, и
-# `config push` отклоняется целиком. Перед push заполнить AUTH_SMTP_* в .env.
-[remotes.production.auth.email.smtp]
-enabled = true

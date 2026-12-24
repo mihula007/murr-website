@@ -1,141 +1,172 @@
-# Выкладка в облако
+# Выкладка и рабочий сервер
 
-Рабочая инструкция этапа 12. Облачный проект Supabase Free `pwmurr`
-(ref `fbhndmsmusbqntdymnaz`, регион eu-central-1), сайт — GitHub Pages
-на `pwmurr.ru` из ветки `public`. Значения секретов в этом файле не
-записываются.
+С 24.12.2026 backend работает на собственном сервере (VPS в России):
+Supabase, развёрнутый в Docker, по адресу `https://api.pwmurr.ru`. Сайт —
+GitHub Pages на `pwmurr.ru` из ветки `public`. Прежний проект в облаке
+Supabase не используется: команды CLI с `--linked`, `config push`,
+`functions deploy` и `secrets set` к рабочему сайту не относятся.
+
+Репозиторий публичный: адрес входа на сервер, пароли, ключи и сведения о
+резервных копиях здесь не записываются.
 
 ## Где что лежит
 
-| Что                           | Где                                                                     | Секрет |
-| ----------------------------- | ----------------------------------------------------------------------- | ------ |
-| Схема БД                      | `supabase/migrations/`, применяется `db push`                           | нет    |
-| Настройки Auth, API           | `supabase/config.toml`, блок `[remotes.production]`, `config push`      | нет    |
-| Buckets Storage               | `[storage.buckets.*]` в `config.toml`, `seed buckets`                   | нет    |
-| Функция `api`                 | `supabase/functions/`, `functions deploy`                               | нет    |
-| `EVENTS_CRON_SECRET`          | Supabase Secrets функции и Vault `events_cron_secret` (одно значение)   | да     |
-| `SITE_URL`                    | Supabase Secrets (`https://pwmurr.ru/`)                                 | нет    |
-| `TELEGRAM_*`                  | Supabase Secrets; локальная копия — `.env`                              | да     |
-| `MAX_*`                       | Supabase Secrets; локальная копия — `.env`; вебхук — `max:webhook`      | да     |
-| `VK_*`                        | Supabase Secrets; локальная копия — `.env`; Callback API — `vk:webhook` | да     |
-| `PUSH_VAPID_PUBLIC_KEY`       | Supabase Secrets; локальная копия — `.env`                              | нет    |
-| `PUSH_VAPID_PRIVATE_KEY`      | Supabase Secrets; локальная копия — `.env`                              | да     |
-| `PUSH_VAPID_SUBJECT`          | Supabase Secrets; контакт `mailto:` или сайт                            | нет    |
-| Адрес функции для расписания  | Vault `events_cron_api_url`                                             | нет    |
-| Пароль SMTP (ключ Resend)     | локальный `.env` (`AUTH_SMTP_PASS`), уходит в проект `config push`      | да     |
-| Публичная конфигурация сборки | GitHub → Settings → Variables: `VITE_SUPABASE_*`, `PAGES_CUSTOM_DOMAIN` | нет    |
-| Пароль БД                     | только менеджер паролей владельца                                       | да     |
+Папка сервера — `supabase-project` в домашней папке пользователя, под
+которым выполняется вход. Пути ниже — от неё.
 
-`SUPABASE_URL`, `SUPABASE_DB_URL`, `SUPABASE_ANON_KEY` и
-`SUPABASE_SERVICE_ROLE_KEY` функция получает от платформы; их не задавать.
+| Что                             | Где                                                                                           | Секрет |
+| ------------------------------- | --------------------------------------------------------------------------------------------- | ------ |
+| Схема БД                        | `supabase/migrations/` в Git, применяет релиз                                                 | нет    |
+| Функция `api`                   | `supabase/functions/` и `shared/` в Git; на сервере — `volumes/functions/`, `volumes/shared/` | нет    |
+| Шаблоны писем                   | `supabase/templates/` в Git; на сервере — `volumes/templates/`                                | нет    |
+| Настройки Auth                  | `docker-compose.murr.yml` и `.env` на сервере                                                 | нет    |
+| Buckets Storage                 | таблица `storage.buckets` рабочей базы                                                        | нет    |
+| Ключи Supabase, пароль БД, SMTP | `.env` на сервере                                                                             | да     |
+| Секреты функции                 | `.env.functions` на сервере                                                                   | да     |
+| Адрес и секрет расписания       | Vault: `events_cron_api_url` (`http://api-gw:8000`), `events_cron_secret`                     | да     |
+| Публичная конфигурация сборки   | GitHub → Settings → Variables: `VITE_SUPABASE_*`, `PAGES_CUSTOM_DOMAIN`                       | нет    |
+| Адрес входа на сервер           | `VPS_SSH` в локальном `.env`                                                                  | да     |
 
-## Подготовка рабочего места
+`supabase/config.toml` описывает **только локальный стек**.
 
-```sh
-npx supabase login
-npx supabase link --project-ref fbhndmsmusbqntdymnaz
-```
+В `.env.functions`: `SITE_URL`, `EVENTS_CRON_SECRET` (то же значение, что в
+Vault), `TELEGRAM_*`, `MAX_*`, `VK_*`, `PUSH_VAPID_*`. Назначение каждой
+переменной — в `.env.example`. `SUPABASE_URL`, `SUPABASE_DB_URL` и служебные
+ключи функция получает от стека.
 
-Вход хранит токен локально. Команды ниже идут в облако и спрашивают
-подтверждение; агенту оно даётся флагом `--yes` только после согласия
-владельца. Docker для выкладки не нужен (`--use-api`).
+## Устройство сервера
+
+- Официальный Docker-комплект Supabase. Свои отличия — только в
+  `docker-compose.murr.yml`, чтобы обновление комплекта их не затирало.
+- Caddy принимает HTTPS и сам продлевает сертификат. Наружу открыты только
+  SSH и веб-порты; база слушает только сам сервер.
+- `docker-compose.murr.yml` задаёт: порт базы на `127.0.0.1`, секреты
+  функции (`.env.functions`), каталог `shared` для функции
+  (`_shared/forge` импортирует его как `../../../../shared/…`), правила и
+  русские тексты писем Auth, службу `templates-server` с шаблонами писем.
+- Функция читает зависимости из `volumes/functions/deno.jsonc` — это копия
+  `supabase/functions/api/deno.json`, её обновляет релиз.
+- `events_cron_api_url` ведёт на внутренний адрес: задания Cron не выходят в
+  интернет.
+- Telegram с сервера недоступен, поэтому запросы идут через бесплатный
+  ретранслятор (Cloudflare Worker): к Telegram — по `TELEGRAM_API_BASE`,
+  вебхук и картинки рассылок — обратно к серверу. В пути ретранслятора есть
+  секрет (`RELAY_SECRET`), поэтому `TELEGRAM_API_BASE` — тоже секрет. MAX,
+  ВКонтакте, push и Resend доступны напрямую.
+
+## Доступ
+
+Нужен вход на сервер по SSH-ключу. Один раз на каждом компьютере, с
+которого выпускают сайт:
+
+1. Создать ключ, если его нет: `ssh-keygen -t ed25519`.
+2. Владелец сервера добавляет публичный ключ (`*.pub`) на сервер.
+3. Записать в `.env` `VPS_SSH=<пользователь>@<адрес>` и один раз войти
+   командой `ssh`, чтобы подтвердить отпечаток сервера.
+
+Проверяет `npm run session:prepare`. Ключ с этим доступом управляет всем
+сервером: не передавать и не копировать его.
 
 ## Обычный выпуск
 
 Правило совместимости: сначала backend выпускаемого коммита, затем клиент.
 
-Шаги 1–4, 6 и 7 выполняет `npm run release -- --yes`
-(`scripts/release.ts`): только то, что изменилось между `origin/public` и
-`main`; без `--yes` — план без изменений. Шаг 5 (новые секреты) — вручную.
+```sh
+npm run release              # план, ничего не меняет
+npm run release -- --yes     # выкладка
+```
 
-1. CI на `main` зелёный (проверки, pgTAP, серверные и браузерные тесты).
-2. Миграции, если появились новые:
+Скрипт (`scripts/release.ts`) выкладывает только то, что изменилось между
+`origin/public` и `main`:
 
-   ```sh
-   npx supabase db push --remote --dry-run
-   npx supabase db push --remote
-   ```
+1. Ждёт зелёного CI на `main`.
+2. Миграции — `supabase db push` через временный SSH-туннель, сначала
+   `--dry-run`. Миграции только вперёд: исправление — новая миграция.
+3. Функция `api` (`supabase/functions/`, `shared/`) — код коммита
+   загружается на сервер, функция перезапускается. Если она не ответила за
+   минуту, скрипт возвращает прежний код и останавливается.
+4. Шаблоны писем — копируются, Auth перезапускается.
+5. Клиент — `git push origin main:public`, ждёт **Deploy GitHub Pages**.
+   Только fast-forward; прямые коммиты в `public` запрещены.
+6. Проверяет, что сайт и `api/catalog/classes` отвечают.
 
-   Миграции только вперёд: исправление — новая миграция, не правка старой.
+Во время перезапуска функции сайт несколько секунд может отвечать ошибкой.
 
-3. Настройки, если менялся `supabase/config.toml` (нужны `AUTH_SMTP_*` в
-   `.env`, иначе SMTP отправится пустым):
+## Настройки и секреты сервера
 
-   ```sh
-   npx supabase config diff
-   npx supabase config push
-   ```
+Релиз их не меняет. Если изменился `.env.example` или
+`supabase/config.toml`, он останавливается, пока изменение не проверено и
+команда не запущена с `--settings-checked`. Сделать на сервере, в
+`supabase-project`:
 
-   Новые buckets — `npx supabase seed buckets --remote`.
+| Что изменилось                          | Что сделать                                                                       |
+| --------------------------------------- | --------------------------------------------------------------------------------- |
+| Секрет или переменная функции           | Изменить `.env.functions`, затем `sh run.sh recreate functions`                   |
+| Настройка Auth (`[auth…]`)              | Перенести в `docker-compose.murr.yml` или `.env`, затем `sh run.sh recreate auth` |
+| Bucket (`[storage.buckets.*]`)          | Новый bucket или лимит — миграцией или SQL в `storage.buckets`                    |
+| Только локальная настройка, комментарий | Ничего                                                                            |
 
-4. Функция, если менялся `supabase/functions/`:
+`restart` не перечитывает переменные, нужен именно `recreate`. Значения
+секретов вводить на сервере, не в чате и не в командной строке. Все три
+`PUSH_VAPID_*` задавать вместе ([PWA](pwa.md)): новая пара ключей
+отключает существующие подписки.
 
-   ```sh
-   npx supabase functions deploy api --use-api
-   ```
+## Вебхуки ботов
 
-5. Новые секреты функции — `npx supabase secrets set --env-file <файл>`
-   из временного файла вне репозитория; затем файл удалить.
-   Для push подготовить все три `PUSH_VAPID_*` значения и задать их этим
-   способом до выпуска функции и клиента. Частичная настройка отключает
-   push целиком. Подробности — в [руководстве PWA](pwa.md).
-6. Клиент:
+Значения берутся из локального `.env` и должны совпадать с сервером.
 
-   ```sh
-   git push origin main:public
-   ```
+```sh
+npm run max:webhook -- --functions https://api.pwmurr.ru/functions/v1
+npm run vk:webhook -- --functions https://api.pwmurr.ru/functions/v1
+npm run telegram:webhook -- --functions https://<ретранслятор>/functions/v1
+```
 
-   Push запускает **Deploy GitHub Pages**: `npm run check` с облачными
-   `VITE_*` и загрузка `dist/`. Только fast-forward; прямые коммиты в
-   `public` запрещены.
+Telegram регистрируется на адрес ретранслятора, а не сервера. Повторять
+нужно только при смене адреса, токена или секрета. **Пока нет отдельного
+тестового бота, `npm run telegram:dev` не запускать:** он переставит
+вебхук рабочего бота на туннель.
 
-7. Проверка: в Actions прогон зелёный; на `https://pwmurr.ru` страница
-   регистрации загружает классы (запрос `api/catalog/classes` — 200).
+## Прямой доступ к базе
+
+Порт базы закрыт снаружи. Туннель, пока открыт терминал:
+
+```sh
+ssh -N -L 55432:127.0.0.1:5432 <VPS_SSH>
+```
+
+Строка подключения (например, `ADMIN_DATABASE_URL` для
+`npm run admin:bootstrap`) —
+`postgresql://postgres.<POOLER_TENANT_ID>:<POSTGRES_PASSWORD>@127.0.0.1:55432/postgres`;
+значения — в `.env` сервера. После работы очистить переменную.
+
+## Диагностика
+
+На сервере, в `supabase-project`:
+
+```sh
+docker compose ps
+sh run.sh logs functions
+df -h / && free -h
+```
+
+- `api/catalog/classes` отвечает 503 или `BOOT_ERROR` — функция не
+  запустилась: смотреть журнал `functions`.
+- Письма не приходят — журнал `auth` и панель Resend.
+- Молчит только Telegram — проверить ретранслятор.
+- Ресурсы и лимиты — [limits](limits.md).
 
 ## Откат
 
 - **Клиент:** вернуть `public` на прежний коммит —
   `git push --force-with-lease origin <коммит>:public` (только по решению
   владельца). Workflow опубликует его заново.
-- **Функция:** выложить `api` из прежнего коммита (`git switch --detach
-<коммит>`, затем шаг 4, затем вернуться на `main`).
-- **БД:** обратных миграций нет. Ошибку исправляет новая миграция;
-  потерянные данные — только из резервной копии ([backup](backup.md)).
+- **Функция:** отменить изменение новым коммитом (`git revert`) и выпустить
+  его. Код прошлой версии также лежит на сервере в
+  `volumes/.release-previous`.
+- **БД:** обратных миграций нет, ошибку исправляет новая миграция.
 
-## Первичная настройка (выполнено 14.11.2026, кроме отмеченного)
-
-1. Проект Free в eu-central-1; пароль БД — в менеджере паролей.
-2. `link`, `db push` (11 миграций: схема `app`, каталог классов, задания
-   Cron `events-ensure-weekly` и `cron-history-cleanup`).
-3. `seed buckets --remote`: приватные `avatars` и `publication-images`.
-4. `functions deploy api --use-api`; `verify_jwt = false` берётся из
-   `config.toml`.
-5. Secrets: `EVENTS_CRON_SECRET` (случайные 32 байта) и `SITE_URL`.
-6. Vault: `events_cron_secret` (то же значение) и `events_cron_api_url`
-   (`https://fbhndmsmusbqntdymnaz.supabase.co`).
-7. GitHub Variables: `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`
-   (publishable key, публичный), `PAGES_CUSTOM_DOMAIN=pwmurr.ru`.
-8. Pages: Source — GitHub Actions; environment `github-pages` — только
-   ветка `public`; DNS reg.ru — 4 A и 4 AAAA на GitHub, `www` — CNAME на
-   `mihula007.github.io`. **Ожидает:** сертификат и Enforce HTTPS.
-9. Resend — домен `pwmurr.ru` (DKIM, SPF, DMARC в reg.ru), ключ с правом
-   только отправки, `AUTH_SMTP_*` в `.env`, затем `config push`: SMTP,
-   6-значные коды, русские письма, `site_url`, 30 писем в час. Без своего
-   SMTP Free не даёт менять шаблоны, а встроенная почта пишет только
-   участникам организации Supabase.
-10. Первый администратор (Q-32): регистрация на сайте до «Завершите
-    регистрацию», затем `npm run admin:bootstrap -- …` с `ADMIN_DATABASE_URL`
-    в `.env` (строка Session pooler, секрет); после — очистить переменную.
-11. Бот Telegram (14.11.2026): рабочим стал прежний тестовый бот, значения
-    `TELEGRAM_*` из `.env` загружены в Secrets, вебхук —
-    `npm run telegram:webhook -- --functions
-https://fbhndmsmusbqntdymnaz.supabase.co/functions/v1`. **Пока нет
-    отдельного тестового бота, `npm run telegram:dev` не запускать:** он
-    переставит вебхук рабочего бота на туннель. Новый тестовый бот —
-    в `.env`; рабочие значения тогда держать вне `.env`.
-
-## Проверки после настройки
+## Проверки после изменения настроек
 
 - Таблицы `app`: RLS включён у всех, GRANT для `anon`/`authenticated` нет.
 - Маршрут `events/ensure-weekly` с неверным `x-cron-secret` — 403.
-- Квоты и пауза Free — [limits](supabase-free-limits.md).
+- Порты базы и служб Supabase снаружи закрыты.

@@ -1,6 +1,7 @@
 // Однократное назначение первого администратора (Q-32).
 // Запуск: npm run admin:bootstrap -- --email … --nickname … --name … --class …
-// Облачная БД: строка подключения в ADMIN_DATABASE_URL (секрет, только в .env).
+// Рабочая БД: строка подключения через SSH-туннель в ADMIN_DATABASE_URL
+// (секрет, только в .env; docs/operations/deploy.md).
 // Без неё используется локальный Supabase из `supabase status`.
 import { execSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
@@ -43,7 +44,7 @@ if (!values.email || !values.nickname || !values.name || !values.class) {
 }
 
 const target = process.env.ADMIN_DATABASE_URL
-  ? 'облачная БД'
+  ? 'рабочая БД'
   : 'локальный Supabase'
 const db = createDb(process.env.ADMIN_DATABASE_URL || localDbUrl())
 try {

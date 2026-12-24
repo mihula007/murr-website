@@ -5,14 +5,14 @@ test.beforeEach(async ({ page }) => {
   await skipSplash(page)
 })
 
-test('opens the shell without page errors or cloud requests', async ({
+test('opens the shell without page errors or production requests', async ({
   page,
 }) => {
   const errors: string[] = []
   const backendRequests: string[] = []
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('request', (request) => {
-    if (request.url().includes('.supabase.co')) {
+    if (request.url().includes('api.pwmurr.ru')) {
       backendRequests.push(request.url())
     }
   })

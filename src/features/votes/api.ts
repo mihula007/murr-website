@@ -52,7 +52,7 @@ export function useVote(id: string) {
 
 /**
  * Карточка из ответа операции кладётся в кеш карточки и заменяет элемент
- * актуального списка: после голоса список не перечитывается (квота Free).
+ * актуального списка: после голоса список не перечитывается (нагрузка на сервер).
  */
 function storeVote(queryClient: QueryClient, vote: VoteDetails) {
   queryClient.setQueryData(voteKeys.detail(vote.id), vote)

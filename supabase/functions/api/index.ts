@@ -86,7 +86,7 @@ const { handler } = createApp(
     supabaseUrl: requireEnv('SUPABASE_URL'),
     apiKey: requireEnv('SUPABASE_ANON_KEY'),
     serviceKey: requireEnv('SUPABASE_SERVICE_ROLE_KEY'),
-    // Необязательный секрет расписания (Supabase Secrets); без него выпуск
+    // Необязательный секрет расписания (EVENTS_CRON_SECRET); без него выпуск
     // постоянных событий доступен только кнопкой офицера.
     cronSecret: Deno.env.get('EVENTS_CRON_SECRET') ?? null,
     pushSettings: pushSettings(),

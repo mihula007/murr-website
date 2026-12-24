@@ -7,7 +7,6 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { parseEnv } from 'node:util'
 
-export const PROJECT_REF = 'fbhndmsmusbqntdymnaz'
 /** Игнорируемая папка состояния скриптов процесса (`.tools/` в .gitignore). */
 export const STATE_DIR = '.tools/session'
 
@@ -43,11 +42,15 @@ export type RunResult = { ok: boolean; out: string }
  */
 export function run(
   command: string,
-  options: { inherit?: boolean; timeoutMs?: number } = {},
+  options: {
+    inherit?: boolean
+    timeoutMs?: number
+    env?: Record<string, string>
+  } = {},
 ): RunResult {
   const result = spawnSync(command, {
     shell: true,
-    env: childEnv,
+    env: { ...childEnv, ...options.env },
     encoding: 'utf8',
     stdio: options.inherit ? 'inherit' : ['ignore', 'pipe', 'pipe'],
     timeout: options.timeoutMs,

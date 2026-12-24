@@ -1,7 +1,7 @@
-// Однократная регистрация вебхука рабочего бота на облачную функцию (этап 12).
-// Запуск: npm run telegram:webhook -- --functions https://<project>.supabase.co/functions/v1
+// Однократная регистрация вебхука рабочего бота на рабочую функцию (этап 12).
+// Запуск: npm run telegram:webhook -- --functions https://<ретранслятор>/functions/v1
 //         npm run telegram:webhook -- --delete
-// Токен и секрет — из .env (те же значения, что в Supabase Secrets); не печатаются.
+// Токен и секрет — из .env (те же значения, что в .env.functions сервера); не печатаются.
 import { parseArgs } from 'node:util'
 import {
   botApi,
@@ -27,9 +27,7 @@ if (values.delete) {
 }
 
 if (!values.functions?.startsWith('https://')) {
-  console.error(
-    'Укажите --functions https://<project>.supabase.co/functions/v1',
-  )
+  console.error('Укажите --functions https://<ретранслятор>/functions/v1')
   process.exit(1)
 }
 const secret = requireEnv('TELEGRAM_WEBHOOK_SECRET')

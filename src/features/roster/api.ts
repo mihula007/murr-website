@@ -22,7 +22,7 @@ import { accountKeys, auditKeys } from '@/features/admin/query-keys'
 import { notificationKeys } from '@/features/notifications/query-keys'
 import { rosterKeys } from './query-keys'
 
-/** Численность видна всем; кэш на 5 минут бережёт квоту вызовов Free. */
+/** Численность видна всем; кэш на 5 минут снижает нагрузку на сервер. */
 export function useRosterCount() {
   return useQuery({
     queryKey: rosterKeys.count,

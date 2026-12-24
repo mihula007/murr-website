@@ -1,9 +1,9 @@
-// Регистрация сервера Callback API сообщества ВКонтакте на облачную функцию
+// Регистрация сервера Callback API сообщества ВКонтакте на рабочую функцию
 // (этап 16). Запуск:
-//   npm run vk:webhook -- --functions https://<project>.supabase.co/functions/v1
+//   npm run vk:webhook -- --functions https://api.pwmurr.ru/functions/v1
 //   npm run vk:webhook -- --list
 //   npm run vk:webhook -- --delete <server_id>
-// Ключ сообщества и секрет — из .env (те же значения, что в Supabase Secrets);
+// Ключ сообщества и секрет — из .env (те же значения, что в .env.functions сервера);
 // не печатаются. Функция сама отвечает на подтверждение адреса.
 import { parseArgs } from 'node:util'
 
@@ -72,14 +72,12 @@ if (values.delete) {
 }
 
 if (!values.functions?.startsWith('https://')) {
-  console.error(
-    'Укажите --functions https://<project>.supabase.co/functions/v1',
-  )
+  console.error('Укажите --functions https://api.pwmurr.ru/functions/v1')
   process.exit(1)
 }
 const url = `${values.functions.replace(/\/+$/, '')}/api/vk/webhook`
 // Сервер подтверждается сразу при добавлении: функция уже должна быть
-// выложена с VK_* в Supabase Secrets.
+// выложена с VK_* в .env.functions сервера.
 const added = (await vk('groups.addCallbackServer', {
   url,
   title: 'Murr api',

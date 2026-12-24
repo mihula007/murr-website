@@ -9,10 +9,10 @@
 //      package-lock.json или версия Node (отметка в node_modules);
 //   5. Docker запущен (при необходимости запускается) и локальный Supabase
 //      стартует в фоне — к шагу 4 он уже готов (review-prepare.ts дождётся);
-//   6. `.env`: переменные выкладки на месте; доступ к Supabase CLI и привязка
-//      проекта — с кешем на 7 дней.
+//   6. `.env` на месте; доступ к рабочему серверу по SSH (VPS_SSH), нужный
+//      для выкладки, — с кешем на 7 дней.
 // Значения секретов не печатаются. Кеш — .tools/session/state.json; ключ кеша
-// включает хеш токена, поэтому новый токен проверяется заново.
+// включает хеш значения, поэтому новый токен или адрес проверяется заново.
 // Запуск: npm run session:prepare [-- --force] [-- --no-stack]
 //   --force    — проверить всё заново, без кеша;
 //   --no-stack — не запускать локальный Supabase.
@@ -22,7 +22,6 @@ import { existsSync, openSync, readFileSync, writeFileSync } from 'node:fs'
 import { isCodexRefFailure, removeCodexRefs } from './codex-refs.ts'
 import { syncMain } from './sync-main.ts'
 import {
-  PROJECT_REF,
   STATE_DIR,
   childEnv,
   ensureStateDir,
@@ -36,19 +35,12 @@ import {
   tail,
   writeJson,
 } from './local-env.ts'
+import { SERVER_DIR, serverHost, ssh } from './vps.ts'
 
 const force = process.argv.includes('--force')
 const startStack = !process.argv.includes('--no-stack')
 const STATE_FILE = `${STATE_DIR}/state.json`
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000
-const DEPLOY_VARIABLES = [
-  'SUPABASE_DB_PASSWORD',
-  'AUTH_SMTP_HOST',
-  'AUTH_SMTP_USER',
-  'AUTH_SMTP_PASS',
-  'AUTH_SMTP_ADMIN_EMAIL',
-  'AUTH_SMTP_SENDER_NAME',
-]
 
 let blocking = 0
 function fail(message: string) {
@@ -220,39 +212,26 @@ if (!(await ensureDocker())) {
   }
 }
 
-// 6. .env и доступ к Supabase.
-report.step('.env и доступ к Supabase')
+// 6. .env и доступ к серверу.
+report.step('.env и доступ к серверу')
 if (!existsSync('.env')) {
   report.note('Файла .env нет — создаю из .env.example')
   writeFileSync('.env', readFileSync('.env.example', 'utf8'))
 }
-const supabaseOk = cachedCheck(
-  'supabase',
-  sha256(childEnv.SUPABASE_ACCESS_TOKEN ?? ''),
-  () => run('npx supabase projects list -o json', { timeoutMs: 60_000 }).ok,
-)
-if (!supabaseOk) {
-  report.note(
-    'Нет доступа к Supabase CLI: до выкладки нужен SUPABASE_ACCESS_TOKEN в .env',
+const host = serverHost()
+if (!host) {
+  report.note('Для выкладки (до шага 6) нужен VPS_SSH в .env')
+} else if (
+  cachedCheck(
+    'server',
+    sha256(host),
+    () => ssh(`test -f ${SERVER_DIR}/run.sh`).ok,
   )
-} else {
-  const refFile = 'supabase/.temp/project-ref'
-  const linked =
-    existsSync(refFile) && readFileSync(refFile, 'utf8').trim() === PROJECT_REF
-  if (linked || run(`npx supabase link --project-ref ${PROJECT_REF}`).ok) {
-    report.ok('Supabase CLI работает, проект привязан')
-  } else {
-    report.note(
-      `Не удалось привязать проект ${PROJECT_REF}: повторить до выкладки`,
-    )
-  }
-}
-const missing = DEPLOY_VARIABLES.filter((name) => !hasEnv(name))
-if (missing.length === 0) {
-  report.ok('Переменные для выкладки на месте')
+) {
+  report.ok('Сервер доступен по SSH')
 } else {
   report.note(
-    `Для выкладки (до шага 6) не хватает в .env: ${missing.join(', ')}`,
+    'Нет доступа к серверу по SSH: до выкладки нужен ключ этого компьютера на сервере (docs/operations/deploy.md, «Доступ»)',
   )
 }
 

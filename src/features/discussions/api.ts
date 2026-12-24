@@ -120,7 +120,7 @@ export function useSendMessage(ref: ThreadRef) {
       const keys = PARENT_KEYS[ref.parent]
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: keys.detail(ref.parentId) }),
-        // Ленты перечитаются при следующем открытии, а не сейчас (квота Free).
+        // Ленты перечитаются при следующем открытии, а не сейчас (нагрузка на сервер).
         queryClient.invalidateQueries({
           queryKey: keys.lists,
           refetchType: 'none',

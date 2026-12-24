@@ -1,9 +1,9 @@
 # Сайт игрового клана Murr
 
 Техническая основа: React 19, Vite, TypeScript strict, TanStack Router, Query
-и Form, zod, shadcn/ui (Radix), Tailwind CSS 4. Backend — Supabase Free (одна
-Edge Function `api`, Kysely и postgres.js), frontend — GitHub Pages с
-собственным доменом. Отдельный сервер приложения не требуется. Полный
+и Form, zod, shadcn/ui (Radix), Tailwind CSS 4. Backend — Supabase на собственном сервере
+(одна Edge Function `api`, Kysely и postgres.js), frontend — GitHub Pages с
+собственным доменом. Отдельного сервера приложения, кроме Supabase, нет. Полный
 обязательный перечень инструментов — раздел «Обязательный стек» в
 [AGENTS.md](AGENTS.md): одна задача решается одним способом.
 
@@ -63,7 +63,8 @@ publishable key. Без обеих настроек ленивый клиент 
 списка разрешений в `src/lib/supabase/config.ts` и шаблона окружения.
 
 Токены Telegram, MAX и ВКонтакте нужны только для работы ботов.
-Локально хранить их в `.env`; для опубликованных функций — в Supabase Secrets.
+Локально хранить их в `.env`; рабочие значения — в `.env.functions` на
+сервере ([deploy](docs/operations/deploy.md)).
 
 ### Первый администратор
 
@@ -77,8 +78,8 @@ publishable key. Без обеих настроек ленивый клиент 
 npm run admin:bootstrap -- --email you@example.com --nickname Ник --name Имя --class mage
 ```
 
-Без `ADMIN_DATABASE_URL` команда работает с локальным Supabase; для облачного
-проекта строка подключения задаётся только в локальном `.env`. Повторный
+Без `ADMIN_DATABASE_URL` команда работает с локальным Supabase; для рабочей
+базы строка подключения через SSH-туннель задаётся только в локальном `.env`. Повторный
 запуск отклоняется, если администратор уже есть; назначение пишется в аудит.
 
 ### Постоянные события по расписанию
@@ -88,12 +89,12 @@ npm run admin:bootstrap -- --email you@example.com --nickname Ник --name Им
 функцию `api` (`events/ensure-weekly`) с заголовком `x-cron-secret`. Адрес и
 секрет берутся из Supabase Vault, в миграции их нет; без них задание ничего
 не делает, а офицер создаёт выпуски кнопкой «Создать постоянные события
-недели». Для облачного проекта (этап 12), одно и то же случайное значение:
+недели». На рабочем сервере — одно и то же случайное значение:
 
-1. `EVENTS_CRON_SECRET` — в Supabase Secrets функции (`supabase secrets set`).
-2. В SQL-редакторе облачного проекта:
+1. `EVENTS_CRON_SECRET` — в `.env.functions`.
+2. В рабочей базе:
    `select vault.create_secret('<секрет>', 'events_cron_secret');` и
-   `select vault.create_secret('https://<ref>.supabase.co', 'events_cron_api_url');`.
+   `select vault.create_secret('http://api-gw:8000', 'events_cron_api_url');`.
 
 Секрет даёт только право запустить выпуск постоянных событий; служебный
 ключ Supabase для расписания не используется. Локально задание по
@@ -123,9 +124,9 @@ npm run admin:bootstrap -- --email you@example.com --nickname Ник --name Им
 Новый адрес `*.trycloudflare.com` локальный DNS macOS первые минуты может
 не находить; Telegram это не мешает.
 
-Для облачного проекта (этап 12) токен, имя бота, секрет вебхука и `SITE_URL`
-задаются в Supabase Secrets, затем вебхук рабочего бота регистрируется один
-раз: `npm run telegram:webhook -- --functions https://<ref>.supabase.co/functions/v1`
+На рабочем сервере токен, имя бота, секрет вебхука, `SITE_URL` и адрес
+ретранслятора `TELEGRAM_API_BASE` задаются в `.env.functions`, затем вебхук рабочего бота регистрируется один
+раз: `npm run telegram:webhook -- --functions https://<ретранслятор>/functions/v1`
 (`--delete` — снять). Значения берутся из `.env` и не печатаются.
 
 ### Бот MAX
@@ -142,8 +143,8 @@ Telegram. Без переменных бота сайт работает, а к�
 2. MAX принимает вебхук только по HTTPS на порту 443 с доверенным
    сертификатом, поэтому локального туннеля для MAX нет: локально интеграция
    проверяется тестами с фальшивым API (`npm run test:server`, E2E-10).
-3. Для облака значения задаются в Supabase Secrets, затем вебхук
-   регистрируется: `npm run max:webhook -- --functions https://<ref>.supabase.co/functions/v1`
+3. На рабочем сервере значения задаются в `.env.functions`, затем вебхук
+   регистрируется: `npm run max:webhook -- --functions https://api.pwmurr.ru/functions/v1`
    (`--delete --functions …` — снять, `--list` — показать подписки).
 
 ### Бот сообщества ВКонтакте
@@ -160,9 +161,9 @@ Telegram и MAX; сообщения — простым текстом.
    символов).
 2. Callback API требует публичный адрес, поэтому локально интеграция
    проверяется тестами с фальшивым API (`npm run test:server`, E2E-11).
-3. Для облака задайте значения в Supabase Secrets, выложите функцию и
+3. На рабочем сервере задайте значения в `.env.functions`, выложите функцию и
    зарегистрируйте сервер Callback API:
-   `npm run vk:webhook -- --functions https://<ref>.supabase.co/functions/v1`
+   `npm run vk:webhook -- --functions https://api.pwmurr.ru/functions/v1`
    (`--list` — показать серверы, `--delete <id>` — удалить). Функция сама
    отвечает на подтверждение адреса.
 
@@ -178,7 +179,7 @@ Telegram и MAX; сообщения — простым текстом.
 `.env.example`; `supabase/config.toml` читает их через `env(...)`, но SMTP
 локально выключен (`enabled = false`). Для разовой локальной проверки Resend
 заполните `.env` и временно включите SMTP, не коммитя это изменение.
-Подключение домена и настройка облачного проекта — этап 12.
+Рабочий SMTP задан на сервере.
 Не передавать серверные ключи в Vite, GitHub Pages или публичные Variables.
 GitHub Actions Secrets использовать для будущих защищённых CI-операций.
 
@@ -212,9 +213,9 @@ GitHub Actions Secrets использовать для будущих защищ
 | `npm run admin:bootstrap`    | Назначение первого администратора                     |
 | `npm run e2e:functions`      | Функции для Playwright с фальшивыми ботами            |
 | `npm run telegram:dev`       | Туннель и вебхук тестового бота Telegram              |
-| `npm run telegram:webhook`   | Вебхук рабочего бота на облачную функцию              |
-| `npm run max:webhook`        | Вебхук бота MAX на облачную функцию                   |
-| `npm run vk:webhook`         | Сервер Callback API ВКонтакте на облачную функцию     |
+| `npm run telegram:webhook`   | Вебхук рабочего бота на рабочую функцию               |
+| `npm run max:webhook`        | Вебхук бота MAX на рабочую функцию                    |
+| `npm run vk:webhook`         | Сервер Callback API ВКонтакте на рабочую функцию      |
 
 Браузерные тесты работают по сборке, подключённой к локальному Supabase, на
 desktop и mobile; коды из писем берутся из Mailpit:
@@ -286,26 +287,25 @@ scripts/                # TypeScript-скрипты проверок и серв
 
 ## GitHub Pages и собственный домен
 
-Облачная выкладка целиком (Supabase, секреты, выпуск, откат) —
-[docs/operations/deploy.md](docs/operations/deploy.md); резервные копии —
-[backup.md](docs/operations/backup.md); квоты Free —
-[supabase-free-limits.md](docs/operations/supabase-free-limits.md).
+Рабочий сервер и выкладка целиком (устройство, секреты, выпуск, откат) —
+[docs/operations/deploy.md](docs/operations/deploy.md); ресурсы и внешние
+лимиты — [limits.md](docs/operations/limits.md).
 
 Разработка ведётся в `main` (default branch), опубликованный сайт — ветка
-`public`. Выпуск — перемотка `public` на проверенный коммит `main`:
+`public`. Выпуск — одна команда; без `--yes` она только показывает план:
 
 ```sh
-git push origin main:public
+npm run release -- --yes
 ```
 
 В `public` напрямую не коммитить: только fast-forward из `main`. Откат —
 перемотка `public` на прежний коммит (принудительный push, только по решению
-владельца). Сначала в облачный Supabase выкладываются миграции и функции
+владельца). Сначала на сервер выкладываются миграции и функция
 выпускаемого коммита, затем перематывается `public` (правило совместимости).
 
 Push в `public` запускает **Deploy GitHub Pages** (можно и вручную на этой
 ветке). Workflow повторяет `npm run check` с публичной конфигурацией
-облака и загружает `dist/`. Браузерные и серверные тесты в нём не
+рабочего сервера и загружает `dist/`. Браузерные и серверные тесты в нём не
 выполняются: им нужен локальный Supabase, а сборка смотрит в рабочую БД —
 они проходят в CI на `main` до выпуска.
 
@@ -317,8 +317,8 @@ Push в `public` запускает **Deploy GitHub Pages** (можно и вр�
 2. Settings → Environments → `github-pages`: Deployment branches — только
    `public`.
 3. Repository **Variables**: `PAGES_CUSTOM_DOMAIN=pwmurr.ru` (workflow
-   добавит `CNAME` в артефакт, файл `CNAME` в Git не нужен), а с облачным
-   Supabase — `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY`
+   добавит `CNAME` в артефакт, файл `CNAME` в Git не нужен), а также
+   `VITE_SUPABASE_URL` и `VITE_SUPABASE_PUBLISHABLE_KEY`
    (публичные значения). Без них публикуется статический каркас.
 4. DNS домена и HTTPS — по документации GitHub Pages.
 
@@ -331,9 +331,9 @@ HTML-файл, а маршрут обрабатывает браузер. `base:
 также по адресу `owner.github.io/repository/`. Чистые URL без `#` требуют
 отдельного решения и сейчас не включены.
 
-Для backend используем возможности Supabase Free. Лимиты и условия могут
-меняться; перед реализацией новых функций проверять их соответствие тарифу.
-Подключение платных возможностей и отдельного VPS не предусмотрено.
+Backend работает на одном небольшом сервере. Перед реализацией тяжёлых
+функций сверяться с его [ресурсами](docs/operations/limits.md). Новые
+обязательные платные сервисы — только по решению владельца.
 
 ## Функциональные требования по прототипу
 
