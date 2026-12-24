@@ -161,7 +161,7 @@ create table app.telegram_event_messages (
 | `localtunnel`                | Чистый JS, без аккаунта.                                     | Публичные серверы часто недоступны.                                           |
 | `@ngrok/ngrok`               | Официальный SDK, стабильный.                                 | Нужен аккаунт ngrok и ещё один секрет (`NGROK_AUTHTOKEN`).                    |
 
-- `npm run telegram:dev` (`scripts/telegram-dev.ts`): поднимает туннель к `127.0.0.1:54321`, вызывает `setWebhook` (`/functions/v1/api/telegram/webhook`, `secret_token`, `allowed_updates: [message, callback_query]`, `drop_pending_updates`), при остановке — `deleteWebhook`. Функции работают через существующий `npm run supabase:functions` (`--env-file .env`).
+- `npm run telegram:dev` (`scripts/telegram-dev.ts`): поднимает туннель к `127.0.0.1:56431`, вызывает `setWebhook` (`/functions/v1/api/telegram/webhook`, `secret_token`, `allowed_updates: [message, callback_query]`, `drop_pending_updates`), при остановке — `deleteWebhook`. Функции работают через существующий `npm run supabase:functions` (`--env-file .env`).
 - `npm run telegram:webhook` — однократная регистрация вебхука облачной функции владельцем (токен берётся из `.env`, не печатается).
 
 ## Тесты

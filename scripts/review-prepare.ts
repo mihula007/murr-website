@@ -78,6 +78,6 @@ for (const [title, command] of steps) {
 
 console.log(`
 ГОТОВО. Дальше в фоне: npm run e2e:functions и npm run dev.
-Сайт: http://127.0.0.1:5173   Письма с кодами (Mailpit): http://127.0.0.1:54324
+Сайт: http://127.0.0.1:5173   Письма с кодами (Mailpit): http://127.0.0.1:56434
 Входы: seed-admin@example.test, seed-officer-1@example.test, seed-member-1@example.test
 Пароль: ${TEST_PASSWORD}`)

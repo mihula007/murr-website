@@ -89,7 +89,7 @@ Free, проверить и только потом переключать са�
 npm run supabase:start
 psql --single-transaction --variable ON_ERROR_STOP=1 \
   --command 'SET session_replication_role = replica' \
-  --file data.sql --dbname postgresql://postgres:postgres@127.0.0.1:54322/postgres
+  --file data.sql --dbname postgresql://postgres:postgres@127.0.0.1:56432/postgres
 ```
 
 Перед этим `npm run supabase:reset` создаёт схему из миграций; `data.sql`

@@ -170,7 +170,7 @@ Telegram и MAX; сообщения — простым текстом.
 
 Адрес при регистрации и сброс пароля подтверждаются шестизначным кодом из
 письма. Локально письма не отправляются, а попадают в Mailpit:
-`http://127.0.0.1:54324`. Шаблоны — `supabase/templates/`.
+`http://127.0.0.1:56434`. Шаблоны — `supabase/templates/`.
 
 Для писем выбран Resend. Переменные `AUTH_SMTP_HOST`, `AUTH_SMTP_USER`,
 `AUTH_SMTP_PASS` (API-ключ Resend — секрет), `AUTH_SMTP_ADMIN_EMAIL`

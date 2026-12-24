@@ -16,7 +16,7 @@ import {
 
 /** Закреплённый выпуск cloudflared (30.10.2026); пакет иначе ставит последний. */
 const CLOUDFLARED_VERSION = '2026.10.7'
-const LOCAL_API = 'http://127.0.0.1:54321'
+const LOCAL_API = 'http://127.0.0.1:56431'
 
 const token = requireEnv('TELEGRAM_BOT_TOKEN')
 const secret = requireEnv('TELEGRAM_WEBHOOK_SECRET')

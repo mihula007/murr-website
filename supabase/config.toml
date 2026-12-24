@@ -99,7 +99,7 @@ subject = "Код для смены пароля Murr клан"
 content_path = "./supabase/templates/recovery.html"
 
 # Resend SMTP для писем Auth. Локально выключен: письма попадают в Mailpit
-# (http://127.0.0.1:54324). Чтобы проверить Resend локально, заполните
+# (http://127.0.0.1:56434). Чтобы проверить Resend локально, заполните
 # переменные AUTH_SMTP_* в .env и поставьте enabled = true, не коммитя это
 # изменение. Облачный SMTP включается в [remotes.production] (этап 12).
 [auth.email.smtp]
