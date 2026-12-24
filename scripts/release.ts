@@ -1,44 +1,25 @@
 // Шаг 6 процесса сопровождающего (AGENTS.md): «Обычный выпуск» из
-// docs/operations/deploy.md одной командой. Backend — свой сервер с Supabase
-// (доступ по SSH, scripts/vps.ts), сайт — GitHub Pages. Выкладывает только то,
-// что изменилось между origin/public и main:
-//   supabase/migrations/           → db push через SSH-туннель (сначала --dry-run);
-//   supabase/functions/, shared/   → код функции api и её перезапуск; если она
-//                                    не ответила, возвращается прежний код;
-//   supabase/templates/            → шаблоны писем и перезапуск Auth;
-//   всё                            → git push origin main:public и «Deploy GitHub Pages».
-// Перед выкладкой: main чистая и отправлена, CI для её коммита зелёный
-// (ждёт, если идёт). После: проверка https://pwmurr.ru и функции api.
-// Настройки и секреты сервера скрипт не меняет: если изменился .env.example
+// docs/operations/deploy.md одной командой. Сам релиз выполняет GitHub
+// (.github/workflows/pages.yml) после push в `public`: ждёт зелёного CI,
+// собирает сайт, обновляет сервер и публикует сайт. Этому компьютеру нужен
+// только доступ к GitHub; после запуска его можно выключить.
+// Скрипт проверяет готовность, перематывает `public` и ждёт результата.
+// Настройки и секреты сервера релиз не меняет: если изменился .env.example
 // или supabase/config.toml, нужен флаг --settings-checked (deploy.md,
 // «Настройки и секреты сервера»).
 // Запуск:
 //   npm run release              — только план и готовность, ничего не меняет;
 //   npm run release -- --yes     — выкладка (только после «Принять» на шаге 6).
-// Секреты передаются командам через окружение и не печатаются.
-import { report, run, sleep, tail, type RunResult } from './local-env.ts'
+import { report, run, sleep, tail } from './local-env.ts'
 import { releasePlan } from './release-plan.ts'
-import {
-  API_PROBE,
-  SERVER_DIR,
-  apiScript,
-  pushMigrations,
-  serverHost,
-  ssh,
-  templatesScript,
-  uploadCommit,
-} from './vps.ts'
 
 const apply = process.argv.includes('--yes')
 const settingsChecked = process.argv.includes('--settings-checked')
 const SITE = 'https://pwmurr.ru/'
-const done: string[] = []
+const API_PROBE = 'https://api.pwmurr.ru/functions/v1/api/catalog/classes'
 
 function stop(message: string): never {
   report.fail(message)
-  if (done.length > 0) {
-    console.log(`\nУже выложено: ${done.join('; ')}.`)
-  }
   console.log('\nВЫКЛАДКА ОСТАНОВЛЕНА.')
   process.exit(1)
 }
@@ -51,29 +32,18 @@ function must(command: string, what: string): string {
   return result.out
 }
 
-/** Миграции; ошибка туннеля или пароля — тоже остановка с отчётом. */
-async function migrate(dryRun: boolean): Promise<RunResult> {
-  try {
-    return await pushMigrations(dryRun)
-  } catch (error) {
-    return {
-      ok: false,
-      out: error instanceof Error ? error.message : String(error),
-    }
-  }
-}
-
 type Run = { databaseId: number; status: string; conclusion: string }
 
 /** Последний прогон workflow для коммита; ждёт его появления до 2 минут. */
 async function findRun(
   workflow: string,
+  branch: string,
   sha: string,
 ): Promise<Run | undefined> {
   for (let waited = 0; waited <= 120_000; waited += 10_000) {
     const runs = JSON.parse(
       must(
-        `gh run list --workflow ${workflow} --commit ${sha} --limit 1 --json databaseId,status,conclusion`,
+        `gh run list --workflow ${workflow} --branch ${branch} --commit ${sha} --limit 1 --json databaseId,status,conclusion`,
         `Список прогонов ${workflow}`,
       ),
     ) as Run[]
@@ -120,7 +90,6 @@ if (files.length === 0) {
   process.exit(0)
 }
 const plan = releasePlan(files)
-const backend = plan.migrations || plan.api || plan.templates
 const yesNo = (value: boolean) => (value ? 'да' : 'нет')
 console.log(`Файлов изменено: ${files.length}
   миграции базы:        ${yesNo(plan.migrations)}
@@ -135,24 +104,7 @@ if (plan.manual.length > 0) {
 
 // 3. Готовность к выкладке.
 report.step('Готовность')
-if (backend) {
-  if (!serverHost()) {
-    stop('В .env нет VPS_SSH (или значение неверно): нужен доступ к серверу.')
-  }
-  const server = ssh(`test -f ${SERVER_DIR}/run.sh`)
-  if (!server.ok) {
-    stop(`Нет доступа к серверу по SSH:\n${tail(server.out)}`)
-  }
-  report.ok('Сервер доступен по SSH')
-}
-if (plan.migrations) {
-  const dryRun = await migrate(true)
-  if (!dryRun.ok) {
-    stop(`Проверка миграций (--dry-run) не прошла:\n${tail(dryRun.out)}`)
-  }
-  report.ok(`Проверка миграций (--dry-run):\n${tail(dryRun.out)}`)
-}
-const ci = await findRun('ci.yml', sha)
+const ci = await findRun('ci.yml', 'main', sha)
 if (!ci) {
   stop('Прогон CI для этого коммита не найден.')
 }
@@ -161,10 +113,10 @@ if (ci.status === 'completed' && ci.conclusion !== 'success') {
     `CI красный (${ci.conclusion}): gh run view ${ci.databaseId} --log-failed`,
   )
 }
+report.ok(
+  `CI: ${ci.status === 'completed' ? 'зелёный' : 'ещё идёт, релиз дождётся его'} (прогон ${ci.databaseId})`,
+)
 if (!apply) {
-  report.ok(
-    `CI: ${ci.status === 'completed' ? 'зелёный' : 'ещё идёт'} (прогон ${ci.databaseId})`,
-  )
   console.log(
     '\nПЛАН ГОТОВ. Ничего не изменено; выкладка — npm run release -- --yes.',
   )
@@ -175,61 +127,23 @@ if (plan.manual.length > 0 && !settingsChecked) {
     `Изменились ${plan.manual.join(', ')}: проверить настройки сервера и запустить с --settings-checked.`,
   )
 }
-if (ci.status !== 'completed') {
-  report.note(`CI ещё идёт, жду (прогон ${ci.databaseId})…`)
-}
-if (!watchRun(ci.databaseId)) {
-  stop(`CI красный: gh run view ${ci.databaseId} --log-failed`)
-}
-report.ok('CI зелёный')
 
-// 4. Выкладка: сначала backend, затем клиент.
-if (plan.migrations) {
-  report.step('Миграции базы')
-  const result = await migrate(false)
-  if (!result.ok) {
-    stop(`Миграции не применились:\n${tail(result.out)}`)
-  }
-  report.ok(tail(result.out))
-  done.push('миграции базы')
+// 4. Выкладка: дальше всё делает GitHub.
+report.step('Выкладка')
+must(`git push origin ${sha}:refs/heads/public`, 'git push в public')
+const release = await findRun('pages.yml', 'public', sha)
+if (!release) {
+  stop('Прогон «Release» не найден: проверить вкладку Actions на GitHub.')
 }
-if (plan.api || plan.templates) {
-  const upload = uploadCommit(sha)
-  if (!upload.ok) {
-    stop(`Файлы не загружены на сервер:\n${tail(upload.out)}`)
-  }
-}
-if (plan.api) {
-  report.step('Функция api')
-  const result = ssh('bash -s', apiScript())
-  if (!result.ok) {
-    stop(`Функция api не выложена:\n${tail(result.out)}`)
-  }
-  report.ok('Новый код работает')
-  done.push('функция api')
-}
-if (plan.templates) {
-  report.step('Шаблоны писем')
-  const result = ssh('bash -s', templatesScript())
-  if (!result.ok) {
-    stop(`Шаблоны писем не выложены:\n${tail(result.out)}`)
-  }
-  done.push('шаблоны писем')
-}
-
-report.step('Сайт')
-must('git push origin main:public', 'git push origin main:public')
-const pages = await findRun('pages.yml', sha)
-if (!pages) {
-  stop('Прогон «Deploy GitHub Pages» не найден.')
-}
-if (!watchRun(pages.databaseId)) {
+report.ok(
+  `Релиз запущен на GitHub (прогон ${release.databaseId}), жду. Компьютер можно выключить: релиз продолжится.`,
+)
+if (!watchRun(release.databaseId)) {
   stop(
-    `«Deploy GitHub Pages» красный: gh run view ${pages.databaseId} --log-failed`,
+    `Релиз не прошёл: gh run view ${release.databaseId} --log-failed. По журналу видно, обновлён ли сервер.`,
   )
 }
-done.push('сайт')
-report.ok('Deploy GitHub Pages зелёный')
+report.ok('Сервер обновлён, сайт опубликован')
 
 // 5. Проверка.
 report.step('Проверка')
@@ -239,4 +153,4 @@ if (!site.ok || !api.ok) {
   stop(`Проверка не прошла: сайт ${site.status}, функция api ${api.status}.`)
 }
 report.ok(`${SITE} — ${site.status}, функция api — ${api.status}`)
-console.log(`\nВЫЛОЖЕНО: ${done.join('; ')}.`)
+console.log('\nВЫЛОЖЕНО.')

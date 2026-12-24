@@ -1,7 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { releasePlan } from '../scripts/release-plan.ts'
-import { serverHost } from '../scripts/vps.ts'
 
 describe('release plan', () => {
   it('publishes only the site for client changes', () => {
@@ -30,17 +29,4 @@ describe('release plan', () => {
       releasePlan(['supabase/config.toml', '.env.example']).manual,
     ).toEqual(['.env.example', 'supabase/config.toml'])
   })
-})
-
-describe('server address', () => {
-  it.each(['deploy@example.test', 'murr-vps'])('accepts %s', (value) => {
-    expect(serverHost(value)).toBe(value)
-  })
-
-  it.each(['', '-oProxyCommand=x', 'host; rm', 'a b'])(
-    'rejects "%s"',
-    (value) => {
-      expect(serverHost(value)).toBeUndefined()
-    },
-  )
 })

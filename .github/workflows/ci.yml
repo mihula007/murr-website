@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # `public` only receives commits already checked on `main`.
   push:
+    branches-ignore: [public]
   pull_request:
   workflow_dispatch:
 

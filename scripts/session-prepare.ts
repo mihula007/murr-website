@@ -9,10 +9,9 @@
 //      package-lock.json или версия Node (отметка в node_modules);
 //   5. Docker запущен (при необходимости запускается) и локальный Supabase
 //      стартует в фоне — к шагу 4 он уже готов (review-prepare.ts дождётся);
-//   6. `.env` на месте; доступ к рабочему серверу по SSH (VPS_SSH), нужный
-//      для выкладки, — с кешем на 7 дней.
+//   6. файл `.env` на месте. Для выкладки достаточно доступа к GitHub.
 // Значения секретов не печатаются. Кеш — .tools/session/state.json; ключ кеша
-// включает хеш значения, поэтому новый токен или адрес проверяется заново.
+// включает хеш значения, поэтому новый токен проверяется заново.
 // Запуск: npm run session:prepare [-- --force] [-- --no-stack]
 //   --force    — проверить всё заново, без кеша;
 //   --no-stack — не запускать локальный Supabase.
@@ -35,7 +34,6 @@ import {
   tail,
   writeJson,
 } from './local-env.ts'
-import { SERVER_DIR, serverHost, ssh } from './vps.ts'
 
 const force = process.argv.includes('--force')
 const startStack = !process.argv.includes('--no-stack')
@@ -212,27 +210,13 @@ if (!(await ensureDocker())) {
   }
 }
 
-// 6. .env и доступ к серверу.
-report.step('.env и доступ к серверу')
-if (!existsSync('.env')) {
+// 6. .env.
+report.step('.env')
+if (existsSync('.env')) {
+  report.ok('Файл .env на месте')
+} else {
   report.note('Файла .env нет — создаю из .env.example')
   writeFileSync('.env', readFileSync('.env.example', 'utf8'))
-}
-const host = serverHost()
-if (!host) {
-  report.note('Для выкладки (до шага 6) нужен VPS_SSH в .env')
-} else if (
-  cachedCheck(
-    'server',
-    sha256(host),
-    () => ssh(`test -f ${SERVER_DIR}/run.sh`).ok,
-  )
-) {
-  report.ok('Сервер доступен по SSH')
-} else {
-  report.note(
-    'Нет доступа к серверу по SSH: до выкладки нужен ключ этого компьютера на сервере (docs/operations/deploy.md, «Доступ»)',
-  )
 }
 
 console.log(

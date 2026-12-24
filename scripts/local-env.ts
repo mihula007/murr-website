@@ -42,15 +42,11 @@ export type RunResult = { ok: boolean; out: string }
  */
 export function run(
   command: string,
-  options: {
-    inherit?: boolean
-    timeoutMs?: number
-    env?: Record<string, string>
-  } = {},
+  options: { inherit?: boolean; timeoutMs?: number } = {},
 ): RunResult {
   const result = spawnSync(command, {
     shell: true,
-    env: { ...childEnv, ...options.env },
+    env: childEnv,
     encoding: 'utf8',
     stdio: options.inherit ? 'inherit' : ['ignore', 'pipe', 'pipe'],
     timeout: options.timeoutMs,
