@@ -183,7 +183,9 @@ df -h / && free -h
 - `api/catalog/classes` отвечает 503 или `BOOT_ERROR` — функция не
   запустилась: смотреть журнал `functions`.
 - Письма не приходят — журнал `auth` и панель Resend.
-- Молчит только Telegram — проверить ретранслятор.
+- Молчит только Telegram — проверить ретранслятор. `TimeoutError` в журнале
+  `functions` у многих запросов подряд — замершее соединение с Cloudflare
+  ([limits](limits.md)).
 - Ресурсы и лимиты — [limits](limits.md).
 
 ## Откат

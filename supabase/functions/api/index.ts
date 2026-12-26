@@ -4,6 +4,7 @@ import {
   type TelegramEnv,
   type VkEnv,
 } from '../_shared/app.ts'
+import { freshConnectionFetch } from '../_shared/http/fresh-connection.ts'
 import type { VapidSettings } from '../_shared/push/client.ts'
 
 function requireEnv(name: string) {
@@ -22,12 +23,21 @@ function telegramEnv(): TelegramEnv | null {
   if (!token || !botUsername || !webhookSecret) {
     return null
   }
+  const apiBase = Deno.env.get('TELEGRAM_API_BASE') || null
   return {
     token,
     botUsername,
     webhookSecret,
     siteUrl: Deno.env.get('SITE_URL') || null,
-    apiBase: Deno.env.get('TELEGRAM_API_BASE') || null,
+    apiBase,
+    // Через ретранслятор соединения не переиспользуются: они замирают.
+    ...(apiBase
+      ? {
+          fetch: freshConnectionFetch(() =>
+            Deno.createHttpClient({ poolMaxIdlePerHost: 0 }),
+          ),
+        }
+      : {}),
   }
 }
 

@@ -345,8 +345,10 @@ export type TelegramEnv = {
   webhookSecret: string
   /** Адрес сайта для ответов бота (TGM-09); без него — без ссылки. */
   siteUrl: string | null
-  /** Фальшивый Bot API в тестах; null — `https://api.telegram.org`. */
+  /** Ретранслятор или фальшивый Bot API; null — `https://api.telegram.org`. */
   apiBase: string | null
+  /** Запросы к Bot API; без него — обычный `fetch`. */
+  fetch?: typeof fetch
 }
 
 /** Telegram для сервисов: шлюз Bot API и настройки бота (этап 13). */
@@ -751,6 +753,7 @@ export function createApp(
           gateway: createTelegramGateway({
             token: env.telegram.token,
             apiBase: env.telegram.apiBase,
+            ...(env.telegram.fetch ? { fetch: env.telegram.fetch } : {}),
           }),
           botUsername: env.telegram.botUsername,
           webhookSecret: env.telegram.webhookSecret,
